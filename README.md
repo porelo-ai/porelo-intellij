@@ -4,8 +4,16 @@
 
 > **Crazy chicken - just hatched.** Interfaces, formats and even the purpose may change any day. Use it only to try ideas, never to build on.
 
-The Porelo plugin for IntelliJ IDEA: a developer reviews an agent's waiting work in the IDE - sees what waits,
-reads its diff, and approves or rejects it - without checking anything out, building it or running it.
+The Porelo plugin for IntelliJ IDEA lets you review an agent's waiting work in the IDE.
+
+- **See what waits**, **read its diff** and **approve or reject it**.
+- **Nothing is checked out, built or run** on your computer.
+
+For example, a notice says that a task's push waits; *Review* opens its diff in an editor tab, and *Approve*
+forwards exactly the commit that was read.
+
+It is installed from Porelo's own plugin repository in IntelliJ IDEA 2026.1 or newer, as
+[Installing it](https://porelo-ai.github.io/intellij/#installing-it) says.
 
 **Documentation: [porelo-ai.github.io/intellij](https://porelo-ai.github.io/intellij/)**, one chapter of
 [all of Porelo's documentation](https://porelo-ai.github.io).

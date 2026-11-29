@@ -3,6 +3,8 @@ docs_dir: doc
 strict: true
 nav:
     - Overview: index.md
+    - Using the plugin: using.md
+    - How it reaches the machines: technical.md
     - Decisions: decisions.md
 validation:
     links:
