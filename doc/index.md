@@ -33,4 +33,5 @@ The plugin speaks to the Porelo daemon of each machine the Porelo interface list
 too: over a tunnel through ssh, pinned to the host key on the machine's host card, and on Windows to a running
 WSL 2 distribution through `wsl.exe`. It fetches each review into a cache of its own with no working tree, stores no
 credential, and waits as long as each machine's `config.yml` allows. The details are in
-[How it reaches the machines](technical.md), and why it was built this way in [Decisions](decisions.md).
+[How it reaches the machines](technical.md), and why it was built this way in
+[Decisions](https://github.com/porelo-ai/porelo-intellij/blob/main/doc/decisions.md).

@@ -4,6 +4,7 @@ strict: true
 nav:
     - Overview: index.md
     - Using the plugin: using.md
+    - How a review is read and decided: review.md
     - How it reaches the machines: technical.md
     - Decisions: decisions.md
 validation:

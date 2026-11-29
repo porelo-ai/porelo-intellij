@@ -1,40 +1,61 @@
 # How it reaches the machines
 
-How the plugin reaches each machine, where it keeps what it reads, and how long it waits.
+How the plugin reaches each machine, where it keeps what it reads, and how long it waits. What a review shows and
+refuses is in [How a review is read and decided](review.md).
 
-## Windows
+## Which machines
 
-On Windows the plugin reaches Porelo in a running WSL 2 distribution the interface lists, through `wsl.exe` and
-`porelo daemon connect`, with no ssh and no port opened; it never starts a distribution that is stopped. A machine
-over ssh it reaches through Windows' own `ssh.exe`, with the key in Windows' OpenSSH Authentication Agent, which runs
-`porelo daemon connect` there for each connection. The ssh way is checked on GitHub's Windows runner on every change;
-the WSL way is untested on a Windows machine, built and tested on Linux against stand-ins only.
+- **The machines the Porelo interface lists** in its own settings, which the plugin reads and never writes.
+- **On Linux, this computer's daemon**, whether the list names it or not.
+- **A server the interface set up or took from a host card**, reached like any machine elsewhere.
 
-## The machines and the cache
+## How each is reached
 
-The plugin reaches the machines the Porelo interface lists in its own settings, which it reads and never writes, and,
-on Linux, this computer's daemon whether the list names it or not. A machine elsewhere is reached through a tunnel over ssh,
-from Windows through its own `ssh.exe`, and only as its host card says: through the ssh configuration the interface
-writes from the card, `porelo/ssh/<host>.conf` beside its settings, with the card's host key pinned in
-`<host>.conf.known_hosts`. A server the interface set up or took from a host card is reached the same way: on Linux
-through a tunnel of the plugin's own to its daemon's socket, from Windows through `porelo daemon connect` there. That
-configuration is the only one ssh reads for it, for the tunnel and for every fetch of a review, so neither your own SSH configuration, your known hosts nor an ssh you named for git can lead it to another
-machine. A host whose configuration is missing is listed as not reached, naming the file; a host that answers with
-another key than its card names is refused. A WSL 2 distribution on Windows is reached through `porelo daemon
-connect`. A review is fetched into the plugin's own cache, `porelo-intellij` under `$XDG_CACHE_HOME`, by default the cache folder in your home directory,
-one repository with no working tree for each gate. A tunnel ends with the IDE however the IDE ends, killed or
-crashed too, so the next start reaches the machine again.
+| Machine | From Linux | From Windows |
+|---|---|---|
+| This computer's daemon | its socket | - |
+| A machine over ssh | a tunnel of the plugin's own to its daemon's socket | Windows' own `ssh.exe`, which runs `porelo daemon connect` there for each connection |
+| A WSL 2 distribution | - | `wsl.exe` and `porelo daemon connect`, with no ssh and no port opened |
+
+- **On Windows**, the key is the one in Windows' OpenSSH Authentication Agent. A WSL 2 distribution is reached only
+  while it runs: the plugin never starts one that is stopped.
+- **How it is tested:** the ssh way is checked on GitHub's Windows runner on every change; the WSL way is untested
+  on a Windows machine, built and tested on Linux against stand-ins only.
+- **A tunnel ends with the IDE** however the IDE ends, killed or crashed too, so the next start reaches the
+  machine again.
+
+## Only as the host card says
+
+A machine elsewhere is reached only through the ssh configuration the interface writes from its host card:
+`porelo/ssh/<host>.conf` beside the interface's settings, with the card's host key pinned in
+`<host>.conf.known_hosts`.
+
+- **That configuration is the only one ssh reads**, for the tunnel and for every fetch of a review. Neither your
+  own SSH configuration, your known hosts nor an ssh you named for git can lead it to another machine.
+- **A host whose configuration is missing** is listed as not reached, naming the file.
+- **A host that answers with another key** than its card names is refused.
+
+## The cache
+
+A review is fetched into the plugin's own cache, `porelo-intellij` under `$XDG_CACHE_HOME`, by default the cache
+folder in your home directory: one repository with no working tree for each gate.
 
 ## Time limits
 
-The plugin's waits follow the four factors Porelo's `config.yml` sets on each machine, under `limits:`, which that
-machine's daemon answers once per connection: `services` for how long an answer from the daemon (30 seconds, an
-approval or rejection 10 minutes, since the daemon then pushes to the forge) and a fetch may take,
-`machines` for how long a tunnel, relay or WSL bridge may take to start and to end, `polling` for how often every
-machine is read, and `retries` for the pause before a stream that ended is opened again. A tunnel, relay or bridge
-starts, and the first answer is waited on, before the daemon can be asked, so they follow the factors last read from
-that machine, or all four at 1.0 before the first; one kept open keeps those until it drops and is raised again.
-Every machine is read as seldom as the largest `polling` factor among the machines listed asks, and a fetch into your
-own repository, which comes from no one machine, waits by their largest `services` factor. A daemon that answers no
-limits line naming all four factors is not read.
+The plugin's waits follow four factors that Porelo's `config.yml` sets on each machine, under `limits:`. The
+machine's daemon answers them once per connection.
 
+| Factor | Scales |
+|---|---|
+| `services` | how long an answer from the daemon may take (30 seconds; an approval or rejection 10 minutes, since the daemon then pushes to the forge) and how long a fetch may take |
+| `machines` | how long a tunnel, relay or WSL bridge may take to start and to end |
+| `polling` | how often every machine is read |
+| `retries` | the pause before a stream that ended is opened again |
+
+- **Before the daemon can be asked:** a tunnel, relay or bridge starts, and its first answer is waited on, with the
+  factors last read from that machine, or all four at 1.0 before the first. One kept open keeps those until it
+  drops and is raised again.
+- **Across machines:** every machine is read as seldom as the largest `polling` factor among the listed machines
+  asks. A fetch into your own repository, which comes from no one machine, waits by their largest `services`
+  factor.
+- **A daemon that answers no limits line** naming all four factors is not read.

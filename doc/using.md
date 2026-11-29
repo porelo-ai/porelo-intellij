@@ -1,85 +1,81 @@
 # Using the plugin
 
-What the plugin shows and what each of its actions does, from the list of waiting pushes to a decision on a
-held item.
+What you do in the IDE, from seeing a waiting push to deciding what a task holds.
 
-## What waits
+In detail: [How a review is read and decided](review.md) and [How it reaches the machines](technical.md).
 
-The *Porelo* tool window lists every push that waits at the gates of the machines you reach, grouped by project and
-repository, the newest first, and says how many of each push's files reach far. A push that starts to wait is
-announced in a notice within seconds: the plugin follows each machine's list of projects as the daemon streams it,
-and reads it again every minute besides, by default. A machine that does not answer is said, with why, and never shown as having
-nothing waiting. The list is there in every project's window, whatever project is open; with no project open, only
-the notice comes, and a review opens once a project is.
+## See what waits
 
-## Reading a push
+You want to know whether an agent has work for you.
 
-*Review* in the notice, or a click on it in the tool window, opens the push as an editor tab: the files it changes
-on the left, IntelliJ's diff of the selected one on the right, against where the push and its branch last met, so
-the branch's later work is not shown as removed. The files the daemon ranks far-reaching - a workflow, a build file,
-IDE settings, anything that runs or decides what runs - come first and are marked. A file the daemon ranks that the
-diff does not show is refused rather than left out, so what is approved is never more than what was shown. A
-review too large for one message is read page by page to its last file, every page for the commit listed; a push
-that moves meanwhile is listed again at its new commit, never shown half. *Read
-Again* reads the push anew from its machine. A tab whose push moved to another commit, or was decided elsewhere,
-says so above its header within a minute, at once after a decision in this IDE, and *Approve* and *Reject* are
-disabled: a moved push is read again at its new commit, one decided elsewhere is closed.
+1. Open the *Porelo* tool window.
+2. It lists every push that waits at the gates of the machines you reach, by project and repository, newest
+   first. Each push says how many of its files reach far, such as a workflow or a build file.
 
-The push's comment threads, the owner account's from the command line and its tasks' replies, stand after their
-lines in the diff, each note under a line naming who wrote it in the plugin's own words: *owner account* or *task
-<name>*, and *resolved* once its thread is. A note's text is shown as plain text in a block of its own, so no text can
-pass as another writer's line. A thread that stands at no line of the diff - outdated, on a file the push does not
-change, or on lines the file does not have - is listed with why above the diff, never only counted. The threads are
-read whole for the commit shown or not at all: a page that breaks Porelo's review profile, holds a character that
-could hide or reorder text, names another push or commit, or a read that does not end complete, shows no thread and
-says why in red, and *Approve* then asks once before it forwards. A suggested replacement is not shown yet. Threads
-are written with `porelo gate comment` on the command line.
+A new push also shows up as a notice within seconds. A machine that does not answer is shown as not reached, with
+the reason, never as having nothing waiting.
 
-## Approving and rejecting
+## Read a push
 
-*Approve* forwards exactly the commit that was shown onto the branch you name, `porelo/<push>` unless you name
-another; a branch that already holds other work is said, and the next free name offered, never forced. A push that
-moved since it was shown is refused and shown again to be read. *Reject* asks why, and that reason reaches the task
-that pushed it.
+You want to see what the agent changed.
 
-## Items held for your decision
+1. Click *Review* in the notice, or click the push in the tool window.
+2. The push opens as an editor tab: the changed files on the left, IntelliJ's diff of the selected file on the
+   right.
+3. Far-reaching files come first and are marked.
 
-A task reviewing a pull request writes nothing to the forge on its own: each comment or reply it makes, and each
-thread it marks resolved, is held for you, and each comment from the forge that a check withheld from it is held too. The tool window's *Held* tab lists
-them by machine and task. A notice says when a task holds more than before: the plugin follows each machine's list of
-tasks as the daemon streams it, and reads the items again whenever a count moves. Holds the daemon cannot read are
-named below the list, never shown as holding none.
+The diff shows only the push's own work, not later work on its branch. *Read Again* reads the push anew. If the
+push moves or is decided elsewhere, the tab says so and *Approve* and *Reject* are disabled.
 
-Choosing an item shows its exact text as plain text, never as Markdown or links, with where it goes, the file, side
-and lines a comment stands on or the thread a reply answers, any replacement a comment proposes for those lines,
-exactly, the commit it was held for, its place, its run and when it was held; an item that came in names the forge
-account that wrote it. A resolve has no text: its row and its details say *Resolve thread* and the thread's id. A
-comment, reply or resolve without all of that is refused rather than shown in part. An operation the plugin does not
-know yet is listed by its word beside the others, with its decisions withheld until the plugin is updated, so nothing
-held is hidden and nothing is decided unseen. An item no
-certified key of its task signed - a reviewing task's comment off a host - is marked *unsigned* on its row and says so
-above its text: release it only if you trust what the task wrote. A mark the plugin does not know yet is shown by its
-word, never dropped. Each item is decided alone: one going out is *Released* to the forge or *Refused*, and the task
-sees in its next run that a refused one never went out; one that came in is *Passed* to the task or *Dismissed*. The
-decision carries the digest of the text shown, so an item that changed since is not decided. A refusal is said in
-words - the item changed, was already decided, is no longer held, or lapsed with its run - and the list is read again
-after every decision. Nothing here starts a run.
+## Read the comments on a push
 
-## In the project you work in
+You want to see what was said about a push.
 
-Where the push's repository is open in an IntelliJ window - a clone whose remote names the repository the gate
-forwards to - the notice and the review also offer *Open in* that project, named after it. Choosing it brings that
-window forward and fetches the push there as `porelo/<push>`, so it can be read with the IDE's navigation and search
-beside the project's own code. That ref is the one thing the plugin writes into a repository of yours, and only when
-you choose it: the checked-out branch, the index and the working tree stay as they are, uncommitted changes
-included. Once the push is approved or rejected the ref is deleted again, and after an approval the plugin fetches
-that remote, so the forwarded commit is there without a fetch of yours. Work that stays on the machine, with no
-upstream, is offered no project.
+- Comments from the owner account (written with `porelo gate comment`) and replies from tasks stand below their
+  lines in the diff.
+- Each note names its writer: *owner account* or *task <name>*, and *resolved* once its thread is.
+- A comment that fits no line of the diff is listed above the diff, with the reason.
 
-Reading it there is reading it, not running it: do not build the push or run its tests before it is approved.
+If the comments cannot be read safely, none are shown and a red line says why. *Approve* then asks once before it
+goes on.
+
+## Approve or reject a push
+
+You want to accept the agent's work, or send it back.
+
+- **Approve**: the commit you read is forwarded onto `porelo/<push>`, or onto a branch you name. If that branch
+  already holds other work, the plugin says so and offers the next free name.
+- **Reject**: the plugin asks why, and the task that pushed sees your reason.
+
+If the push moved since you read it, *Approve* is refused and the push is shown again.
+
+## Decide what a reviewing task holds
+
+You want to check what a task reviewing a pull request would write to the forge.
+
+1. Open the *Held* tab in the *Porelo* tool window. It lists the held items by machine and task.
+2. Choose an item. Its exact text appears, with where it would go: the file and lines, or the thread it answers.
+3. Decide it on its own:
+   - an item going out: *Release* it to the forge, or *Refuse* it;
+   - a forge comment held back from the task: *Pass* it to the task, or *Dismiss* it.
+
+A task writes nothing to the forge on its own: its comments, replies and resolved threads all wait here. A notice
+says when a task holds more than before. An item marked *unsigned* was not signed by the task's key: release it only
+if you trust what the task wrote.
+
+## Look at a push in your own project
+
+You want to read the push beside your own code, with the IDE's navigation and search.
+
+1. Choose *Open in <project>* in the notice or the review. It is offered when a project open in IntelliJ is a clone
+   of the repository the push goes to.
+2. That window comes forward with the push fetched as the ref `porelo/<push>`.
+
+Your checked-out branch, index and working tree stay as they are. The ref goes away once the push is approved or
+rejected. Read the push there, but do not build it or run its tests before you approve it.
 
 ## What it does not do
 
 - **It never checks out a waiting push.** It reads it from a cache of its own with no working tree, so there is
   nothing the IDE could open as a project, import, build or run; *Open in* a project writes a ref, never a file.
-- **It stores no credential.** It reaches a machine with the key in the person's own ssh agent.
+- **It stores no credential.** It reaches a machine with the key in your own ssh agent.
