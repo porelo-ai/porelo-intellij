@@ -15,6 +15,7 @@ import java.util.regex.Pattern;
 import org.fuin.porelo.wire.LimitFactors;
 import org.fuin.porelo.wire.varlink.VarlinkClient;
 import org.fuin.porelo.wire.varlink.VarlinkException;
+import org.fuin.porelo.wire.varlink.VarlinkTimeoutException;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -96,7 +97,8 @@ public final class Gate implements AutoCloseable {
         this(socket, answer, FORWARD);
     }
 
-    private Gate(Path socket, Duration answer, Duration forward) {
+    // Each wait given, so a test reaches an approval's deadline without waiting minutes.
+    Gate(Path socket, Duration answer, Duration forward) {
         this.answer = answer;
         this.forward = forward;
         try {
@@ -769,8 +771,7 @@ public final class Gate implements AutoCloseable {
         } catch (TimeoutException ex) {
             // Closing the connection ends the read that waits on it.
             closeQuietly();
-            throw new GateException(
-                    method + " did not answer within " + answer.toSeconds() + " s", ex);
+            throw unanswered(method, answer, ex);
         } catch (InterruptedException ex) {
             closeQuietly();
             Thread.currentThread().interrupt();
@@ -796,9 +797,18 @@ public final class Gate implements AutoCloseable {
             String method, Map<String, Object> parameters, Duration deadline) {
         try {
             return client.call(INTERFACE + "." + method, parameters, deadline);
+        } catch (VarlinkTimeoutException ex) {
+            throw unanswered(method, deadline, ex);
         } catch (VarlinkException ex) {
             throw refusal(method, ex);
         }
+    }
+
+    // The client's deadline and the gate's own are the same; whichever ends the call, it reads
+    // the same.
+    private static GateException unanswered(String method, Duration deadline, Exception ex) {
+        return new GateException(
+                method + " did not answer within " + deadline.toSeconds() + " s", ex);
     }
 
     private static GateException refusal(String method, VarlinkException ex) {

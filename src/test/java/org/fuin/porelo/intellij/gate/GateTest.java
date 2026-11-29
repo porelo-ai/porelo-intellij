@@ -13,7 +13,6 @@ import org.fuin.porelo.wire.varlink.VarlinkException;
 import org.fuin.porelo.wire.varlink.VarlinkServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
@@ -545,9 +544,6 @@ class GateTest {
     }
 
     @Test
-    @Disabled(
-            "races porelo-wire's own deadline of the same length: under load the client's fires first and"
-                    + " the message is its own")
     @DisplayName(
             "A daemon that takes the call and never answers is left within the read's deadline, so it holds up no other machine and no closing project")
     void aDaemonThatNeverAnswersIsLeft() throws InterruptedException {
@@ -694,9 +690,6 @@ class GateTest {
     }
 
     @Test
-    @Disabled(
-            "races porelo-wire's own deadline of the same length: under load the client's fires first and"
-                    + " the message is its own")
     @DisplayName("After the factors are read, an answer is waited on by the services factor")
     void waitsOnLaterAnswersByTheServicesFactor() {
         daemon.method(
@@ -771,6 +764,30 @@ class GateTest {
                     .as("a daemon that does not answer")
                     .isInstanceOf(GateException.class)
                     .hasMessage("Projects did not answer within 3 s");
+        }
+    }
+
+    @Test
+    @DisplayName(
+            "An approval or rejection the client's own deadline ends is said in the gate's words, as a read the gate's deadline ends")
+    void theClientsDeadlineIsSaidInTheGatesWords() {
+        daemon.method("Approve", (parameters, replies) -> {});
+        daemon.method("Reject", (parameters, replies) -> {});
+
+        // An approval and a rejection wait only on the client's deadline, here 3 s.
+        try (Gate gate =
+                new Gate(daemon.socketPath(), Duration.ofSeconds(30), Duration.ofSeconds(3))) {
+            assertThatThrownBy(() -> gate.approve("porelo", "core", "app", "main", COMMIT))
+                    .as("an approval the daemon never answers")
+                    .isInstanceOf(GateException.class)
+                    .hasMessage("Approve did not answer within 3 s");
+        }
+        try (Gate gate =
+                new Gate(daemon.socketPath(), Duration.ofSeconds(30), Duration.ofSeconds(3))) {
+            assertThatThrownBy(() -> gate.reject("porelo", "core", "app", "why"))
+                    .as("a rejection the daemon never answers")
+                    .isInstanceOf(GateException.class)
+                    .hasMessage("Reject did not answer within 3 s");
         }
     }
 
