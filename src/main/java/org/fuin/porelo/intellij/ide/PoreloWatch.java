@@ -20,7 +20,6 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
-import org.fuin.porelo.intellij.cache.Changes;
 import org.fuin.porelo.intellij.cache.ReviewCache;
 import org.fuin.porelo.intellij.gate.Gate;
 import org.fuin.porelo.intellij.gate.HeldItem;
@@ -30,6 +29,7 @@ import org.fuin.porelo.intellij.machine.Connections;
 import org.fuin.porelo.intellij.machine.Machine;
 import org.fuin.porelo.intellij.machine.Machines;
 import org.fuin.porelo.intellij.machine.MachinesException;
+import org.fuin.porelo.intellij.usecase.Caches;
 import org.fuin.porelo.wire.LimitFactors;
 import org.jspecify.annotations.Nullable;
 
@@ -304,65 +304,22 @@ public final class PoreloWatch implements Disposable {
     }
 
     /**
-     * Fetches a waiting push and the branch it is read against into the plugin's own cache.
+     * Returns the plugin's own cache, with the waits each machine's daemon answered.
      *
-     * <p>From where {@link Waiting.Entry#source} says.
-     *
-     * @param entry The push.
-     * @return What it changes.
+     * @return The caches.
      */
-    public Changes fetch(Waiting.Entry entry) {
-        final String url = entry.source(mirror -> java.nio.file.Files.isDirectory(Path.of(mirror)));
-        return cache(entry)
-                .fetch(
-                        repository(entry),
-                        url,
-                        entry.machine().sshConfig(),
-                        entry.push().name(),
-                        entry.push().commit());
-    }
+    Caches caches() {
+        return new Caches() {
+            @Override
+            public ReviewCache of(Machine machine) {
+                return cache(factorsOf(machine));
+            }
 
-    /**
-     * Returns a file of a fetched push or of its base.
-     *
-     * @param entry The push.
-     * @param commit The commit, as {@link #fetch} named it.
-     * @param path The file's path.
-     * @return Its bytes, or {@code null} when that side has no such file.
-     */
-    public byte @Nullable [] file(Waiting.Entry entry, String commit, String path) {
-        return cache(entry).file(repository(entry), commit, path);
-    }
-
-    /**
-     * Returns files of a fetched push or of its base, all read at once.
-     *
-     * @param entry The push.
-     * @param commit The commit, as {@link #fetch} named it.
-     * @param paths The files' paths.
-     * @return Each path's bytes, or {@code null} where that side has no such file.
-     */
-    public Map<String, byte @Nullable []> files(
-            Waiting.Entry entry, String commit, List<String> paths) {
-        return cache(entry).files(repository(entry), commit, paths);
-    }
-
-    /**
-     * Fetches a waiting push into a repository of the person's as {@code
-     * refs/remotes/porelo/<push>}, from where {@link Waiting.Entry#source} says, and nothing else.
-     *
-     * @param entry The push.
-     * @param root The git root of the person's repository.
-     */
-    public void fetchInto(Waiting.Entry entry, Path root) {
-        final String url = entry.source(mirror -> java.nio.file.Files.isDirectory(Path.of(mirror)));
-        cache(entry)
-                .fetchInto(
-                        root,
-                        url,
-                        entry.machine().sshConfig(),
-                        entry.push().name(),
-                        entry.push().commit());
+            @Override
+            public ReviewCache local() {
+                return anyCache();
+            }
+        };
     }
 
     /**
@@ -373,34 +330,6 @@ public final class PoreloWatch implements Disposable {
      */
     Map<String, String> remotes(Path root) {
         return OpenProjects.remotes(anyCache().remoteUrls(root));
-    }
-
-    /**
-     * Fetches one remote of a repository of the person's.
-     *
-     * @param root The git root.
-     * @param remote The remote's name.
-     */
-    void fetchRemote(Path root, String remote) {
-        anyCache().fetchRemote(root, remote);
-    }
-
-    /**
-     * Deletes a decided push's ref from a repository of the person's, where it was fetched.
-     *
-     * @param root The git root.
-     * @param name The push's name.
-     */
-    void forget(Path root, String name) {
-        anyCache().forget(root, name);
-    }
-
-    private Path repository(Waiting.Entry entry) {
-        return cache(entry).repository(entry.machine().name(), entry.project(), entry.repository());
-    }
-
-    private ReviewCache cache(Waiting.Entry entry) {
-        return cache(factorsOf(entry.machine()));
     }
 
     // A repository of the person's comes from no one machine.
@@ -714,7 +643,7 @@ public final class PoreloWatch implements Disposable {
         last = now;
         // Nothing here may end the scheduled reads: a failed notice or listener is logged.
         try {
-            tell(before, now, seen);
+            NewPushNotices.tell(before, now, seen);
         } catch (RuntimeException ex) {
             LOG.warn("Cannot tell what is new", ex);
         }
@@ -728,44 +657,7 @@ public final class PoreloWatch implements Disposable {
         }
     }
 
-    private static void tell(Snapshot before, Snapshot now, Waiting seen) {
-        if (before.at() == null) {
-            final int waiting = now.waiting().pushes().size();
-            if (waiting > 0) {
-                notification(
-                                waiting == 1
-                                        ? "One push waits for review"
-                                        : waiting + " pushes wait for review",
-                                "")
-                        .notify(null);
-            }
-            return;
-        }
-        for (final Waiting.Entry entry : now.waiting().newSince(seen)) {
-            final Notification notification =
-                    notification(Notices.title(entry), Notices.content(entry));
-            notification.addAction(
-                    NotificationAction.create(
-                            "Review",
-                            (event, shown) -> {
-                                // A review opens in a project's window; from the welcome screen the
-                                // tool window is a project away.
-                                if (event.getProject() != null) {
-                                    ReviewTab.open(event.getProject(), entry);
-                                    shown.expire();
-                                }
-                            }));
-            for (final IntoProjects.Target target : IntoProjects.holding(entry)) {
-                notification.addAction(
-                        NotificationAction.create(
-                                target.label(),
-                                (event, shown) -> IntoProjects.open(target, entry)));
-            }
-            notification.notify(null);
-        }
-    }
-
-    private static Notification notification(String title, String content) {
+    static Notification notification(String title, String content) {
         return NotificationGroupManager.getInstance()
                 .getNotificationGroup(NOTIFICATIONS)
                 .createNotification(title, content, NotificationType.INFORMATION);

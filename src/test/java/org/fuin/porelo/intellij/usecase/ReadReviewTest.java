@@ -1,4 +1,4 @@
-package org.fuin.porelo.intellij.ide;
+package org.fuin.porelo.intellij.usecase;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -18,9 +18,7 @@ import org.fuin.porelo.intellij.gate.Review;
 import org.fuin.porelo.intellij.gate.ReviewSummary;
 import org.fuin.porelo.intellij.gate.Waiting;
 import org.fuin.porelo.intellij.machine.Machine;
-import org.fuin.porelo.intellij.review.CommentThread;
 import org.fuin.porelo.intellij.review.Lines;
-import org.fuin.porelo.intellij.review.ReviewContext;
 import org.fuin.porelo.intellij.sarif.Note;
 import org.fuin.porelo.intellij.sarif.NoteReader;
 import org.fuin.porelo.intellij.sarif.Page;
@@ -37,7 +35,7 @@ import org.junit.jupiter.api.io.TempDir;
  * Puts what the cache says a push changes in the order the daemon ranks it, and each comment thread
  * on the lines the cache pinned for its side, or in the discussion panel.
  */
-class ReviewTabTest {
+class ReadReviewTest {
 
     private static final String BASE = "0123456789abcdef0123456789abcdef01234567";
 
@@ -69,7 +67,7 @@ class ReviewTabTest {
                         "1123456789abcdef0123456789abcdef01234567",
                         List.of(new Changes.Change("M", "A.java", "100644", "100644")));
 
-        assertThatThrownBy(() -> ReviewTab.ordered(review, changes))
+        assertThatThrownBy(() -> ReadReview.ordered(review, changes))
                 .as("a ranked file the diff does not show")
                 .isInstanceOf(GateException.class)
                 .hasMessageContaining(".github/workflows/x.yml");
@@ -80,11 +78,11 @@ class ReviewTabTest {
             "A line thread is placed on its side's lines of the pinned file, its first note first, wherever the daemon sent it")
     void aLineThreadIsPlacedOnItsSide() {
         final Note reply = reply(line("t1", "g1", "new", 2, 3), "g2");
-        final ReviewTab.Placed placed =
-                ReviewTab.place(List.of(file()), List.of(reply, line("t1", "g1", "new", 2, 3)));
+        final ReadReview.Placed placed =
+                ReadReview.place(List.of(file()), List.of(reply, line("t1", "g1", "new", 2, 3)));
 
         assertThat(placed.panel()).as("threads for the panel").isEmpty();
-        final ReviewTab.Discussion thread = placed.lines().get("A.java").get(0);
+        final ReadReview.Discussion thread = placed.lines().get("A.java").get(0);
         assertThat(thread.at())
                 .as("where the thread is")
                 .isEqualTo(new Lines.Located(Side.RIGHT, new LineRange(1, 3)));
@@ -98,20 +96,20 @@ class ReviewTabTest {
     @DisplayName(
             "An old-side thread is placed against the base's file, so lines only the push has send it to the panel")
     void anOldSideThreadIsPlacedAgainstTheBase() {
-        final ReviewTab.Placed placed =
-                ReviewTab.place(
+        final ReadReview.Placed placed =
+                ReadReview.place(
                         List.of(file()),
                         List.of(line("t1", "g1", "old", 1, 2), line("t2", "g2", "old", 4, 4)));
 
         assertThat(placed.lines().get("A.java"))
-                .extracting(ReviewTab.Discussion::id)
+                .extracting(ReadReview.Discussion::id)
                 .as("the thread on the base's lines")
                 .containsExactly("t1");
         assertThat(placed.lines().get("A.java").get(0).at())
                 .as("where it is")
                 .isEqualTo(new Lines.Located(Side.LEFT, new LineRange(0, 2)));
         assertThat(placed.panel())
-                .extracting(ReviewTab.Discussion::id)
+                .extracting(ReadReview.Discussion::id)
                 .as("the thread on lines the base lacks")
                 .containsExactly("t2");
     }
@@ -120,26 +118,26 @@ class ReviewTabTest {
     @DisplayName(
             "A thread on lines beyond the file, on a path that is no regular file at its side, or on a path the push does not change goes to the panel as unplaced, never onto the diff")
     void aThreadWithoutAPlaceGoesToThePanel() {
-        final ReviewTab.Side link =
-                new ReviewTab.Side(
+        final ReadReview.Side link =
+                new ReadReview.Side(
                         new Changes.Change("A", "link", "000000", "120000"),
                         null,
                         null,
                         bytes("A.java"));
-        final ReviewTab.Side removed =
-                new ReviewTab.Side(
+        final ReadReview.Side removed =
+                new ReadReview.Side(
                         new Changes.Change("D", "gone.txt", "100644", "000000"),
                         null,
                         bytes("x\n"),
                         null);
-        final ReviewTab.Side wasLink =
-                new ReviewTab.Side(
+        final ReadReview.Side wasLink =
+                new ReadReview.Side(
                         new Changes.Change("T", "was-link", "120000", "100644"),
                         null,
                         bytes("A.java"),
                         bytes("x\n"));
-        final ReviewTab.Placed placed =
-                ReviewTab.place(
+        final ReadReview.Placed placed =
+                ReadReview.place(
                         List.of(file(), link, removed, wasLink),
                         List.of(
                                 line("beyond", "g1", "new", 5, 6),
@@ -150,7 +148,7 @@ class ReviewTabTest {
 
         assertThat(placed.lines()).as("threads on the diff").isEmpty();
         assertThat(placed.panel())
-                .extracting(ReviewTab.Discussion::id, ReviewTab.Discussion::unplaced)
+                .extracting(ReadReview.Discussion::id, ReadReview.Discussion::unplaced)
                 .as("each thread, with why it has no place")
                 .containsExactly(
                         org.assertj.core.groups.Tuple.tuple(
@@ -165,7 +163,7 @@ class ReviewTabTest {
                                 "was-link",
                                 "On was-link, which is no regular file on the old side"));
         assertThat(placed.panel())
-                .extracting(ReviewTab.Discussion::at)
+                .extracting(ReadReview.Discussion::at)
                 .as("no place for any of them")
                 .containsOnlyNulls();
     }
@@ -184,12 +182,12 @@ class ReviewTabTest {
                         true);
         final Note newer = note("t4", "g4", new Note.Anchor("symbol", "A.java", null, null), false);
 
-        final ReviewTab.Placed placed =
-                ReviewTab.place(List.of(file()), List.of(onFile, general, outdated, newer));
+        final ReadReview.Placed placed =
+                ReadReview.place(List.of(file()), List.of(onFile, general, outdated, newer));
 
         assertThat(placed.lines()).as("threads on the diff").isEmpty();
         assertThat(placed.panel())
-                .extracting(ReviewTab.Discussion::unplaced)
+                .extracting(ReadReview.Discussion::unplaced)
                 .as("why each is in the panel")
                 .containsExactly(
                         "On the whole of a file",
@@ -205,15 +203,15 @@ class ReviewTabTest {
         final Changes changes = new Changes("main", BASE, COMMIT, List.of());
 
         assertThatThrownBy(
-                        () -> ReviewTab.based(new Review("", "", List.of(), "", COMMIT), changes))
+                        () -> ReadReview.based(new Review("", "", List.of(), "", COMMIT), changes))
                 .as("another base")
                 .isInstanceOf(GateException.class)
                 .hasMessageContaining(BASE)
                 .hasMessageContaining(COMMIT);
-        assertThatCode(() -> ReviewTab.based(new Review("", "", List.of(), "", BASE), changes))
+        assertThatCode(() -> ReadReview.based(new Review("", "", List.of(), "", BASE), changes))
                 .as("the same base")
                 .doesNotThrowAnyException();
-        assertThatCode(() -> ReviewTab.based(new Review("", "", List.of(), ""), changes))
+        assertThatCode(() -> ReadReview.based(new Review("", "", List.of(), ""), changes))
                 .as("no base named")
                 .doesNotThrowAnyException();
     }
@@ -221,10 +219,10 @@ class ReviewTabTest {
     @Test
     @DisplayName("A file's lines are counted as SARIF counts them")
     void countsLinesAsSarifDoes() {
-        assertThat(ReviewTab.lineCount(bytes(""))).as("an empty file").isZero();
-        assertThat(ReviewTab.lineCount(bytes("a\n"))).as("one ended line").isEqualTo(1);
-        assertThat(ReviewTab.lineCount(bytes("a\nb"))).as("a last line unended").isEqualTo(2);
-        assertThat(ReviewTab.lineCount(bytes("\n\n"))).as("two empty lines").isEqualTo(2);
+        assertThat(ReadReview.lineCount(bytes(""))).as("an empty file").isZero();
+        assertThat(ReadReview.lineCount(bytes("a\n"))).as("one ended line").isEqualTo(1);
+        assertThat(ReadReview.lineCount(bytes("a\nb"))).as("a last line unended").isEqualTo(2);
+        assertThat(ReadReview.lineCount(bytes("\n\n"))).as("two empty lines").isEqualTo(2);
     }
 
     @Test
@@ -235,7 +233,7 @@ class ReviewTabTest {
             disabledReason =
                     "its stand-in daemon, porelo-wire's VarlinkServer, makes its socket owner-only with POSIX permissions, which Windows has not")
     void aRefusedPageLeavesEveryThreadOut() throws Exception {
-        final ReviewTab.Comments comments =
+        final ReadReview.Comments comments =
                 readPages(
                         List.of("p1", "p2"),
                         page -> {
@@ -259,17 +257,17 @@ class ReviewTabTest {
             disabledReason =
                     "its stand-in daemon, porelo-wire's VarlinkServer, makes its socket owner-only with POSIX permissions, which Windows has not")
     void anIncompleteReadIsLeftOutAndSaid() throws Exception {
-        final ReviewTab.Comments cut =
+        final ReadReview.Comments cut =
                 readPages(
                         List.of("p1", "p2"),
                         page -> new Page(List.of(line("t-" + page, page, "new", 1, 1)), "partial"));
-        final ReviewTab.Comments early =
+        final ReadReview.Comments early =
                 readPages(
                         List.of("p1", "p2"),
                         page ->
                                 new Page(
                                         List.of(line("t-" + page, page, "new", 1, 1)), "complete"));
-        final ReviewTab.Comments failed =
+        final ReadReview.Comments failed =
                 readPages(List.of("p1"), page -> new Page(List.of(), "failed"));
 
         assertThat(cut.notes()).as("notes of a read whose last page is partial").isEmpty();
@@ -292,7 +290,7 @@ class ReviewTabTest {
             disabledReason =
                     "its stand-in daemon, porelo-wire's VarlinkServer, makes its socket owner-only with POSIX permissions, which Windows has not")
     void anItemSentTwiceIsRefused() throws Exception {
-        final ReviewTab.Comments comments =
+        final ReadReview.Comments comments =
                 readPages(
                         List.of("p1", "p2"),
                         page ->
@@ -314,12 +312,12 @@ class ReviewTabTest {
         final Note opener = line("away", "g5", "new", 1, 1);
         final Note away = reply(line("away", "g6", "new", 3, 3), "g7");
 
-        final ReviewTab.Placed placed =
-                ReviewTab.place(List.of(file()), List.of(root, otherRoot, orphan, opener, away));
+        final ReadReview.Placed placed =
+                ReadReview.place(List.of(file()), List.of(root, otherRoot, orphan, opener, away));
 
         assertThat(placed.lines()).as("threads on the diff").isEmpty();
         assertThat(placed.panel())
-                .extracting(ReviewTab.Discussion::id, ReviewTab.Discussion::unplaced)
+                .extracting(ReadReview.Discussion::id, ReadReview.Discussion::unplaced)
                 .as("each thread, with why")
                 .containsExactly(
                         org.assertj.core.groups.Tuple.tuple("two", "2 notes open this thread"),
@@ -345,10 +343,10 @@ class ReviewTabTest {
                         calls.add(parameters);
                         replies.last(Map.of("sarif", "owner"));
                     });
-            final ReviewTab.Comments comments;
+            final ReadReview.Comments comments;
             try (Gate gate = startedGate(daemon)) {
                 comments =
-                        ReviewTab.comments(
+                        ReadReview.comments(
                                 gate,
                                 entry(null),
                                 page ->
@@ -384,10 +382,10 @@ class ReviewTabTest {
                     new ReviewSummary.Run("r1", "task", "task", "complete", 1, 1);
             final ReviewSummary.Run two =
                     new ReviewSummary.Run("r2", "lint", "scanner", "complete", 1, 1);
-            final ReviewTab.Comments comments;
+            final ReadReview.Comments comments;
             try (Gate gate = startedGate(daemon)) {
                 comments =
-                        ReviewTab.comments(
+                        ReadReview.comments(
                                 gate,
                                 entry(new ReviewSummary(1, 2, 2, 0, 0, List.of(one, two))),
                                 page ->
@@ -403,36 +401,8 @@ class ReviewTabTest {
         }
     }
 
-    @Test
-    @DisplayName(
-            "Each file's diff gets its own threads at their lines, each note under its writer in the plugin's words, and no control to start one")
-    void eachFilesDiffGetsItsOwnThreads() {
-        final Note opened = line("t1", "g1", "new", 2, 3);
-        final Note answered = reply(opened, "g2");
-        final ReviewThreads threads =
-                new ReviewThreads(ReviewTab.place(List.of(file()), List.of(opened, answered)));
-        final List<List<CommentThread>> told = new java.util.ArrayList<>();
-
-        threads.follow(new ReviewContext("p", "r", BASE, COMMIT, "A.java"), told::add);
-        threads.follow(new ReviewContext("p", "r", BASE, COMMIT, "B.java"), told::add);
-
-        assertThat(told).as("what each follower was told").hasSize(2);
-        assertThat(told.get(0))
-                .extracting(CommentThread::id, CommentThread::range, CommentThread::notes)
-                .as("A.java's thread, at its lines, its notes in order")
-                .containsExactly(
-                        org.assertj.core.groups.Tuple.tuple(
-                                "t1",
-                                new LineRange(1, 3),
-                                List.of(
-                                        new CommentThread.Said("a task", "text of g1"),
-                                        new CommentThread.Said("a task", "reply"))));
-        assertThat(told.get(1)).as("the threads of a file without any").isEmpty();
-        assertThat(threads.canStart()).as("whether a new thread is offered").isFalse();
-    }
-
     /** Reads a push whose daemon answers these pages, one per cursor, with a reader of them. */
-    private ReviewTab.Comments readPages(List<String> pages, NoteReader reader) throws Exception {
+    private ReadReview.Comments readPages(List<String> pages, NoteReader reader) throws Exception {
         try (VarlinkServer daemon =
                 new VarlinkServer(dir.resolve("p" + System.nanoTime() + ".sock"), Gate.INTERFACE)) {
             daemon.method(
@@ -450,9 +420,135 @@ class ReviewTabTest {
                                                 String.valueOf(index + 1)));
                     });
             try (Gate gate = startedGate(daemon)) {
-                return ReviewTab.comments(gate, entry(null), reader);
+                return ReadReview.comments(gate, entry(null), reader);
             }
         }
+    }
+
+    @Test
+    @DisabledOnOs(
+            value = OS.WINDOWS,
+            disabledReason =
+                    "its stand-in daemon, porelo-wire's VarlinkServer, makes its socket owner-only with POSIX permissions, which Windows has not")
+    @DisplayName(
+            "A review is read whole: the daemon's ranking, both sides of each file from the cache in the daemon's order, and why its threads were not read")
+    void readsAReviewWhole() throws Exception {
+        final Mirror mirror = new Mirror(dir);
+        try (VarlinkServer daemon =
+                new VarlinkServer(dir.resolve("porelod.sock"), Gate.INTERFACE)) {
+            daemon.method(
+                    "Review",
+                    (parameters, replies) ->
+                            replies.last(
+                                    Map.of(
+                                            "diff",
+                                            "",
+                                            "log",
+                                            "",
+                                            "base",
+                                            mirror.started,
+                                            "files",
+                                            List.of(
+                                                    rankedFile("src/A.java", "A", "DANGEROUS"),
+                                                    rankedFile("notes.txt", "M", "ORDINARY")))));
+            Thread.ofVirtual().start(daemon);
+
+            final ReadReview.Read read =
+                    new ReadReview(machine -> new Gate(daemon.socketPath()), mirror.caches())
+                            .read(mirror.entry());
+
+            assertThat(read.changes().base())
+                    .as("the base the cache read against")
+                    .isEqualTo(mirror.started);
+            assertThat(read.files())
+                    .extracting(one -> one.change().path())
+                    .as("the files, in the daemon's order")
+                    .containsExactly("src/A.java", "notes.txt");
+            assertThat(read.files().get(0).base()).as("A.java at the base").isNull();
+            assertThat(new String(read.files().get(0).pushed(), StandardCharsets.UTF_8))
+                    .as("A.java in the push")
+                    .isEqualTo("class A {}\n");
+            assertThat(new String(read.files().get(1).base(), StandardCharsets.UTF_8))
+                    .as("notes.txt at the base")
+                    .isEqualTo("hello\n");
+            assertThat(read.files().get(0).farReaching()).as("whether A.java reaches far").isTrue();
+            assertThat(read.unread())
+                    .as("why the threads were not read, from a daemon without them")
+                    .isNotNull();
+            assertThat(read.threads().panel()).as("the threads, none shown").isEmpty();
+        }
+    }
+
+    @Test
+    @DisabledOnOs(
+            value = OS.WINDOWS,
+            disabledReason =
+                    "its stand-in daemon, porelo-wire's VarlinkServer, makes its socket owner-only with POSIX permissions, which Windows has not")
+    @DisplayName(
+            "A push that moved while its review was read is said as Moved, naming what it holds now, and nothing is fetched")
+    void aPushThatMovedIsSaid() throws Exception {
+        final Mirror mirror = new Mirror(dir);
+        try (VarlinkServer daemon =
+                new VarlinkServer(dir.resolve("porelod.sock"), Gate.INTERFACE)) {
+            daemon.method(
+                    "Review",
+                    (parameters, replies) -> {
+                        throw new org.fuin.porelo.wire.varlink.VarlinkException(
+                                Gate.INTERFACE + ".MovedSinceReview",
+                                Map.of("name", "app", "reviewed", mirror.pushed, "now", BASE));
+                    });
+            Thread.ofVirtual().start(daemon);
+
+            assertThatThrownBy(
+                            () ->
+                                    new ReadReview(
+                                                    machine -> new Gate(daemon.socketPath()),
+                                                    mirror.caches())
+                                            .read(mirror.entry()))
+                    .as("reading a push that moved")
+                    .isInstanceOf(ReadReview.MovedWhileRead.class)
+                    .hasMessage(
+                            "app moved to "
+                                    + BASE
+                                    + " while its review was read; what waits is read again, open"
+                                    + " it from there");
+            assertThat(dir.resolve("cache")).as("the cache, never fetched into").doesNotExist();
+        }
+    }
+
+    @Test
+    @DisabledOnOs(
+            value = OS.WINDOWS,
+            disabledReason =
+                    "its stand-in daemon, porelo-wire's VarlinkServer, makes its socket owner-only with POSIX permissions, which Windows has not")
+    @DisplayName(
+            "A read of the threads that is cancelled ends the read, never a review whose threads read as unread")
+    void aCancelledReadOfTheThreadsEndsTheRead() {
+        try (VarlinkServer daemon =
+                new VarlinkServer(dir.resolve("porelod.sock"), Gate.INTERFACE)) {
+            daemon.method("Comments", (parameters, replies) -> replies.last(Map.of("sarif", "{}")));
+            try (Gate gate = startedGate(daemon)) {
+                Thread.currentThread().interrupt();
+                try {
+                    assertThatThrownBy(
+                                    () ->
+                                            ReadReview.comments(
+                                                    gate,
+                                                    entry(null),
+                                                    page -> new Page(List.of(), "complete")))
+                            .as("reading the threads of a cancelled read")
+                            .isInstanceOf(GateException.class);
+                } finally {
+                    Thread.interrupted();
+                }
+            }
+        }
+    }
+
+    private static Map<String, Object> rankedFile(String path, String status, String rank) {
+        return Map.of(
+                "path", path, "status", status, "added", 1, "removed", 0, "rank", rank, "reason",
+                "r");
     }
 
     private static Gate startedGate(VarlinkServer daemon) {
@@ -473,8 +569,8 @@ class ReviewTabTest {
     }
 
     /** A.java: three lines at the base, five in the push. */
-    private static ReviewTab.Side file() {
-        return new ReviewTab.Side(
+    private static ReadReview.Side file() {
+        return new ReadReview.Side(
                 new Changes.Change("M", "A.java", "100644", "100644"),
                 null,
                 bytes("a\nb\nc\n"),

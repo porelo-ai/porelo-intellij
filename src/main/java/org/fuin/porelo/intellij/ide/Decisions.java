@@ -8,12 +8,9 @@ import com.intellij.openapi.progress.ProgressManager;
 import com.intellij.openapi.progress.Task;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.ui.Messages;
-import org.fuin.porelo.intellij.gate.Approved;
-import org.fuin.porelo.intellij.gate.BranchExistsException;
-import org.fuin.porelo.intellij.gate.Gate;
-import org.fuin.porelo.intellij.gate.MovedSinceReviewException;
 import org.fuin.porelo.intellij.gate.Rejected;
 import org.fuin.porelo.intellij.gate.Waiting;
+import org.fuin.porelo.intellij.usecase.Decide;
 import org.jspecify.annotations.Nullable;
 
 /** Approving and rejecting a push, asked of the person and done in the background. */
@@ -58,44 +55,45 @@ final class Decisions {
         if (branch == null || branch.isBlank()) {
             return;
         }
+        final String title = "Approving " + entry.push().name();
         run(
                 project,
-                "Approving " + entry.push().name(),
-                gate -> {
-                    try {
-                        final Approved forwarded =
-                                gate.approve(
-                                        entry.project(),
-                                        entry.repository(),
-                                        entry.push().name(),
-                                        branch.strip(),
-                                        entry.push().commit());
-                        IntoProjects.decided(project, entry, true);
-                        return new Said(
-                                "Forwarded " + forwarded.forwarded(), forwarded.endUnkept());
-                    } catch (MovedSinceReviewException ex) {
-                        // What it holds now has to be read before it can go: the review is closed,
-                        // the list reads it again.
-                        ApplicationManager.getApplication()
-                                .invokeLater(done, project.getDisposed());
-                        throw ex;
-                    } catch (BranchExistsException ex) {
-                        // The person chooses again, with the next name offered; an existing branch
-                        // is never forced.
-                        ApplicationManager.getApplication()
-                                .invokeLater(
-                                        () ->
-                                                approve(
-                                                        project,
-                                                        entry,
-                                                        done,
-                                                        ex.getMessage() + "\n\n",
-                                                        ex.next()),
-                                        project.getDisposed());
-                        return null;
-                    }
-                },
-                entry,
+                title,
+                () ->
+                        switch (decide().approve(entry, branch)) {
+                            case Decide.Forwarded forwarded -> {
+                                IntoProjects.decided(project, entry, true);
+                                yield new Said(
+                                        "Forwarded " + forwarded.forwarded(),
+                                        forwarded.endUnkept());
+                            }
+                            case Decide.Moved moved -> {
+                                // What it holds now has to be read before it can go: the review
+                                // is closed, the list reads it again.
+                                tell(
+                                        project,
+                                        Notices.escaped(title + " failed: " + moved.words()),
+                                        NotificationType.ERROR);
+                                ApplicationManager.getApplication()
+                                        .invokeLater(done, project.getDisposed());
+                                yield null;
+                            }
+                            case Decide.BranchTaken taken -> {
+                                // The person chooses again, with the next name offered; an
+                                // existing branch is never forced.
+                                ApplicationManager.getApplication()
+                                        .invokeLater(
+                                                () ->
+                                                        approve(
+                                                                project,
+                                                                entry,
+                                                                done,
+                                                                taken.words() + "\n\n",
+                                                                taken.next()),
+                                                project.getDisposed());
+                                yield null;
+                            }
+                        },
                 done);
     }
 
@@ -121,13 +119,8 @@ final class Decisions {
         run(
                 project,
                 "Rejecting " + entry.push().name(),
-                gate -> {
-                    final Rejected rejected =
-                            gate.reject(
-                                    entry.project(),
-                                    entry.repository(),
-                                    entry.push().name(),
-                                    reason.strip());
+                () -> {
+                    final Rejected rejected = decide().reject(entry, reason);
                     IntoProjects.decided(project, entry, false);
                     return new Said(
                             rejected.told()
@@ -135,15 +128,15 @@ final class Decisions {
                                     : "Rejected; its task is gone from the machine and was not told",
                             rejected.endUnkept());
                 },
-                entry,
                 done);
     }
 
     private interface Call {
         /**
-         * Returns what was done, or {@code null} when nothing was and the person is asked again.
+         * Returns what was done, or {@code null} when nothing was: the person is asked again, or
+         * was told why not.
          */
-        @Nullable Said on(Gate gate);
+        @Nullable Said decide();
     }
 
     /**
@@ -178,18 +171,15 @@ final class Decisions {
         }
     }
 
-    private static void run(
-            Project project, String title, Call call, Waiting.Entry entry, Runnable done) {
+    private static void run(Project project, String title, Call call, Runnable done) {
         ProgressManager.getInstance()
                 .run(
                         new Task.Backgroundable(project, title, false) {
                             @Override
                             public void run(ProgressIndicator indicator) {
                                 final @Nullable Said said;
-                                Gate gate = null;
                                 try {
-                                    gate = PoreloWatch.get().gate(entry.machine());
-                                    said = call.on(gate);
+                                    said = call.decide();
                                 } catch (RuntimeException ex) {
                                     tell(
                                             project,
@@ -197,10 +187,6 @@ final class Decisions {
                                             NotificationType.ERROR);
                                     PoreloWatch.get().readNow();
                                     return;
-                                } finally {
-                                    if (gate != null) {
-                                        closeQuietly(gate);
-                                    }
                                 }
                                 if (said != null) {
                                     tell(project, said.text(), said.type());
@@ -212,13 +198,8 @@ final class Decisions {
                         });
     }
 
-    // What was decided stands, even if closing the connection then fails.
-    private static void closeQuietly(Gate gate) {
-        try {
-            gate.close();
-        } catch (RuntimeException ex) {
-            // See above.
-        }
+    private static Decide decide() {
+        return new Decide(PoreloWatch.get()::gate);
     }
 
     private static void tell(Project project, String text, NotificationType type) {

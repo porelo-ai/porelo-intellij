@@ -11,6 +11,7 @@ import org.fuin.porelo.intellij.review.CommentThread;
 import org.fuin.porelo.intellij.review.ReviewContext;
 import org.fuin.porelo.intellij.review.Threads;
 import org.fuin.porelo.intellij.sarif.Note;
+import org.fuin.porelo.intellij.usecase.ReadReview;
 
 /**
  * The threads a review read, each shown at its lines in the diff of its own file; it only shows
@@ -25,13 +26,13 @@ final class ReviewThreads implements Threads {
      *
      * @param placed The review's threads.
      */
-    ReviewThreads(ReviewTab.Placed placed) {
+    ReviewThreads(ReadReview.Placed placed) {
         final Map<String, List<CommentThread>> shown = new LinkedHashMap<>();
         placed.lines()
                 .forEach(
                         (path, discussions) -> {
                             final List<CommentThread> threads = new ArrayList<>();
-                            for (final ReviewTab.Discussion discussion : discussions) {
+                            for (final ReadReview.Discussion discussion : discussions) {
                                 threads.add(thread(discussion));
                             }
                             shown.put(path, List.copyOf(threads));
@@ -78,7 +79,7 @@ final class ReviewThreads implements Threads {
         return notes.stream().map(note -> new CommentThread.Said(who(note), note.text())).toList();
     }
 
-    private static CommentThread thread(ReviewTab.Discussion discussion) {
+    private static CommentThread thread(ReadReview.Discussion discussion) {
         final var at = java.util.Objects.requireNonNull(discussion.at(), "a placed thread");
         return new CommentThread(discussion.id(), at.side(), at.range(), said(discussion.notes()));
     }

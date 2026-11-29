@@ -1,0 +1,112 @@
+package org.fuin.porelo.intellij.usecase;
+
+import org.fuin.porelo.intellij.gate.Approved;
+import org.fuin.porelo.intellij.gate.BranchExistsException;
+import org.fuin.porelo.intellij.gate.Gate;
+import org.fuin.porelo.intellij.gate.MovedSinceReviewException;
+import org.fuin.porelo.intellij.gate.Rejected;
+import org.fuin.porelo.intellij.gate.Waiting;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * Approves or rejects a waiting push at its machine's gate. Exactly the commit that was shown is
+ * forwarded, and an existing branch is never forced.
+ */
+public final class Decide {
+
+    private final Gates gates;
+
+    /**
+     * Decides at the gates given.
+     *
+     * @param gates Opens a machine's gate.
+     */
+    public Decide(Gates gates) {
+        this.gates = gates;
+    }
+
+    /** What an approval came to. */
+    public sealed interface Approval {}
+
+    /**
+     * The push went onto its branch.
+     *
+     * @param forwarded What was forwarded where, in the daemon's words.
+     * @param endUnkept The daemon's sentence that the push's end could not be kept; {@code null}
+     *     when it was.
+     */
+    public record Forwarded(String forwarded, @Nullable String endUnkept) implements Approval {}
+
+    /**
+     * Nothing went: the branch already holds earlier work, and the person chooses again.
+     *
+     * @param words What the person reads, in Porelo's words.
+     * @param next The name offered instead.
+     */
+    public record BranchTaken(String words, String next) implements Approval {}
+
+    /**
+     * Nothing went: the push moved since it was shown, and what it holds now has to be read before
+     * it can go.
+     *
+     * @param words What the person reads, naming the commit it holds now.
+     */
+    public record Moved(String words) implements Approval {}
+
+    /**
+     * Forwards exactly the commit that was shown onto the branch.
+     *
+     * @param entry The push.
+     * @param branch The branch, as the person named it.
+     * @return What came of it.
+     * @throws org.fuin.porelo.intellij.gate.GateException If the daemon cannot be reached or
+     *     refuses otherwise.
+     */
+    public Approval approve(Waiting.Entry entry, String branch) {
+        final Gate gate = gates.open(entry.machine());
+        try {
+            final Approved approved =
+                    gate.approve(
+                            entry.project(),
+                            entry.repository(),
+                            entry.push().name(),
+                            branch.strip(),
+                            entry.push().commit());
+            return new Forwarded(approved.forwarded(), approved.endUnkept());
+        } catch (MovedSinceReviewException ex) {
+            return new Moved(String.valueOf(ex.getMessage()));
+        } catch (BranchExistsException ex) {
+            return new BranchTaken(String.valueOf(ex.getMessage()), ex.next());
+        } finally {
+            closeQuietly(gate);
+        }
+    }
+
+    /**
+     * Drops the push, with the reason, which reaches the task.
+     *
+     * @param entry The push.
+     * @param reason Why, as the person wrote it.
+     * @return Whether the task was told, and whether its end was kept.
+     * @throws org.fuin.porelo.intellij.gate.GateException If the daemon cannot be reached or
+     *     refuses.
+     */
+    public Rejected reject(Waiting.Entry entry, String reason) {
+        final Gate gate = gates.open(entry.machine());
+        try {
+            return gate.reject(
+                    entry.project(), entry.repository(), entry.push().name(), reason.strip());
+        } finally {
+            closeQuietly(gate);
+        }
+    }
+
+    // What was decided stands, even if closing the connection then fails.
+    private static void closeQuietly(Gate gate) {
+        try {
+            gate.close();
+        } catch (RuntimeException ex) {
+            // See above.
+        }
+    }
+}

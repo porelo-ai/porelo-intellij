@@ -52,6 +52,7 @@ import org.fuin.porelo.intellij.gate.Waiting;
 import org.fuin.porelo.intellij.review.ReviewContext;
 import org.fuin.porelo.intellij.review.ThreadView;
 import org.fuin.porelo.intellij.review.Threads;
+import org.fuin.porelo.intellij.usecase.ReadReview;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -74,7 +75,7 @@ final class ReviewEditor extends UserDataHolderBase implements FileEditor {
 
     private final DiffRequestPanel diff;
 
-    private final Map<Change, ReviewTab.Side> sides = new IdentityHashMap<>();
+    private final Map<Change, ReadReview.Side> sides = new IdentityHashMap<>();
 
     private final ReviewThreads threads;
 
@@ -104,11 +105,11 @@ final class ReviewEditor extends UserDataHolderBase implements FileEditor {
         this.file = file;
         final Waiting.Entry entry = file.entry();
         latest = entry;
-        final ReviewTab.Read read = file.read();
+        final ReadReview.Read read = file.read();
         threads = new ReviewThreads(read.threads());
         final List<Change> changes = new ArrayList<>();
         @Nullable Change first = null;
-        for (final ReviewTab.Side side : read.files()) {
+        for (final ReadReview.Side side : read.files()) {
             final Change change = change(entry, read, side);
             sides.put(change, side);
             changes.add(change);
@@ -205,7 +206,7 @@ final class ReviewEditor extends UserDataHolderBase implements FileEditor {
         ReviewTab.open(project, latest);
     }
 
-    private JComponent header(Waiting.Entry entry, ReviewTab.Read read) {
+    private JComponent header(Waiting.Entry entry, ReadReview.Read read) {
         final DefaultActionGroup actions = new DefaultActionGroup();
         actions.add(
                 decision(
@@ -223,7 +224,7 @@ final class ReviewEditor extends UserDataHolderBase implements FileEditor {
                         "Drop this push and tell its task why",
                         AllIcons.Actions.Cancel,
                         () -> Decisions.reject(project, entry, this::close)));
-        for (final IntoProjects.Target target : read.into()) {
+        for (final IntoProjects.Target target : file.into()) {
             actions.add(
                     new Act(
                             target.label(),
@@ -285,7 +286,7 @@ final class ReviewEditor extends UserDataHolderBase implements FileEditor {
      * Asks before approving a push whose threads could not be read, as a comment on it may stand
      * unseen; one whose threads were read is approved without asking.
      */
-    private boolean approvesUnread(ReviewTab.Read read) {
+    private boolean approvesUnread(ReadReview.Read read) {
         return read.unread() == null
                 || Messages.showYesNoDialog(
                                 project,
@@ -301,9 +302,9 @@ final class ReviewEditor extends UserDataHolderBase implements FileEditor {
      * diff with why: none is only counted. Plain text areas alone, as a path or a reason may come
      * from what a task wrote.
      */
-    private static @Nullable JComponent threadsNotAtALine(ReviewTab.Read read) {
+    private static @Nullable JComponent threadsNotAtALine(ReadReview.Read read) {
         final @Nullable String unread = read.unread();
-        final List<ReviewTab.Discussion> panel = read.threads().panel();
+        final List<ReadReview.Discussion> panel = read.threads().panel();
         if (unread == null && panel.isEmpty()) {
             return null;
         }
@@ -322,7 +323,7 @@ final class ReviewEditor extends UserDataHolderBase implements FileEditor {
             final var title = ThreadView.area("Threads not at a line: " + panel.size());
             title.setFont(title.getFont().deriveFont(java.awt.Font.BOLD));
             list.add(title);
-            for (final ReviewTab.Discussion discussion : panel) {
+            for (final ReadReview.Discussion discussion : panel) {
                 list.add(ThreadView.area(String.valueOf(discussion.unplaced())));
                 final JComponent notes = ThreadView.of(ReviewThreads.said(discussion.notes()));
                 notes.setBorder(JBUI.Borders.emptyLeft(16));
@@ -338,13 +339,13 @@ final class ReviewEditor extends UserDataHolderBase implements FileEditor {
 
     private void showSelected() {
         final List<Change> selected = tree.getSelectedChanges();
-        final ReviewTab.Side side = selected.isEmpty() ? null : sides.get(selected.getFirst());
+        final ReadReview.Side side = selected.isEmpty() ? null : sides.get(selected.getFirst());
         if (side == null) {
             diff.setRequest(null);
             return;
         }
         final String path = side.change().path();
-        final ReviewTab.Read read = file.read();
+        final ReadReview.Read read = file.read();
         final SimpleDiffRequest request =
                 new SimpleDiffRequest(
                         path,
@@ -382,7 +383,7 @@ final class ReviewEditor extends UserDataHolderBase implements FileEditor {
         }
     }
 
-    private static Change change(Waiting.Entry entry, ReviewTab.Read read, ReviewTab.Side side) {
+    private static Change change(Waiting.Entry entry, ReadReview.Read read, ReadReview.Side side) {
         // Under the repository's name, so the tree's root says whose files these are.
         final FilePath path =
                 VcsUtil.getFilePath("/" + entry.repository() + "/" + side.change().path(), false);
@@ -497,7 +498,7 @@ final class ReviewEditor extends UserDataHolderBase implements FileEditor {
 
         @Override
         public void decorate(Change change, SimpleColoredComponent component, boolean flatten) {
-            final ReviewTab.Side side = sides.get(change);
+            final ReadReview.Side side = sides.get(change);
             if (side != null && side.farReaching() && side.ranked() != null) {
                 component.append(
                         "  ⚠ " + side.ranked().reason(), SimpleTextAttributes.ERROR_ATTRIBUTES);

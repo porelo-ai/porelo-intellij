@@ -1,0 +1,87 @@
+package org.fuin.porelo.intellij.ide;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.intellij.diff.util.LineRange;
+import java.util.List;
+import java.util.Map;
+import org.fuin.porelo.intellij.review.CommentThread;
+import org.fuin.porelo.intellij.review.Lines;
+import org.fuin.porelo.intellij.review.ReviewContext;
+import org.fuin.porelo.intellij.sarif.Note;
+import org.fuin.porelo.intellij.usecase.ReadReview;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/** Hands each file's diff the threads placed at its lines. */
+class ReviewThreadsTest {
+
+    private static final String BASE = "0123456789abcdef0123456789abcdef01234567";
+
+    private static final String COMMIT = "1123456789abcdef0123456789abcdef01234567";
+
+    @Test
+    @DisplayName(
+            "Each file's diff gets its own threads at their lines, each note under its writer in the plugin's words, and no control to start one")
+    void eachFilesDiffGetsItsOwnThreads() {
+        final Note opened = line("t1", "g1", "new", 2, 3);
+        final Note answered = reply(opened, "g2");
+        final ReviewThreads threads =
+                new ReviewThreads(
+                        new ReadReview.Placed(
+                                Map.of(
+                                        "A.java",
+                                        List.of(
+                                                new ReadReview.Discussion(
+                                                        "t1",
+                                                        List.of(opened, answered),
+                                                        "A.java",
+                                                        Lines.toViewer("new", 2, 3, 5),
+                                                        null))),
+                                List.of()));
+        final List<List<CommentThread>> told = new java.util.ArrayList<>();
+
+        threads.follow(new ReviewContext("p", "r", BASE, COMMIT, "A.java"), told::add);
+        threads.follow(new ReviewContext("p", "r", BASE, COMMIT, "B.java"), told::add);
+
+        assertThat(told).as("what each follower was told").hasSize(2);
+        assertThat(told.get(0))
+                .extracting(CommentThread::id, CommentThread::range, CommentThread::notes)
+                .as("A.java's thread, at its lines, its notes in order")
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple(
+                                "t1",
+                                new LineRange(1, 3),
+                                List.of(
+                                        new CommentThread.Said("a task", "text of g1"),
+                                        new CommentThread.Said("a task", "reply"))));
+        assertThat(told.get(1)).as("the threads of a file without any").isEmpty();
+        assertThat(threads.canStart()).as("whether a new thread is offered").isFalse();
+    }
+
+    private static Note line(String thread, String guid, String side, int start, int end) {
+        return new Note(
+                guid,
+                "review",
+                "none",
+                "text of " + guid,
+                new Note.Anchor("line", "A.java", side, new Note.Region(start, end)),
+                new Note.Threading(thread, null, "open"),
+                new Note.Origin("task", "A", "a task"),
+                false,
+                null);
+    }
+
+    private static Note reply(Note to, String guid) {
+        return new Note(
+                guid,
+                to.kind(),
+                to.level(),
+                "reply",
+                to.anchor(),
+                new Note.Threading(to.thread().id(), to.guid(), "open"),
+                to.origin(),
+                false,
+                null);
+    }
+}

@@ -21,6 +21,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import org.fuin.porelo.intellij.gate.Waiting;
+import org.fuin.porelo.intellij.usecase.IntoRepository;
 
 /**
  * A waiting push offered in the open projects that hold its repository: fetched there as {@code
@@ -115,7 +116,7 @@ final class IntoProjects {
                             public void run(ProgressIndicator indicator) {
                                 final Path root = target.match().root();
                                 try {
-                                    PoreloWatch.get().fetchInto(entry, root);
+                                    repository().fetch(entry, root);
                                 } catch (RuntimeException ex) {
                                     tell(
                                             project,
@@ -169,25 +170,34 @@ final class IntoProjects {
      * @param approved Whether it was approved.
      */
     static void decided(Project project, Waiting.Entry entry, boolean approved) {
-        for (final Target target : holding(entry)) {
+        final List<Target> targets = holding(entry);
+        final List<IntoRepository.Root> roots = new ArrayList<>();
+        for (final Target target : targets) {
+            roots.add(new IntoRepository.Root(target.match().root(), target.match().remote()));
+        }
+        final List<IntoRepository.Failed> failed = repository().decided(entry, roots, approved);
+        for (int at = 0; at < targets.size(); at++) {
+            final Target target = targets.get(at);
             final Path root = target.match().root();
-            try {
-                if (approved) {
-                    PoreloWatch.get().fetchRemote(root, target.match().remote());
+            for (final IntoRepository.Failed one : failed) {
+                // The root given, not an equal one: two projects may hold the same root.
+                if (one.root() == roots.get(at)) {
+                    tell(
+                            project,
+                            "Cannot update "
+                                    + Notices.escaped(target.project().getName())
+                                    + " after the decision: "
+                                    + Notices.escaped(one.words()),
+                            NotificationType.WARNING,
+                            null);
                 }
-                PoreloWatch.get().forget(root, entry.push().name());
-            } catch (RuntimeException ex) {
-                tell(
-                        project,
-                        "Cannot update "
-                                + Notices.escaped(target.project().getName())
-                                + " after the decision: "
-                                + Notices.escaped(String.valueOf(ex.getMessage())),
-                        NotificationType.WARNING,
-                        null);
             }
             LocalFileSystem.getInstance().refreshAndFindFileByNioFile(root);
         }
+    }
+
+    private static IntoRepository repository() {
+        return new IntoRepository(PoreloWatch.get().caches());
     }
 
     private static void tell(
