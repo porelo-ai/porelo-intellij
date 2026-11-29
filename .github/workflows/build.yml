@@ -13,6 +13,12 @@ on:
     pull_request:
         paths-ignore: ['porelo.yml', '.github/**']
     workflow_dispatch:
+        inputs:
+            # On main only: the plugin is built and published alone, with no tests, checks or verifier.
+            publish_only:
+                description: Publish a snapshot from main without any tests
+                type: boolean
+                default: false
 
 permissions:
     contents: read
@@ -25,6 +31,8 @@ jobs:
         env:
             MAVEN_SNAPSHOTS_URL: ${{ vars.MAVEN_SNAPSHOTS_URL }}
             PORELO_PACKAGES_READ_TOKEN: ${{ secrets.PORELO_PACKAGES_READ_TOKEN }}
+            # A dispatch on any other branch, or without the input, runs the whole Build.
+            PUBLISH_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_only && github.ref == 'refs/heads/main' }}
         steps:
             # Publishing is switched by this variable on every forge. Misspelt, or missing on a forge that is not GitHub, it
             # would leave the plugin unpublished without a word; missing on GitHub, the Build publishes as it always has.
@@ -83,9 +91,17 @@ jobs:
 
             # A snapshot from main carries the run's number in its version, so an IDE offers it over the one before.
             - name: Build, tests and the shared checks
+              if: env.PUBLISH_ONLY != 'true'
               env:
                   STAMP: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_number || '' }}
               run: ./gradlew --no-daemon build ${STAMP:+-PsnapshotStamp=$STAMP}
+
+            # The zip and its updatePlugins.xml alone, stamped as a push to main stamps them.
+            - name: The plugin alone, without any tests
+              if: env.PUBLISH_ONLY == 'true'
+              env:
+                  STAMP: ${{ github.run_number }}
+              run: ./gradlew --no-daemon buildPlugin updatePluginsXml -PsnapshotStamp=$STAMP
 
             # A direct push to main never meets the pull request's check, so the push's own range is read here, by the
             # rule this commit carries. A tag checks the commit it names. A new branch or a branch pushed over has no start
@@ -112,6 +128,7 @@ jobs:
                   ./gradlew --no-daemon release -Prelease.args="check-commits $start..$GITHUB_SHA"
 
             - name: The plugin verifier
+              if: env.PUBLISH_ONLY != 'true'
               env:
                   STAMP: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_number || '' }}
               run: |
@@ -122,7 +139,9 @@ jobs:
             # beside it and as the channel's latest, which a person adds in the IDE once.
             - name: Publish the plugin
               timeout-minutes: 5
-              if: vars.PORELO_PUBLISH != 'false' && github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+              if: >-
+                  vars.PORELO_PUBLISH != 'false' && (env.PUBLISH_ONLY == 'true' || (github.event_name == 'push'
+                  && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))))
               env:
                   JF_ACCESS_TOKEN: ${{ secrets.JF_ACCESS_TOKEN }}
               run: |
