@@ -5,6 +5,8 @@ name: Build
 on:
     push:
         branches: [main]
+        # A release tag builds and publishes its release, after the Windows tests passed for its commit.
+        tags: ['v*']
         # A change to documents alone is checked on the host before its hand-over, and by the Shared rules check once a day.
         # porelo.yml, the image a Porelo task builds this repository in, is no part of the Build either.
         # Workflows alone build nothing: an action's move is checked by its pull request, and the next push with
@@ -24,7 +26,21 @@ permissions:
     contents: read
 
 jobs:
+    # Only a release tag runs the Windows tests here; main and pull requests leave them to the nightly run.
+    windows:
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: ./.github/workflows/windows.yml
+        secrets: inherit
+        # The most the called workflow's jobs may take: its nightly change check reads the Actions runs, which a tag
+        # skips.
+        permissions:
+            contents: read
+            actions: read
+
     build:
+        needs: windows
+        # Skipped Windows tests let the Build run as before; on a tag it runs, and publishes, only after they passed.
+        if: always() && (needs.windows.result == 'success' || needs.windows.result == 'skipped')
         runs-on: ubuntu-26.04
         timeout-minutes: 45
         # Where Porelo's snapshots come from: only this forge's own values differ, and the pinned-JDK action checks them.

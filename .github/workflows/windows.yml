@@ -1,27 +1,60 @@
 # Runs the plugin's tests on Windows, and reads a stand-in daemon through the relay over Windows' own ssh.exe to an
-# OpenSSH server on the same runner. On every change to the plugin, beside the Build: it is the only check of the
-# plugin on Windows, and Publish does not wait for it (the operator's decision of 2026-10-22). It takes about 21
-# minutes.
+# OpenSSH server on the same runner. It is the only check of the plugin on Windows and runs apart from the Build: once
+# a night when main moved since its last green run, by hand, and from the Build for a release tag, whose Publish waits
+# for it. A push to main or a pull request runs no Windows job.
 name: Windows
 
 on:
-    push:
-        branches: [main]
-        # Documents alone change nothing it checks, unlike the Build, which also checks them. A change to this workflow runs
-        # it.
-        paths-ignore: ['**.md', 'doc/**', 'mkdocs.yml', 'porelo.yml']
-    pull_request:
-        paths-ignore: ['**.md', 'doc/**', 'mkdocs.yml', 'porelo.yml']
+    schedule:
+        - cron: '41 2 * * *'
     workflow_dispatch:
+    workflow_call:
 
 permissions:
     contents: read
 
 jobs:
+    # A night on which main has not moved since this workflow's last green run on main starts no Windows runner.
+    changed:
+        name: Main moved since the last green run
+        if: github.event_name == 'schedule' && vars.PORELO_PUBLISH != 'false'
+        runs-on: ubuntu-26.04
+        timeout-minutes: 5
+        permissions:
+            actions: read
+        outputs:
+            run: ${{ steps.compare.outputs.run }}
+        steps:
+            - name: Main's head against the last green run
+              id: compare
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  HEAD_SHA: ${{ github.sha }}
+              run: |
+                  set -euo pipefail
+                  # An answer that cannot be read stops the run red, never reads as "unchanged".
+                  green="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/windows.yml/runs?branch=main&status=success&per_page=1" \
+                      --jq '.workflow_runs | if length == 0 then "none" else .[0].head_sha end')"
+                  if [ "$green" != none ] && ! [[ "$green" =~ ^[0-9a-f]{40}$ ]]; then
+                      echo "::error::the last green run's commit reads '$green'"
+                      exit 1
+                  fi
+                  if [ "$green" = "$HEAD_SHA" ]; then
+                      echo "main is at $HEAD_SHA, the last green run's commit: nothing to run"
+                      echo run=false >> "$GITHUB_OUTPUT"
+                  else
+                      echo "main is at $HEAD_SHA, the last green run's commit is $green: the tests run"
+                      echo run=true >> "$GITHUB_OUTPUT"
+                  fi
+
     windows:
         name: Tests and ssh on Windows
-        # Without it the job would wait on a forge with no Windows runner for one that never comes.
-        if: vars.PORELO_PUBLISH != 'false'
+        needs: changed
+        # Without the variable the job would wait on a forge with no Windows runner for one that never comes. By hand
+        # and from a tag the change check is skipped and the tests run; a red check leaves them skipped and the run red.
+        if: >-
+            always() && vars.PORELO_PUBLISH != 'false'
+            && (needs.changed.result == 'skipped' || needs.changed.outputs.run == 'true')
         runs-on: windows-2025
         timeout-minutes: 45
         # Where Porelo's snapshots come from: only this forge's own values differ, and the pinned-JDK action checks them.

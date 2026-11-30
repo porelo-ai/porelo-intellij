@@ -19,7 +19,8 @@ refuses is in [How a review is read and decided](review.md).
 
 - **On Windows**, the key is the one in Windows' OpenSSH Authentication Agent. A WSL 2 distribution is reached only
   while it runs: the plugin never starts one that is stopped.
-- **How it is tested:** the ssh way is checked on GitHub's Windows runner on every change; the WSL way is untested
+- **How it is tested:** the ssh way is checked on GitHub's Windows runner once a night when main moved, by hand, and before every
+  release; the WSL way is untested
   on a Windows machine, built and tested on Linux against stand-ins only.
 - **A tunnel ends with the IDE** however the IDE ends, killed or crashed too, so the next start reaches the
   machine again.

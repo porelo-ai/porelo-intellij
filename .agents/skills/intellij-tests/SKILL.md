@@ -19,7 +19,8 @@ description: porelo-intellij's test tasks: documents, live tests against a real 
   `PORELO_LIVE_HOLD_LOG` for holding the stream of projects for hours, as each test's comment says. The
   taken-branch test forwards the push, so it runs after the others. A change to how the plugin speaks to a daemon is
   handed over only after they ran.
-- **The tests tagged `windows-ssh` run only in the *Windows* workflow, as `./gradlew windowsSshTest`**, on every
-  push to main and every pull request, beside the Build; Publish does not wait for it. They reach a stand-in daemon
+- **The tests tagged `windows-ssh` run only in the *Windows* workflow, as `./gradlew windowsSshTest`**, once a
+  night when main moved since its last green run, by hand, and for every release tag, whose Publish waits for it; a
+  push to main and a pull request run none of them. They reach a stand-in daemon
   through Windows' own `ssh.exe` and an OpenSSH server on the same runner. That job runs on the Windows build of the
   GraalVM `porelo-machines` pins, as every other job runs on its Linux build.
