@@ -73,19 +73,19 @@ class EditorModelTest {
                         "first",
                         Side.RIGHT,
                         new LineRange(0, 1),
-                        List.of(new CommentThread.Said("task t", "On one")));
+                        List.of(new CommentThread.Said("task t", null, "On one")));
         final CommentThread other =
                 new CommentThread(
                         "other",
                         Side.RIGHT,
                         new LineRange(2, 3),
-                        List.of(new CommentThread.Said("task t", "On three")));
+                        List.of(new CommentThread.Said("task t", null, "On three")));
         final CommentThread changed =
                 new CommentThread(
                         "first",
                         Side.RIGHT,
                         new LineRange(0, 1),
-                        List.of(new CommentThread.Said("task t", "Changed")));
+                        List.of(new CommentThread.Said("task t", null, "Changed")));
         // How far down the viewer shows the side's lines, as after it diffed again.
         final AtomicInteger moved = new AtomicInteger();
         final EditorModel model =

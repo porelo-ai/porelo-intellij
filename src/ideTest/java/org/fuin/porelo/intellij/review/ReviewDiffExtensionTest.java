@@ -56,7 +56,7 @@ class ReviewDiffExtensionTest {
                     "four",
                     Side.RIGHT,
                     new LineRange(3, 4),
-                    List.of(new CommentThread.Said("task t", "On four")));
+                    List.of(new CommentThread.Said("task t", null, "On four")));
 
     @Test
     @DisplayName(
@@ -189,7 +189,9 @@ class ReviewDiffExtensionTest {
                                         "first",
                                         Side.RIGHT,
                                         new LineRange(0, 1),
-                                        List.of(new CommentThread.Said("task t", "Changed"))));
+                                        List.of(
+                                                new CommentThread.Said(
+                                                        "task t", null, "Changed"))));
                         waitFor("the changed seed drawn", () -> texts().contains("Changed"));
                         assertThat(texts())
                                 .as("the threads drawn, once the seed changed")
@@ -213,7 +215,7 @@ class ReviewDiffExtensionTest {
                     "base",
                     Side.LEFT,
                     new LineRange(1, 3),
-                    List.of(new CommentThread.Said("task t", "On two and three")));
+                    List.of(new CommentThread.Said("task t", null, "On two and three")));
 
     private static ReviewContext context(String path) {
         return new ReviewContext(

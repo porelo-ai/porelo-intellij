@@ -77,5 +77,5 @@ class LinesTest {
     }
 
     private static final List<CommentThread.Said> SAID =
-            List.of(new CommentThread.Said("task t", "x"));
+            List.of(new CommentThread.Said("task t", null, "x"));
 }

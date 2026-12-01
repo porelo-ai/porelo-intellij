@@ -100,6 +100,6 @@ final class FakeThreads implements Threads {
                         "first",
                         Side.RIGHT,
                         new LineRange(0, 1),
-                        List.of(new CommentThread.Said("task t", "On the first line"))));
+                        List.of(new CommentThread.Said("task t", null, "On the first line"))));
     }
 }

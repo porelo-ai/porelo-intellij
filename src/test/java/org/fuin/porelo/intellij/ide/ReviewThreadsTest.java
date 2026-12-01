@@ -53,10 +53,72 @@ class ReviewThreadsTest {
                                 "t1",
                                 new LineRange(1, 3),
                                 List.of(
-                                        new CommentThread.Said("a task", "text of g1"),
-                                        new CommentThread.Said("a task", "reply"))));
+                                        new CommentThread.Said("a task", null, "text of g1"),
+                                        new CommentThread.Said("a task", null, "reply"))));
         assertThat(told.get(1)).as("the threads of a file without any").isEmpty();
         assertThat(threads.canStart()).as("whether a new thread is offered").isFalse();
+    }
+
+    @Test
+    @DisplayName(
+            "An unsigned task's note says so on its writer line and below it, in the words the held items use, and a signed one's does not")
+    void anUnsignedNoteSaysSo() {
+        final Note signed = line("t1", "g1", "new", 2, 3);
+        final Note unsigned = unsigned(reply(signed, "g2"));
+
+        final List<CommentThread.Said> said = ReviewThreads.said(List.of(signed, unsigned));
+
+        assertThat(said.get(0))
+                .as("the signed note")
+                .isEqualTo(new CommentThread.Said("a task", null, "text of g1"));
+        assertThat(said.get(1).who())
+                .as("the unsigned note's writer line")
+                .isEqualTo("a task · unsigned");
+        assertThat(said.get(1).mark())
+                .as("the line below the unsigned note's writer")
+                .startsWith(Held.UNSIGNED_FACT)
+                .isEqualTo(
+                        "Unsigned. No certified key of the task signed this item; weigh it as what"
+                                + " the task wrote, not as certified.");
+        assertThat(said.get(1).text())
+                .as("the unsigned note's text, as written")
+                .isEqualTo("reply");
+    }
+
+    @Test
+    @DisplayName("A resolved thread's unsigned note says both on its writer line")
+    void aResolvedUnsignedNoteSaysBoth() {
+        final Note note = line("t1", "g1", "new", 2, 3);
+        final Note resolved =
+                unsigned(
+                        new Note(
+                                note.guid(),
+                                note.kind(),
+                                note.level(),
+                                note.text(),
+                                note.anchor(),
+                                new Note.Threading("t1", null, "resolved"),
+                                note.origin(),
+                                false,
+                                null));
+
+        assertThat(ReviewThreads.who(resolved))
+                .as("the writer line")
+                .isEqualTo("a task · unsigned · resolved");
+    }
+
+    private static Note unsigned(Note note) {
+        final Note.Origin origin = note.origin();
+        return new Note(
+                note.guid(),
+                note.kind(),
+                note.level(),
+                note.text(),
+                note.anchor(),
+                note.thread(),
+                new Note.Origin(origin.sourceKind(), origin.sourceLevel(), origin.author(), true),
+                false,
+                null);
     }
 
     private static Note line(String thread, String guid, String side, int start, int end) {
@@ -67,7 +129,7 @@ class ReviewThreadsTest {
                 "text of " + guid,
                 new Note.Anchor("line", "A.java", side, new Note.Region(start, end)),
                 new Note.Threading(thread, null, "open"),
-                new Note.Origin("task", "A", "a task"),
+                new Note.Origin("task", "A", "a task", false),
                 false,
                 null);
     }

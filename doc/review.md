@@ -29,6 +29,10 @@ What you do with it is in [Using the plugin](using.md).
 
 - **What is shown:** the owner account's threads from the command line and its tasks' replies, after their lines
   in the diff. Each note's text is plain text in a block of its own, so no text can pass as another writer's line.
+- **Unsigned notes:** a task's note that no certified key of the task signed, which Porelo marks
+  `porelo/unsigned: true` in the page, says *unsigned* on its writer line and, on a line of its own below it, what
+  that means, in the words the held items use. The mark with any other value, or on the owner account's note,
+  refuses the page as every other break of the profile does.
 - **A thread at no line of the diff** - outdated, on a file the push does not change, or on lines the file does not
   have - is listed with why above the diff, never only counted.
 - **All or nothing:** the threads are read whole for the commit shown or not at all. No thread is shown, and the

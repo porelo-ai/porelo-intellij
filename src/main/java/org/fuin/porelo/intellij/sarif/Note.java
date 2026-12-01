@@ -62,8 +62,14 @@ public record Note(
      * @param sourceLevel {@code E0}, {@code E1}, {@code I1} or {@code A}; absent is treated as
      *     {@code E0}.
      * @param author The author as a person reads it; absent when not stamped.
+     * @param unsigned Porelo's word that no certified key of the task signed the message the note
+     *     came in; never set for a person's own note.
      */
-    public record Origin(String sourceKind, @Nullable String sourceLevel, @Nullable String author) {
+    public record Origin(
+            String sourceKind,
+            @Nullable String sourceLevel,
+            @Nullable String author,
+            boolean unsigned) {
 
         /**
          * Tells whether the source is trusted at least as a project's own account: {@code E1},

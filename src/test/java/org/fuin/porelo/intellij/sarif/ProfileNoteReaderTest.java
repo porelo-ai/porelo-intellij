@@ -56,7 +56,7 @@ class ProfileNoteReaderTest {
                                         "new",
                                         new Note.Region(12, 14)),
                                 new Note.Threading(THREAD_A, null, "open"),
-                                new Note.Origin("owner-account", null, "owner account"),
+                                new Note.Origin("owner-account", null, "owner account", false),
                                 false,
                                 null),
                         new Note(
@@ -70,7 +70,7 @@ class ProfileNoteReaderTest {
                                         "old",
                                         new Note.Region(30, 31)),
                                 new Note.Threading(THREAD_B, null, "resolved"),
-                                new Note.Origin("owner-account", null, "owner account"),
+                                new Note.Origin("owner-account", null, "owner account", false),
                                 false,
                                 null),
                         new Note(
@@ -84,7 +84,7 @@ class ProfileNoteReaderTest {
                                         "old",
                                         new Note.Region(30, 31)),
                                 new Note.Threading(THREAD_B, THREAD_B, "resolved"),
-                                new Note.Origin("task", null, "task shop-2"),
+                                new Note.Origin("task", null, "task shop-2", false),
                                 false,
                                 null));
     }
@@ -188,6 +188,56 @@ class ProfileNoteReaderTest {
     @DisplayName("A source kind the profile does not name refuses the page")
     void refusesAnUnknownSourceKind() {
         refused(changed(page -> properties(page, 1).put("porelo/sourceKind", MARK)), MARK);
+    }
+
+    @Test
+    @DisplayName(
+            "A task's item the daemon marks unsigned reads as unsigned, and one without the mark as signed")
+    void readsATasksUnsignedMark() {
+        final List<Note> notes =
+                reader.read(changed(page -> properties(page, 2).put("porelo/unsigned", true)))
+                        .notes();
+
+        assertThat(notes.get(2).origin())
+                .as("the task's item marked unsigned")
+                .isEqualTo(new Note.Origin("task", null, "task shop-2", true));
+        assertThat(reader.read(fixture()).notes().get(2).origin().unsigned())
+                .as("whether the task's item without the mark reads as unsigned")
+                .isFalse();
+    }
+
+    @Test
+    @DisplayName(
+            "The daemon's own page with an unsigned task's item reads that item as unsigned and the signed one as signed")
+    void readsTheDaemonsPageWithAnUnsignedItem() {
+        final ProfileNoteReader shop =
+                new ProfileNoteReader("uc", "shop", "shop-2", "a".repeat(40), "b".repeat(40));
+
+        final List<Note> notes = shop.read(resource("unsigned-page.sarif.json")).notes();
+
+        assertThat(notes)
+                .extracting(Note::text, Note::origin)
+                .as("each item's text and who wrote it")
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple(
+                                "Signed.", new Note.Origin("task", null, "task shop-2", false)),
+                        org.assertj.core.groups.Tuple.tuple(
+                                "Unsigned.", new Note.Origin("task", null, "task shop-3", true)));
+    }
+
+    @Test
+    @DisplayName("An unsigned mark other than the literal true, null included, refuses the page")
+    void refusesAnUnsignedMarkOtherThanTrue() {
+        refused(changed(page -> properties(page, 2).put("porelo/unsigned", false)), "false");
+        refused(changed(page -> properties(page, 2).put("porelo/unsigned", MARK)), MARK);
+        refused(changed(page -> properties(page, 2).put("porelo/unsigned", null)), MARK);
+    }
+
+    @Test
+    @DisplayName("An unsigned mark on the owner account's item refuses the page, null included")
+    void refusesAnUnsignedMarkOnTheOwnerAccount() {
+        refused(changed(page -> properties(page, 1).put("porelo/unsigned", true)), "true");
+        refused(changed(page -> properties(page, 1).put("porelo/unsigned", null)), MARK);
     }
 
     @Test
@@ -348,8 +398,11 @@ class ProfileNoteReaderTest {
     }
 
     private static String fixture() {
-        try (InputStream in =
-                ProfileNoteReaderTest.class.getResourceAsStream("push-page.sarif.json")) {
+        return resource("push-page.sarif.json");
+    }
+
+    private static String resource(final String name) {
+        try (InputStream in = ProfileNoteReaderTest.class.getResourceAsStream(name)) {
             return new String(
                     Objects.requireNonNull(in, "the fixture").readAllBytes(),
                     StandardCharsets.UTF_8);

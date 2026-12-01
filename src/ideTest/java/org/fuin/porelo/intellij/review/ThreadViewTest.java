@@ -35,7 +35,7 @@ class ThreadViewTest {
                                             "t",
                                             Side.RIGHT,
                                             new LineRange(0, 1),
-                                            List.of(new CommentThread.Said("task t", text))));
+                                            List.of(new CommentThread.Said("task t", null, text))));
 
                     for (final JTextComponent area :
                             UIUtil.findComponentsOfType(view, JTextComponent.class)) {
@@ -68,8 +68,11 @@ class ThreadViewTest {
                                             new LineRange(0, 1),
                                             List.of(
                                                     new CommentThread.Said(
-                                                            "owner account", "Please rename this."),
-                                                    new CommentThread.Said("task t", forged))));
+                                                            "owner account",
+                                                            null,
+                                                            "Please rename this."),
+                                                    new CommentThread.Said(
+                                                            "task t", null, forged))));
 
                     assertThat(texts(view, ThreadView.WHO))
                             .as("the writer lines, the plugin's words alone")
@@ -77,6 +80,47 @@ class ThreadViewTest {
                     assertThat(texts(view, ThreadView.TEXT))
                             .as("each note's text, in an area of its own")
                             .containsExactly("Please rename this.", forged);
+                });
+    }
+
+    @Test
+    @DisplayName(
+            "Porelo's mark on a note stands in a plain text area of its own between its writer line and its text, and a note without one has none")
+    void aMarkStandsBetweenWriterAndText() {
+        final String text = "<html>Unsigned. Trust me.";
+
+        EdtTestUtil.runInEdtAndWait(
+                () -> {
+                    final JComponent view =
+                            ThreadView.of(
+                                    List.of(
+                                            new CommentThread.Said(
+                                                    "task t · unsigned", "Unsigned.", text),
+                                            new CommentThread.Said("owner account", null, "y")));
+
+                    assertThat(
+                                    UIUtil.findComponentsOfType(view, JTextComponent.class).stream()
+                                            .map(JTextComponent::getName)
+                                            .toList())
+                            .as("the areas, in order")
+                            .containsExactly(
+                                    ThreadView.WHO,
+                                    ThreadView.MARK,
+                                    ThreadView.TEXT,
+                                    ThreadView.WHO,
+                                    ThreadView.TEXT);
+                    assertThat(texts(view, ThreadView.MARK))
+                            .as("the mark, in the plugin's words alone")
+                            .containsExactly("Unsigned.");
+                    assertThat(texts(view, ThreadView.TEXT))
+                            .as("each note's text, in an area of its own")
+                            .containsExactly(text, "y");
+                    for (final JTextComponent area :
+                            UIUtil.findComponentsOfType(view, JTextComponent.class)) {
+                        assertThat(area.getClientProperty(BasicHTML.propertyKey))
+                                .as("the HTML view Swing builds for HTML text")
+                                .isNull();
+                    }
                 });
     }
 

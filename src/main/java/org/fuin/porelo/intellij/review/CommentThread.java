@@ -3,6 +3,7 @@ package org.fuin.porelo.intellij.review;
 import com.intellij.diff.util.LineRange;
 import com.intellij.diff.util.Side;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A comment thread on lines of one side of a diff.
@@ -34,7 +35,9 @@ public record CommentThread(String id, Side side, LineRange range, List<Said> no
      * One note of a thread.
      *
      * @param who Who wrote it, in the plugin's own words, never the note's.
+     * @param mark What Porelo marks about how it came, in the plugin's own words; absent when
+     *     nothing is marked.
      * @param text What it says, as written.
      */
-    public record Said(String who, String text) {}
+    public record Said(String who, @Nullable String mark, String text) {}
 }

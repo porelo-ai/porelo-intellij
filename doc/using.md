@@ -33,7 +33,8 @@ You want to see what was said about a push.
 
 - Comments from the owner account (written with `porelo gate comment`) and replies from tasks stand below their
   lines in the diff.
-- Each note names its writer: *owner account* or *task <name>*, and *resolved* once its thread is.
+- Each note names its writer: *owner account* or *task <name>*, *unsigned* when no certified key of its task signed
+  it, and *resolved* once its thread is.
 - A comment that fits no line of the diff is listed above the diff, with the reason.
 
 If the comments cannot be read safely, none are shown and a red line says why. *Approve* then asks once before it

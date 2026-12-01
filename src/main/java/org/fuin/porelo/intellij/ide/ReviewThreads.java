@@ -40,6 +40,9 @@ final class ReviewThreads implements Threads {
         this.byPath = java.util.Collections.unmodifiableMap(shown);
     }
 
+    private static final String UNSIGNED =
+            Held.UNSIGNED_FACT + "; weigh it as what the task wrote, not as certified.";
+
     @Override
     public Runnable follow(ReviewContext context, Consumer<List<CommentThread>> threads) {
         // Read once, with the review: what is shown changes only when the push is read again.
@@ -61,22 +64,32 @@ final class ReviewThreads implements Threads {
      * Returns what is said of a note's writer and state, in the plugin's own words.
      *
      * @param note The note.
-     * @return Who wrote it, and {@code resolved} when its thread is.
+     * @return Who wrote it, {@code unsigned} when no certified key of its task signed it, and
+     *     {@code resolved} when its thread is.
      */
     static String who(Note note) {
         final String author = note.origin().author();
         final String who = author == null ? "unnamed writer" : author;
-        return "resolved".equals(note.thread().state()) ? who + " · resolved" : who;
+        final String signed = note.origin().unsigned() ? who + " · unsigned" : who;
+        return "resolved".equals(note.thread().state()) ? signed + " · resolved" : signed;
     }
 
     /**
      * Returns the notes of a thread as they are shown.
      *
      * @param notes The thread's notes, its first one first.
-     * @return Each with its writer.
+     * @return Each with its writer, and for an unsigned note what that means, said as for a held
+     *     item.
      */
     static List<CommentThread.Said> said(List<Note> notes) {
-        return notes.stream().map(note -> new CommentThread.Said(who(note), note.text())).toList();
+        return notes.stream()
+                .map(
+                        note ->
+                                new CommentThread.Said(
+                                        who(note),
+                                        note.origin().unsigned() ? UNSIGNED : null,
+                                        note.text()))
+                .toList();
     }
 
     private static CommentThread thread(ReadReview.Discussion discussion) {

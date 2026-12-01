@@ -27,9 +27,11 @@ public record Held(
     /** Nothing read yet. */
     public static final Held NONE = new Held(Map.of(), Map.of(), Map.of(), Map.of());
 
+    /** What an unsigned item is, said alike wherever the plugin shows one. */
+    static final String UNSIGNED_FACT = "Unsigned. No certified key of the task signed this item";
+
     private static final String UNSIGNED =
-            "Unsigned. No certified key of the task signed this item; release it only if you trust"
-                    + " what the task wrote.";
+            UNSIGNED_FACT + "; release it only if you trust what the task wrote.";
 
     /**
      * Copies the maps, ordered by machine name.

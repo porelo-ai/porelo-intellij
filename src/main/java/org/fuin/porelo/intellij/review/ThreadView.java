@@ -13,16 +13,20 @@ public final class ThreadView {
     /** The name of the area that says who wrote a note. */
     public static final String WHO = "porelo.thread.who";
 
+    /** The name of the area that says what Porelo marks about a note. */
+    public static final String MARK = "porelo.thread.mark";
+
     /** The name of the area that holds what a note says. */
     public static final String TEXT = "porelo.thread.text";
 
     private ThreadView() {}
 
     /**
-     * Draws a thread one note below the other: who wrote it on a line of its own, then its text,
-     * indented, in an area of its own, so no text can pose as another writer's line. Every string
-     * is a plain text area, as Swing reads label text that starts with {@code <html>} as HTML,
-     * which could load images from anywhere, and a thread's text comes from whoever wrote it.
+     * Draws a thread one note below the other: who wrote it on a line of its own, then what Porelo
+     * marks about it, if anything, then its text, indented, in an area of its own, so no text can
+     * pose as another writer's line. Every string is a plain text area, as Swing reads label text
+     * that starts with {@code <html>} as HTML, which could load images from anywhere, and a
+     * thread's text comes from whoever wrote it.
      *
      * @param thread The thread.
      * @return Its view.
@@ -49,6 +53,12 @@ public final class ThreadView {
             text.setName(TEXT);
             text.setBorder(JBUI.Borders.emptyLeft(16));
             view.add(who);
+            final String marked = said.mark();
+            if (marked != null) {
+                final JBTextArea mark = area(marked);
+                mark.setName(MARK);
+                view.add(mark);
+            }
             view.add(text);
         }
         return view;

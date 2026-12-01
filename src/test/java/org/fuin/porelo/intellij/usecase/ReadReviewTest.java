@@ -598,7 +598,7 @@ class ReadReviewTest {
                 "text of " + guid,
                 anchor,
                 new Note.Threading(thread, null, "open"),
-                new Note.Origin("task", "A", "a task"),
+                new Note.Origin("task", "A", "a task", false),
                 outdated,
                 null);
     }

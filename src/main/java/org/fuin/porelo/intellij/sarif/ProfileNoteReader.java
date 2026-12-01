@@ -265,7 +265,7 @@ public final class ProfileNoteReader implements NoteReader {
                         "porelo/threadId",
                         "porelo/threadState",
                         "porelo/sourceKind"),
-                Set.of("porelo/replyTo", "porelo/taskId"));
+                Set.of("porelo/replyTo", "porelo/taskId", "porelo/unsigned"));
         fixed(properties, "porelo/anchorKind", "line", at, "location");
         final String id = id(properties.get("porelo/threadId"), pointer(at, "porelo/threadId"));
         final @Nullable Object answered = properties.get("porelo/replyTo");
@@ -287,17 +287,33 @@ public final class ProfileNoteReader implements NoteReader {
                         at,
                         "source");
         final @Nullable Object task = properties.get("porelo/taskId");
+        // Asked by key, so a page that writes the mark as null is refused, never read as signed.
+        final boolean marked = properties.containsKey("porelo/unsigned");
         if (kind.equals("owner-account")) {
             if (task != null) {
                 throw refused(
                         "source", pointer(at, "porelo/taskId"), "the owner account has no task id");
             }
-            return new Note.Origin(kind, null, "owner account");
+            if (marked) {
+                throw refused(
+                        "source",
+                        pointer(at, "porelo/unsigned"),
+                        "the owner account's item carries no unsigned mark");
+            }
+            return new Note.Origin(kind, null, "owner account", false);
         }
         if (task == null) {
             throw refused("source", at, "a task's item names its task");
         }
-        return new Note.Origin(kind, null, "task " + taskName(task, pointer(at, "porelo/taskId")));
+        // Only the mark itself is read; any other value is a page the daemon did not write.
+        if (marked && !Boolean.TRUE.equals(properties.get("porelo/unsigned"))) {
+            throw refused(
+                    "source",
+                    pointer(at, "porelo/unsigned"),
+                    "the unsigned mark has another value than the profile's one");
+        }
+        return new Note.Origin(
+                kind, null, "task " + taskName(task, pointer(at, "porelo/taskId")), marked);
     }
 
     private static String id(final @Nullable Object value, final String at) {
