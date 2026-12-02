@@ -24,6 +24,10 @@ description: porelo-intellij's Gradle build: why Gradle, the wrapper and build s
   A Gradle home that already holds the downloads leaves out what it did not fetch again. Linux never fetches the
   IntelliJ IDEA the *Windows* job compiles against, `idea-<platformVersion>-win.zip`: its entry is added again by
   hand, with the SHA-256 JetBrains publishes beside the download, compared with the download itself.
+- **`gradle-wrapper.jar` is checked against `gradle/wrapper/gradle-wrapper.jar.sha256`**, which is moved with the
+  Wrapper, to the SHA-256 Gradle publishes for that jar. `packages/`'s lists are moved by hand when a run on a forge
+  names the pin and the version the archive serves. Every outside host is in `downloads.yml`, and `checkFetches` refuses
+  a fetch past the shared scripts.
 - **Two shared rules are written for Maven alone and hold nothing here:**
   - *Every Porelo Maven repository takes `porelo-parent` as its parent*: Gradle has no parent pom. The versions
     `porelo-parent` pins that this build uses (JUnit, AssertJ, `porelo-buildtools`) are named again in

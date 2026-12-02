@@ -1,0 +1,54 @@
+# The IDEs' archives between runs, one entry per version, so a move fetches that IDE alone and a fetched one remains
+# available when JetBrains' download server is down. The versions are read from gradle.properties.
+name: The IDEs' archives
+description: Restores the IntelliJ IDEAs gradle.properties names, each by its version, and saves what was missing.
+inputs:
+    verifier:
+        description: Whether the job runs the plugin verifier, which needs every IDE of verifyIdeVersions.
+        default: 'false'
+    save:
+        description: Whether the job saves an IDE it had to fetch.
+        default: 'true'
+runs:
+    using: composite
+    steps:
+        - name: The IDEs' versions
+          id: versions
+          shell: bash
+          run: |
+              set -euo pipefail
+              value() { sed -n "s/^$1 *= *//p" gradle.properties | tr -d '\r'; }
+              platform=$(value platformVersion)
+              IFS=, read -ra verify <<< "$(value verifyIdeVersions)"
+              # One step restores one version, so a third would go uncached without a word.
+              if [ -z "$platform" ] || [ "${#verify[@]}" -ne 2 ]; then
+                  echo "::error::gradle.properties names '$platform' and ${#verify[@]} verifier IDEs; this action knows one and two"
+                  exit 1
+              fi
+              echo "platform=$platform" >> "$GITHUB_OUTPUT"
+              echo "first=${verify[0]}" >> "$GITHUB_OUTPUT"
+              echo "second=${verify[1]}" >> "$GITHUB_OUTPUT"
+
+        - if: ${{ inputs.save == 'true' }}
+          uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+          with:
+              path: ~/.gradle/caches/modules-2/files-2.1/idea/idea/${{ steps.versions.outputs.platform }}
+              key: idea-${{ runner.os }}-${{ steps.versions.outputs.platform }}
+
+        - if: ${{ inputs.save != 'true' }}
+          uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+          with:
+              path: ~/.gradle/caches/modules-2/files-2.1/idea/idea/${{ steps.versions.outputs.platform }}
+              key: idea-${{ runner.os }}-${{ steps.versions.outputs.platform }}
+
+        - if: ${{ inputs.verifier == 'true' }}
+          uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+          with:
+              path: ~/.gradle/caches/modules-2/files-2.1/idea/idea/${{ steps.versions.outputs.first }}
+              key: idea-${{ runner.os }}-${{ steps.versions.outputs.first }}
+
+        - if: ${{ inputs.verifier == 'true' }}
+          uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+          with:
+              path: ~/.gradle/caches/modules-2/files-2.1/idea/idea/${{ steps.versions.outputs.second }}
+              key: idea-${{ runner.os }}-${{ steps.versions.outputs.second }}

@@ -1,0 +1,81 @@
+# Every outside host this repository's workflows fetch from, how, and why no second source where there is none.
+hosts:
+  # The Gradle Wrapper's distribution; it redirects to github.com.
+  - host: services.gradle.org
+    kind: file
+    mechanism: pinned_fetch
+    pins:
+      - file: gradle/wrapper/gradle-wrapper.properties
+        url: distributionUrl
+        sha256: distributionSha256Sum
+
+  # The pinned GraalVM, by `porelo-machines jdk`.
+  - host: github.com
+    kind: file
+    mechanism: pinned_fetch
+    reason: porelo-machines holds the pin and the second source.
+
+  # Gradle's plugins.
+  - host: plugins.gradle.org
+    kind: registry
+    mechanism: none
+    reason: GitHub's cache holds what a build resolved; no second source exists.
+
+  - host: repo.maven.apache.org
+    kind: registry
+    mechanism: none
+    reason: GitHub's cache holds what a build resolved; no second source exists.
+
+  # Porelo's snapshots, on GitHub; a forge reads its own registry first.
+  - host: central.sonatype.com
+    kind: registry
+    mechanism: none
+    reason: GitHub's cache holds what a build resolved; no second source exists.
+
+  # The IntelliJ Platform's Maven repositories, and the redirect they are asked through.
+  - host: cache-redirector.jetbrains.com
+    kind: registry
+    mechanism: none
+    reason: GitHub's cache holds what a build resolved; no second source exists.
+
+  # The IDEs the plugin is compiled and verified against, each in a cache entry of its own version.
+  - host: download.jetbrains.com
+    kind: registry
+    mechanism: none
+    reason: GitHub's cache holds what a build resolved; no second source exists.
+
+  # python3-yaml of the Workflow check, where the runner has none.
+  - host: archive.ubuntu.com
+    kind: package
+    mechanism: porelo-packages
+
+  # The published plugin: the release probe, the uploads and the read-back.
+  - host: fuinorg.jfrog.io
+    kind: api
+    mechanism: pinned_retry
+
+  # The nightly Windows run's change check.
+  - host: api.github.com
+    kind: api
+    mechanism: pinned_retry
+
+  # The manual run deletion.
+  - host: api.github.com
+    kind: api
+    mechanism: none
+    reason: A person starts it and starts it again.
+
+  # Windows' OpenSSH server capability.
+  - host: windowsupdate.microsoft.com
+    kind: package
+    mechanism: none
+    reason: Windows Update is the only source of the capability, and its step has a time limit.
+
+check:
+  - .github/scripts
+
+exempt:
+  - file: .github/scripts/artifactory.sh
+    reason: Each of its calls is made under pinned_retry by the workflow, with the token on curl's standard input.
+  - file: porelo.yml
+    reason: A task's image is built without the checkout, so it cannot call the shared scripts.

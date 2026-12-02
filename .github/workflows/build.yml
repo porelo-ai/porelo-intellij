@@ -100,10 +100,9 @@ jobs:
 
             # A fetched IDE remains available when JetBrains' download server is down.
             - name: The IDEs' archives
-              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              uses: ./.github/actions/ide-cache
               with:
-                  path: ~/.gradle/caches/modules-2/files-2.1/idea
-                  key: idea-${{ runner.os }}-${{ hashFiles('gradle.properties') }}
+                  verifier: 'true'
 
             # A snapshot from main carries the run's number in its version, so an IDE offers it over the one before.
             - name: Build, tests and the shared checks
@@ -154,7 +153,8 @@ jobs:
             # The zip goes where updatePlugins.xml says it is, so the address is the build's alone; that descriptor goes
             # beside it and as the channel's latest, which a person adds in the IDE once.
             - name: Publish the plugin
-              timeout-minutes: 5
+              # Longer than the 15 min for which a failing upload is tried again.
+              timeout-minutes: 20
               if: >-
                   vars.PORELO_PUBLISH != 'false' && (env.PUBLISH_ONLY == 'true' || (github.event_name == 'push'
                   && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))))
@@ -162,6 +162,7 @@ jobs:
                   JF_ACCESS_TOKEN: ${{ secrets.JF_ACCESS_TOKEN }}
               run: |
                   set -euo pipefail
+                  . .github/actions/porelo-fetch/pinned.sh
                   descriptor=build/distributions/updatePlugins.xml
                   url="$(sed -n 's/.*<plugin [^>]*url="\([^"]*\)".*/\1/p' "$descriptor")"
                   base=https://fuinorg.jfrog.io/artifactory/porelo-dist-intellij/
@@ -177,21 +178,16 @@ jobs:
                     "$base"releases/*)
                       # A release is published once. Only a plain "not there" lets it go on: an answer that cannot be
                       # read stops it rather than reading as "not published".
-                      status="$(curl -sL -o /dev/null -w '%{http_code}' -r 0-0 "$url")" || status=000
+                      status="$(pinned_retry --attempt 60 "the release's probe" .github/scripts/artifactory.sh probe "$url")"
                       case "$status" in
                         404) ;;
                         200|206) echo "::error::${url##*/} is published already"; exit 1 ;;
-                        *) echo "::error::whether ${url##*/} is published is unknown: $url answered $status"; exit 1 ;;
+                        *) echo "::error::whether ${url##*/} is published is unknown: '$status'"; exit 1 ;;
                       esac ;;
                   esac
                   [ -n "$JF_ACCESS_TOKEN" ] || { echo "::error::secret JF_ACCESS_TOKEN is not set"; exit 1; }
-                  # The token reaches curl on its standard input, never a file or a command line.
                   put() {
-                    printf 'header = "Authorization: Bearer %s"\n' "$JF_ACCESS_TOKEN" | curl -fsS -K - -o /dev/null -T "$1" \
-                        -H "X-Checksum-Sha1: $(sha1sum "$1" | cut -d' ' -f1)" \
-                        -H "X-Checksum-Sha256: $(sha256sum "$1" | cut -d' ' -f1)" \
-                        "$2$(basename "$1")"
-                    echo "  put   $2$(basename "$1")"
+                    pinned_retry --attempt 300 "the upload of $1" .github/scripts/artifactory.sh put "$1" "$2"
                   }
                   put "$zip" "$directory"
                   put "$descriptor" "$directory"
@@ -208,10 +204,31 @@ jobs:
                   LATEST: ${{ steps.publish.outputs.latest }}
               run: |
                   set -euo pipefail
-                  curl -fsSL -o "$RUNNER_TEMP/zip" "$URL"
-                  curl -fsSL -o "$RUNNER_TEMP/latest.xml" "$LATEST"
+                  . .github/actions/porelo-fetch/pinned.sh
+                  read_back() {
+                    pinned_retry --attempt 300 "the read-back of $1" .github/scripts/artifactory.sh get "$1" "$2"
+                  }
+                  read_back "$URL" "$RUNNER_TEMP/zip"
+                  read_back "$LATEST" "$RUNNER_TEMP/latest.xml"
                   [ "$(sha256sum < "$RUNNER_TEMP/zip")" = "$(sha256sum < "build/distributions/${URL##*/}")" ] \
                       || { echo "::error::$URL is not the zip just built"; exit 1; }
                   cmp -s "$RUNNER_TEMP/latest.xml" build/distributions/updatePlugins.xml \
                       || { echo "::error::$LATEST is not the updatePlugins.xml just built"; exit 1; }
                   echo "read back: $URL and $LATEST"
+
+            # Fetched before any step holds the token for it.
+            - name: The tool that writes the second copies
+              if: steps.publish.outcome == 'success'
+              run: ./gradlew --no-daemon poreloToolsClasspath
+
+            # The second copy of every pin downloads.yml names, asked when its first source does not answer.
+            - name: The pins' second copies
+              if: steps.publish.outcome == 'success'
+              timeout-minutes: 20
+              env:
+                  JF_URL: https://fuinorg.jfrog.io
+                  JF_ACCESS_TOKEN: ${{ secrets.JF_ACCESS_TOKEN }}
+              run: |
+                  set -eu
+                  [ -n "$JF_ACCESS_TOKEN" ] || { echo "::error::secret JF_ACCESS_TOKEN is not set"; exit 1; }
+                  "$JAVA_HOME/bin/java" -cp "$(cat build/porelo-tools.cp)" org.fuin.porelo.release.Main pinned-mirror

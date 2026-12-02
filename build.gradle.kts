@@ -289,6 +289,9 @@ val checkShared = poreloRelease("checkShared",
 val checkCitations = poreloRelease("checkCitations",
     "No file cites an issue in a way that goes stale once the issue is finished and deleted.",
     "check-citations", ".")
+val checkFetches = poreloRelease("checkFetches",
+    "No workflow, action or script fetches from outside past the shared rule, and downloads.yml names every host.",
+    "check-fetches", ".")
 val checkDocSite = poreloRelease("checkDocSite",
     "Every page of doc/ is in mkdocs.yml's navigation once, and every link on it can be followed.",
     "check-doc-site", "doc", "mkdocs.yml")
@@ -371,11 +374,11 @@ tasks.test {
 tasks.register("documents") {
     description = "Runs the shared checks on the documents and the tests tagged documents."
     group = LifecycleBasePlugin.VERIFICATION_GROUP
-    dependsOn(checkActions, checkShared, checkCitations, checkDocSite, "logchangeLint", documentsTest)
+    dependsOn(checkActions, checkShared, checkCitations, checkFetches, checkDocSite, "logchangeLint", documentsTest)
 }
 
 tasks.check {
-    dependsOn(checkActions, checkShared, checkCitations, checkDocSite, "logchangeLint")
+    dependsOn(checkActions, checkShared, checkCitations, checkFetches, checkDocSite, "logchangeLint")
 }
 
 // Any porelo-release command, such as 'check-commits', which a pull request's commit messages are held to.
@@ -385,6 +388,17 @@ tasks.register<JavaExec>("release") {
     mainClass = "org.fuin.porelo.release.Main"
     args = providers.gradleProperty("release.args").orElse("").get().split(' ').filter { it.isNotBlank() }
     workingDir = layout.projectDirectory.asFile
+}
+
+// porelo-release's class path in a file, so a step that holds a token runs the tool alone: it resolves nothing and runs
+// no build script.
+tasks.register("poreloToolsClasspath") {
+    description = "Writes the class path of porelo-release to build/porelo-tools.cp."
+    val tools = poreloTools.incoming.files
+    val file = layout.buildDirectory.file("porelo-tools.cp")
+    inputs.files(tools)
+    outputs.file(file)
+    doLast { file.get().asFile.writeText(tools.joinToString(File.pathSeparator) { it.absolutePath }) }
 }
 
 // Any porelo-machines command, such as 'jdk --github', which installs the pinned GraalVM in a CI job.
