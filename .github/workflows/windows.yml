@@ -19,12 +19,18 @@ jobs:
         name: Main moved since the last green run
         if: github.event_name == 'schedule' && vars.PORELO_PUBLISH != 'false'
         runs-on: ubuntu-26.04
-        timeout-minutes: 5
+        # Longer than the 15 min for which a failing read is tried again.
+        timeout-minutes: 20
         permissions:
             actions: read
+            contents: read
         outputs:
             run: ${{ steps.compare.outputs.run }}
         steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
             - name: Main's head against the last green run
               id: compare
               env:
@@ -32,8 +38,9 @@ jobs:
                   HEAD_SHA: ${{ github.sha }}
               run: |
                   set -euo pipefail
+                  . .github/actions/porelo-fetch/pinned.sh
                   # An answer that cannot be read stops the run red, never reads as "unchanged".
-                  green="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/windows.yml/runs?branch=main&status=success&per_page=1" \
+                  green="$(pinned_retry --attempt 60 "the last green run" gh api "repos/$GITHUB_REPOSITORY/actions/workflows/windows.yml/runs?branch=main&status=success&per_page=1" \
                       --jq '.workflow_runs | if length == 0 then "none" else .[0].head_sha end')"
                   if [ "$green" != none ] && ! [[ "$green" =~ ^[0-9a-f]{40}$ ]]; then
                       echo "::error::the last green run's commit reads '$green'"
@@ -62,6 +69,11 @@ jobs:
             MAVEN_SNAPSHOTS_URL: ${{ vars.MAVEN_SNAPSHOTS_URL }}
             PORELO_PACKAGES_READ_TOKEN: ${{ secrets.PORELO_PACKAGES_READ_TOKEN }}
         steps:
+            # Git for Windows would give bash's scripts and the digest files carriage returns, which neither takes.
+            - name: Files as they are committed
+              shell: bash
+              run: git config --global core.autocrlf false
+
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               # No step pushes with git, so the job's token is not kept in .git/config for the build's code to read.
               with:
@@ -74,10 +86,7 @@ jobs:
 
             # A fetched IDE remains available when JetBrains' download server is down.
             - name: The IDEs' archives
-              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: ~/.gradle/caches/modules-2/files-2.1/idea
-                  key: idea-${{ runner.os }}-${{ hashFiles('gradle.properties') }}
+              uses: ./.github/actions/ide-cache
 
             - name: The pinned GraalVM's version
               shell: pwsh
@@ -91,6 +100,8 @@ jobs:
             # the stand-in; the key is in Windows' own agent, as a person's would be.
             - name: An OpenSSH server on this runner, its key in Windows' agent
               shell: pwsh
+              # Windows Update has no second source; a stall ends the step, not the job.
+              timeout-minutes: 15
               run: |
                   $ErrorActionPreference = 'Stop'
                   $PSNativeCommandUseErrorActionPreference = $true
