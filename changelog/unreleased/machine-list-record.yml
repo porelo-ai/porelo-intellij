@@ -1,0 +1,2 @@
+title: The machine list is read through porelo-wire's versioned record, so a list of an unknown version, an entry without a name or a field that is not text is refused in words instead of being skipped
+type: changed

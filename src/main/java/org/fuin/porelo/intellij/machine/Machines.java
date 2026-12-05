@@ -9,8 +9,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
-import org.fuin.porelo.wire.Json;
-import org.fuin.porelo.wire.JsonException;
+import org.fuin.porelo.wire.machines.MachineList;
+import org.fuin.porelo.wire.machines.MachineListException;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -26,16 +26,15 @@ import org.jspecify.annotations.Nullable;
  * Linux machine is not reached. A machine over ssh is reached only through {@code
  * porelo/ssh/<host>.conf} beside that file, which the interface writes from the host's card; one
  * without it is kept and shown as one the plugin does not reach. Only those fields are read; the
- * file holds the interface's other settings too. This computer's own daemon is reached as well,
+ * file holds the interface's other settings too. porelo-wire's {@link MachineList} reads the list:
+ * a list of a version it does not know, an entry without a name and a field that is not text are
+ * refused in words, never read as fewer machines. This computer's own daemon is reached as well,
  * with no tunnel, whether or not the file names it, except on Windows, which has none.
  */
 public final class Machines {
 
     /** What this computer's daemon is called when the interface's file does not name it. */
     public static final String THIS_COMPUTER = "This computer";
-
-    /** The {@code kind} of a server the interface set up or took from a host card. */
-    private static final String HOST_KIND = "host";
 
     /**
      * A host's name, as a host card gives it: one lower-case DNS label, which is also the name of
@@ -209,34 +208,17 @@ public final class Machines {
         } catch (IOException ex) {
             throw new MachinesException("Cannot read " + file + ": " + ex.getMessage(), ex);
         }
-        final Object root;
+        final MachineList list;
         try {
-            root = Json.parse(text);
-        } catch (JsonException ex) {
-            throw new MachinesException(file + " is not JSON: " + ex.getMessage(), ex);
+            list = MachineList.read(text);
+        } catch (MachineListException ex) {
+            throw new MachinesException(file + ": " + ex.getMessage(), ex);
         }
-        if (!(root instanceof Map<?, ?> settings)) {
-            throw new MachinesException(file + " holds no object at its top");
-        }
-        final Object entries = settings.get("machines");
-        if (entries == null) {
-            return;
-        }
-        if (!(entries instanceof List<?> list)) {
-            throw new MachinesException(file + ": 'machines' is not a list");
-        }
-        for (final Object entry : list) {
-            if (!(entry instanceof Map<?, ?> fields)) {
-                throw new MachinesException(file + ": a machine is not an object: " + entry);
-            }
-            final String name = text(fields.get("name"));
-            final String kind = text(fields.get("kind"));
-            if (name.isEmpty()) {
-                // The interface drops a nameless entry itself, so it is nothing the person sees.
-                continue;
-            }
-            final String distribution = text(fields.get("distribution"));
-            if (kind.equals("wsl") && windows) {
+        for (final org.fuin.porelo.wire.machines.Machine entry : list.machines()) {
+            final String name = entry.name();
+            final String kind = text(entry.kind());
+            final String distribution = text(entry.distribution());
+            if (kind.equals(org.fuin.porelo.wire.machines.Machine.WSL) && windows) {
                 if (distribution.isEmpty()) {
                     unreachable.add(
                             new Unreachable(
@@ -248,12 +230,12 @@ public final class Machines {
                 continue;
             }
             // A server the interface set up or took from a host card: reached over ssh as below.
-            final boolean server = kind.equals(HOST_KIND);
+            final boolean server = kind.equals(org.fuin.porelo.wire.machines.Machine.HOST);
             if (!kind.isEmpty() && !server) {
                 unreachable.add(
                         new Unreachable(
                                 name,
-                                kind.equals("wsl")
+                                kind.equals(org.fuin.porelo.wire.machines.Machine.WSL)
                                         ? "is a WSL distribution ('"
                                                 + distribution
                                                 + "'), which this plugin does not reach yet"
@@ -262,8 +244,8 @@ public final class Machines {
                                                 + "')"));
                 continue;
             }
-            final String host = text(fields.get("host"));
-            if (server && (host.isEmpty() || text(fields.get("remoteSocket")).isEmpty())) {
+            final String host = text(entry.host());
+            if (server && (host.isEmpty() || text(entry.remoteSocket()).isEmpty())) {
                 unreachable.add(
                         new Unreachable(
                                 name, "is a server entry that names no host or no remote socket"));
@@ -285,16 +267,16 @@ public final class Machines {
             if (sshConfig != null && (windows || server)) {
                 // The interface's socket, if any, is its own end of a tunnel; the plugin raises its
                 // own, or relays over ssh on Windows.
-                add(machines, unreachable, overSsh(file, name, fields, sshConfig));
+                add(machines, unreachable, overSsh(file, entry, sshConfig));
                 continue;
             }
-            if (windows && !text(fields.get("socket")).isEmpty()) {
+            if (windows && !text(entry.socket()).isEmpty()) {
                 unreachable.add(
                         new Unreachable(
                                 name, "is a socket of a Linux machine, which Windows cannot open"));
                 continue;
             }
-            final Machine machine = machine(file, name, fields, sshConfig);
+            final Machine machine = machine(file, entry, sshConfig);
             if (machine != null) {
                 add(machines, unreachable, machine);
             }
@@ -329,18 +311,18 @@ public final class Machines {
     }
 
     private static @Nullable Machine machine(
-            Path file, String name, Map<?, ?> fields, @Nullable Path sshConfig) {
-        final String socket = text(fields.get("socket"));
+            Path file, org.fuin.porelo.wire.machines.Machine entry, @Nullable Path sshConfig) {
+        final String socket = text(entry.socket());
         // The interface drops these itself when it reads the file, so they are nothing the person
         // sees.
         if (socket.isEmpty()) {
             return null;
         }
-        final String host = text(fields.get("host"));
-        final String remoteSocket = text(fields.get("remoteSocket"));
+        final String host = text(entry.host());
+        final String remoteSocket = text(entry.remoteSocket());
         try {
             return new Machine(
-                    name,
+                    entry.name(),
                     Path.of(socket),
                     host.isEmpty() ? null : host,
                     remoteSocket.isEmpty() ? null : remoteSocket,
@@ -351,13 +333,14 @@ public final class Machines {
         }
     }
 
-    private static Machine overSsh(Path file, String name, Map<?, ?> fields, Path sshConfig) {
-        final String remoteSocket = text(fields.get("remoteSocket"));
+    private static Machine overSsh(
+            Path file, org.fuin.porelo.wire.machines.Machine entry, Path sshConfig) {
+        final String remoteSocket = text(entry.remoteSocket());
         try {
             return new Machine(
-                    name,
+                    entry.name(),
                     null,
-                    text(fields.get("host")),
+                    text(entry.host()),
                     remoteSocket.isEmpty() ? null : remoteSocket,
                     null,
                     sshConfig);
@@ -366,8 +349,8 @@ public final class Machines {
         }
     }
 
-    private static String text(@Nullable Object value) {
-        return value instanceof String string ? string : "";
+    private static String text(@Nullable String value) {
+        return value == null ? "" : value;
     }
 
     private @Nullable String set(String name) {

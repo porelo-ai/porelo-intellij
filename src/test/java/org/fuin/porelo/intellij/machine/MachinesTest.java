@@ -148,15 +148,39 @@ class MachinesTest {
     }
 
     @Test
-    @DisplayName("An entry without a name or a socket is dropped, as the interface drops it")
-    void dropsAnEntryWithoutANameOrASocket() throws IOException {
-        write(
-                "{\"machines\": [{\"name\": \"\", \"socket\": \"/a.sock\"}, {\"name\": \"b\"}, {\"name\": 3, \"socket\": \"/c.sock\"}]}");
+    @DisplayName("An entry without a socket is dropped, as the interface drops it")
+    void dropsAnEntryWithoutASocket() throws IOException {
+        write("{\"machines\": [{\"name\": \"b\"}]}");
 
         assertThat(machines().all())
                 .extracting(Machine::name)
                 .as("the machines")
                 .containsExactly(Machines.THIS_COMPUTER);
+    }
+
+    @Test
+    @DisplayName("An entry without a name is refused in words, never read as no machine")
+    void refusesAnEntryWithoutAName() throws IOException {
+        write("{\"machines\": [{\"name\": \"\", \"socket\": \"/a.sock\"}]}");
+
+        assertThatThrownBy(() -> machines().all())
+                .as("a nameless entry")
+                .isInstanceOf(MachinesException.class)
+                .hasMessageContaining("frontend.json")
+                .hasMessageContaining("machine 1 in frontend.json has no name");
+    }
+
+    @Test
+    @DisplayName("A list of a version the plugin does not know is refused in words, never read")
+    void refusesAListOfAnUnknownVersion() throws IOException {
+        write(
+                "{\"machinesVersion\": 2, \"machines\": [{\"name\": \"vm\", \"socket\":"
+                        + " \"/a.sock\"}]}");
+
+        assertThatThrownBy(() -> machines().all())
+                .as("a list of version 2")
+                .isInstanceOf(MachinesException.class)
+                .hasMessageContaining("machinesVersion 2");
     }
 
     @Test
