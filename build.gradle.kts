@@ -76,6 +76,16 @@ val ideTest: SourceSet = sourceSets.create("ideTest") {
 configurations[ideTest.implementationConfigurationName].extendsFrom(configurations.testImplementation.get())
 configurations[ideTest.runtimeOnlyConfigurationName].extendsFrom(configurations.testRuntimeOnly.get())
 
+// The tests that reach a real daemon or Windows' own ssh, apart from the unit tests so the build never compiles them;
+// they share the unit tests' helpers.
+val liveTest: SourceSet = sourceSets.create("liveTest") {
+    compileClasspath += sourceSets.main.get().output + sourceSets.test.get().output +
+        configurations.testCompileClasspath.get()
+    runtimeClasspath += sourceSets.main.get().output + sourceSets.test.get().output
+}
+configurations[liveTest.implementationConfigurationName].extendsFrom(configurations.testImplementation.get())
+configurations[liveTest.runtimeOnlyConfigurationName].extendsFrom(configurations.testRuntimeOnly.get())
+
 // porelo-release and porelo-machines from Central, run as Java programs: the checks every Porelo repository runs.
 val poreloTools: Configuration = configurations.create("poreloTools")
 
@@ -106,6 +116,7 @@ dependencies {
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.assertj)
+    testImplementation(libs.archunit)
     testRuntimeOnly(libs.junit.launcher)
     // The platform's test framework still loads JUnit 4's classes.
     "ideTestRuntimeOnly"(libs.junit4)
@@ -205,10 +216,12 @@ tasks.named<JavaCompile>(ideTest.compileJavaTaskName) {
     options.errorprone.enabled = false
 }
 
+tasks.named<JavaCompile>(liveTest.compileJavaTaskName) {
+    options.errorprone.enabled = false
+}
+
 tasks.test {
-    useJUnitPlatform {
-        excludeTags("live", "windows-ssh")
-    }
+    useJUnitPlatform()
 }
 
 intellijPlatformTesting.testIde.register("ideTest") {
@@ -233,8 +246,8 @@ tasks.check {
 tasks.register<Test>("liveTest") {
     description = "Runs the tests tagged live against the machine PORELO_LIVE_HOST names."
     group = LifecycleBasePlugin.VERIFICATION_GROUP
-    testClassesDirs = sourceSets.test.get().output.classesDirs
-    classpath = sourceSets.test.get().runtimeClasspath
+    testClassesDirs = liveTest.output.classesDirs
+    classpath = liveTest.runtimeClasspath
     useJUnitPlatform {
         includeTags("live")
     }
@@ -245,8 +258,8 @@ tasks.register<Test>("liveTest") {
 tasks.register<Test>("windowsSshTest") {
     description = "Runs the tests tagged windows-ssh against the OpenSSH server PORELO_WINDOWS_SSH_HOST names."
     group = LifecycleBasePlugin.VERIFICATION_GROUP
-    testClassesDirs = sourceSets.test.get().output.classesDirs
-    classpath = sourceSets.test.get().runtimeClasspath
+    testClassesDirs = liveTest.output.classesDirs
+    classpath = liveTest.runtimeClasspath
     useJUnitPlatform {
         includeTags("windows-ssh")
     }

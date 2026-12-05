@@ -1,52 +1,46 @@
 package org.fuin.porelo.intellij;
 
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.regex.Pattern;
-import java.util.stream.Stream;
+import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.importer.ClassFileImporter;
+import com.tngtech.archunit.core.importer.ImportOption;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * The use cases run without an IDE, so they are tested without one: none of their files names a
- * type of IntelliJ, imported or written out in full, but the plain data of {@code
- * com.intellij.diff.util}, which the plain test task loads.
+ * The use cases run without an IDE, so they are tested without one: none of their classes uses a
+ * type of IntelliJ but the plain data of {@code com.intellij.diff.util}, which the plain test task
+ * loads.
  */
 class UseCasesImportNoIdeTest {
 
-    private static final Path USECASE =
-            Path.of("src", "main", "java", "org", "fuin", "porelo", "intellij", "usecase");
+    private static final String USECASE = "org.fuin.porelo.intellij.usecase..";
 
-    /** A name of IntelliJ's, anywhere in a line, but in {@code com.intellij.diff.util}. */
-    private static final Pattern IDE = Pattern.compile("com\\.intellij\\.(?!diff\\.util\\.)");
+    private static final JavaClasses MAIN =
+            new ClassFileImporter()
+                    .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
+                    .importPackages("org.fuin.porelo.intellij");
 
     @Test
-    @DisplayName("No file of the use cases names a type of IntelliJ but plain diff data")
-    void noUseCaseNamesAnIdeType() throws IOException {
-        final List<Path> files;
-        try (Stream<Path> walked = Files.walk(USECASE)) {
-            files = walked.filter(path -> path.toString().endsWith(".java")).sorted().toList();
-        }
-        final List<String> named = new ArrayList<>();
-        for (final Path file : files) {
-            final List<String> lines = Files.readAllLines(file, StandardCharsets.UTF_8);
-            for (int at = 0; at < lines.size(); at++) {
-                if (IDE.matcher(lines.get(at)).find()) {
-                    named.add(file + ":" + (at + 1) + ": " + lines.get(at).strip());
-                }
-            }
-        }
+    @DisplayName("No class of the use cases uses a type of IntelliJ but plain diff data")
+    void noUseCaseUsesAnIdeType() {
+        // A guard that reads no class passes forever: assert that it reads the use cases.
+        assertThat(MAIN.that(resideInAPackage(USECASE)).stream().map(JavaClass::getSimpleName))
+                .as("the classes read")
+                .contains("Decide", "ReadReview");
 
-        // A guard that reads no file passes forever: assert that it reads the use cases.
-        assertThat(files)
-                .as("the files read")
-                .contains(USECASE.resolve("Decide.java"), USECASE.resolve("ReadReview.java"));
-        assertThat(named).as("the lines that name a type of IntelliJ").isEmpty();
+        noClasses()
+                .that()
+                .resideInAPackage(USECASE)
+                .should()
+                .dependOnClassesThat(
+                        resideInAPackage("com.intellij..")
+                                .and(resideInAPackage("com.intellij.diff.util..").negate()))
+                .because("the use cases run without an IDE")
+                .check(MAIN);
     }
 }

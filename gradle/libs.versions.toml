@@ -14,6 +14,7 @@ errorprone-plugin = "5.1.1"
 errorprone = "2.50.0"
 nullaway = "0.14.2"
 assertj = "3.27.7"
+archunit = "1.4.2"
 # What the IntelliJ Platform's test framework still loads; not porelo-parent's.
 junit4 = "4.13.2"
 spotless = "8.10.4"
@@ -31,6 +32,7 @@ junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
 junit-launcher = { module = "org.junit.platform:junit-platform-launcher" }
 assertj = { module = "org.assertj:assertj-core", version.ref = "assertj" }
+archunit = { module = "com.tngtech.archunit:archunit", version.ref = "archunit" }
 junit4 = { module = "junit:junit", version.ref = "junit4" }
 
 [plugins]

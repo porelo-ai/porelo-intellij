@@ -1,15 +1,12 @@
 package org.fuin.porelo.intellij;
 
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.List;
-import java.util.regex.Pattern;
-import java.util.stream.Stream;
+import com.tngtech.archunit.core.domain.Dependency;
+import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.importer.ClassFileImporter;
+import com.tngtech.archunit.core.importer.ImportOption;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -19,47 +16,40 @@ import org.junit.jupiter.api.Test;
  */
 class ReviewAdapterAloneTest {
 
-    private static final Path MAIN = Path.of("src", "main", "java");
-
-    private static final Path REVIEW =
-            MAIN.resolve(Path.of("org", "fuin", "porelo", "intellij", "review"));
+    private static final String REVIEW = "org.fuin.porelo.intellij.review..";
 
     /** The experimental code-review API, Kotlin's coroutines and Kotlin's own types. */
-    private static final Pattern ADAPTED =
-            Pattern.compile(
-                    "^import\\s+(static\\s+)?(com\\.intellij\\.collaboration|kotlinx?)\\.",
-                    Pattern.MULTILINE);
+    private static final String[] ADAPTED = {
+        "com.intellij.collaboration..", "kotlin..", "kotlinx.."
+    };
+
+    private static final JavaClasses MAIN =
+            new ClassFileImporter()
+                    .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
+                    .importPackages("org.fuin.porelo.intellij");
 
     @Test
     @DisplayName(
             "Only the review package uses the platform's code-review API or Kotlin's types and coroutines")
-    void onlyTheReviewPackageUsesTheAdaptedApi() throws IOException {
-        final List<Path> using = using();
-
+    void onlyTheReviewPackageUsesTheAdaptedApi() {
         // A guard that finds no use passes forever: assert that it finds the adapter's, then where.
-        assertThat(using)
-                .as("the main files that use the code-review API")
-                .contains(REVIEW.resolve("ReviewDiffExtension.java"));
-        assertThat(using)
-                .filteredOn(path -> !path.getParent().equals(REVIEW))
-                .as("files outside the review package that use it")
-                .isEmpty();
-    }
+        assertThat(
+                        MAIN
+                                .get("org.fuin.porelo.intellij.review.ReviewDiffExtension")
+                                .getDirectDependenciesFromSelf()
+                                .stream()
+                                .map(Dependency::getTargetClass)
+                                .map(target -> target.getPackageName()))
+                .as("the packages the adapter uses")
+                .anyMatch(name -> name.startsWith("com.intellij.collaboration."));
 
-    private static List<Path> using() throws IOException {
-        try (Stream<Path> files = Files.walk(MAIN)) {
-            return files.filter(path -> path.toString().endsWith(".java"))
-                    .filter(path -> ADAPTED.matcher(read(path)).find())
-                    .sorted()
-                    .toList();
-        }
-    }
-
-    private static String read(Path file) {
-        try {
-            return Files.readString(file, StandardCharsets.UTF_8);
-        } catch (IOException ex) {
-            throw new UncheckedIOException("Cannot read " + file, ex);
-        }
+        noClasses()
+                .that()
+                .resideOutsideOfPackage(REVIEW)
+                .should()
+                .dependOnClassesThat()
+                .resideInAnyPackage(ADAPTED)
+                .because("only the review package adapts the code-review API")
+                .check(MAIN);
     }
 }
