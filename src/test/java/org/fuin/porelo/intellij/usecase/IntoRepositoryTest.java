@@ -3,11 +3,14 @@ package org.fuin.porelo.intellij.usecase;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
@@ -36,6 +39,10 @@ class IntoRepositoryTest {
     }
 
     @Test
+    @DisabledOnOs(
+            value = OS.WINDOWS,
+            disabledReason =
+                    "A gate's mirror is a path on Linux, never one of a Windows computer; what is fetched is covered by ReviewCacheTest")
     @DisplayName(
             "A push is fetched into the person's repository as porelo/<push>, at the commit shown, and nothing checked out changes")
     void fetchesThePushAsItsOwnRef() throws Exception {
@@ -57,7 +64,7 @@ class IntoRepositoryTest {
             "After an approval the upstream's remote is fetched and the push's ref deleted, so the forwarded commit is there")
     void anApprovalFetchesTheRemoteAndForgetsTheRef() throws Exception {
         final IntoRepository into = new IntoRepository(mirror.caches());
-        into.fetch(mirror.entry(), person);
+        placeThePush();
         // The daemon forwards the commit shown onto the upstream's branch.
         Mirror.git(mirror.work, "push", "-q", upstream.toString(), "task:refs/heads/porelo/app");
 
@@ -78,7 +85,7 @@ class IntoRepositoryTest {
     @DisplayName("After a rejection the push's ref is deleted and the remote is not fetched")
     void aRejectionOnlyForgetsTheRef() throws Exception {
         final IntoRepository into = new IntoRepository(mirror.caches());
-        into.fetch(mirror.entry(), person);
+        placeThePush();
         Mirror.git(mirror.work, "push", "-q", upstream.toString(), "task:refs/heads/porelo/app");
 
         final List<IntoRepository.Failed> failed =
@@ -105,7 +112,7 @@ class IntoRepositoryTest {
             "A root that cannot be updated is said with git's words, and the other roots are still updated")
     void aFailedRootDoesNotStopTheOthers() throws Exception {
         final IntoRepository into = new IntoRepository(mirror.caches());
-        into.fetch(mirror.entry(), person);
+        placeThePush();
         final IntoRepository.Root broken = new IntoRepository.Root(person, "nowhere");
         final IntoRepository.Root working = new IntoRepository.Root(person, "origin");
 
@@ -123,5 +130,15 @@ class IntoRepositoryTest {
         assertThatThrownBy(() -> Mirror.git(person, "rev-parse", "--verify", REF))
                 .as("the push's ref, deleted by the root that worked")
                 .isInstanceOf(IllegalStateException.class);
+    }
+
+    /** Places the push's ref as {@link IntoRepository#fetch} leaves it, with git itself. */
+    private void placeThePush() throws IOException {
+        Mirror.git(
+                person,
+                "fetch",
+                "-q",
+                mirror.mirror.toString(),
+                "+refs/porelo/incoming/app:" + REF);
     }
 }
