@@ -1,6 +1,6 @@
 # Checks the documents: AGENTS.md's shared block against its hash, no citation of an issue that goes stale, a
-# documentation chapter somebody can find their way through, and the tests that read documents. Of its own because
-# the build ignores a change to Markdown alone, which is exactly the change this is for.
+# documentation chapter somebody can find their way through. Of its own because the build ignores a change to
+# Markdown alone, which is exactly the change this is for.
 name: Shared rules check
 
 # Once a day, not on a push: every hand-over runs the same checks locally on its exact commit first, and a run per
@@ -40,8 +40,8 @@ jobs:
               with:
                   save: 'false'
 
-            # check-actions, check-shared, check-citations and check-doc-site with porelo-release from Central, the
-            # changelog's lint, and the tests tagged documents.
+            # check-actions, check-shared, check-citations and check-doc-site with porelo-release from Central, and
+            # the changelog's lint.
             - name: The documents
               run: ./gradlew --no-daemon documents
 

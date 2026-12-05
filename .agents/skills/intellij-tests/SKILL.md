@@ -7,7 +7,7 @@ description: porelo-intellij's test tasks: documents, live tests against a real 
 
 ## The tests
 
-- **The tests tagged `documents` run alone, with the checks on the documents, as `./gradlew documents`.**
+- **The checks on the documents run alone, as `./gradlew documents`**; no test of this repository reads a document.
 - **The tests tagged `live` run against a real daemon, as `./gradlew liveTest`, never in the build**: a machine
   with a task that pushed, named by `PORELO_LIVE_HOST`, `PORELO_LIVE_SOCKET`, `PORELO_LIVE_TASK`, `PORELO_LIVE_COMMIT`
   and `PORELO_LIVE_SSH_CONFIG`, `PORELO_LIVE_FILES` for a push of more files than one message holds,

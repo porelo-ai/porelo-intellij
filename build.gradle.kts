@@ -205,17 +205,10 @@ tasks.named<JavaCompile>(ideTest.compileJavaTaskName) {
     options.errorprone.enabled = false
 }
 
-// The tests tagged documents read the repository's files as they are; Gradle knows only the test classes as inputs,
-// so without these a changed document would leave the result of the run before standing, or take it from the cache.
-val readDocuments = fileTree(layout.projectDirectory) {
-    exclude("build/**", ".gradle/**", ".git/**", ".idea/**", ".intellijPlatform/**", ".kotlin/**")
-}
-
 tasks.test {
     useJUnitPlatform {
         excludeTags("live", "windows-ssh")
     }
-    inputs.files(readDocuments).withPropertyName("documents").withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 intellijPlatformTesting.testIde.register("ideTest") {
@@ -258,18 +251,6 @@ tasks.register<Test>("windowsSshTest") {
         includeTags("windows-ssh")
     }
     outputs.upToDateWhen { false }
-}
-
-// A change to documents runs only these: the tests that read a document, which carry the tag.
-val documentsTest = tasks.register<Test>("documentsTest") {
-    description = "Runs the tests tagged documents."
-    group = LifecycleBasePlugin.VERIFICATION_GROUP
-    testClassesDirs = sourceSets.test.get().output.classesDirs
-    classpath = sourceSets.test.get().runtimeClasspath
-    useJUnitPlatform {
-        includeTags("documents")
-    }
-    inputs.files(readDocuments).withPropertyName("documents").withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 fun poreloRelease(name: String, what: String, vararg arguments: String) = tasks.register<JavaExec>(name) {
@@ -370,11 +351,11 @@ tasks.test {
     systemProperty("porelo.zip", tasks.named<Zip>("buildPlugin").get().archiveFile.get().asFile.absolutePath)
 }
 
-// What the 'Shared rules check' workflow runs: the checks on the documents, and the tests that read one.
+// What the 'Shared rules check' workflow runs: the checks on the documents. No test reads a document.
 tasks.register("documents") {
-    description = "Runs the shared checks on the documents and the tests tagged documents."
+    description = "Runs the shared checks on the documents."
     group = LifecycleBasePlugin.VERIFICATION_GROUP
-    dependsOn(checkActions, checkShared, checkCitations, checkFetches, checkDocSite, "logchangeLint", documentsTest)
+    dependsOn(checkActions, checkShared, checkCitations, checkFetches, checkDocSite, "logchangeLint")
 }
 
 tasks.check {
