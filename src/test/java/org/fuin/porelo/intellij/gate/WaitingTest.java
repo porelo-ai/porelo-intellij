@@ -190,7 +190,7 @@ class WaitingTest {
                     replies.last(Map.of("files", List.of(file("A.java", "ORDINARY"))));
                 });
 
-        final Waiting waiting = Waiting.read(List.of(machine), any -> new Gate(any.socket()));
+        final Waiting waiting = WaitingReader.read(List.of(machine), any -> new Gate(any.socket()));
 
         assertThat(waiting.silent()).as("machines that did not answer").isEmpty();
         assertThat(waiting.pushes())
@@ -214,7 +214,7 @@ class WaitingTest {
                         machine("one", "2026-10-07T16:00:00Z"),
                         machine("two", "2026-10-07T17:00:00Z"));
 
-        final Waiting waiting = Waiting.read(machines, machine -> new Gate(machine.socket()));
+        final Waiting waiting = WaitingReader.read(machines, machine -> new Gate(machine.socket()));
 
         assertThat(waiting.pushes())
                 .extracting(
@@ -244,7 +244,7 @@ class WaitingTest {
         final Machine gone = new Machine("gone", dir.resolve("gone.sock"));
 
         final Waiting waiting =
-                Waiting.read(
+                WaitingReader.read(
                         List.of(gone, machine("one", "2026-10-07T16:00:00Z")),
                         machine -> new Gate(machine.socket()));
 
@@ -276,7 +276,7 @@ class WaitingTest {
                                         "is a WSL distribution ('Ubuntu'), which this"
                                                 + " plugin does not reach yet")));
 
-        final Waiting waiting = Waiting.read(listed, machine -> new Gate(machine.socket()));
+        final Waiting waiting = WaitingReader.read(listed, machine -> new Gate(machine.socket()));
 
         assertThat(waiting.silent())
                 .extracting(Waiting.Silent::machine)

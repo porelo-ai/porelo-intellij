@@ -1,8 +1,8 @@
 package org.fuin.porelo.intellij.cache;
 
-import java.io.ByteArrayOutputStream;
+import static org.fuin.porelo.intellij.cache.GitProcess.failed;
+
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -15,9 +15,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
+import org.fuin.porelo.intellij.cache.GitProcess.Result;
 import org.fuin.porelo.wire.LimitFactors;
 import org.jspecify.annotations.Nullable;
 
@@ -61,7 +60,7 @@ public final class ReviewCache {
 
     private final Map<String, String> environment;
 
-    private final Duration timeout;
+    private final GitProcess git;
 
     /** What ssh runs as when the person named no ssh of their own: never asking at a terminal. */
     private final String sshWithoutPrompt;
@@ -112,7 +111,7 @@ public final class ReviewCache {
     private ReviewCache(Path root, Map<String, String> environment, String ssh, Duration timeout) {
         this.root = root;
         this.environment = Map.copyOf(environment);
-        this.timeout = timeout;
+        this.git = new GitProcess(timeout);
         // git hands the command to a shell, which reads a path with a space or Windows'
         // backslashes as something else.
         this.sshWithoutPrompt =
@@ -506,16 +505,6 @@ public final class ReviewCache {
         return run(List.of("-C", root.toString()), null, arguments);
     }
 
-    private static CacheException failed(String[] arguments, Result result) {
-        return new CacheException(
-                "git "
-                        + String.join(" ", arguments)
-                        + " ended with "
-                        + result.exit()
-                        + ": "
-                        + result.error().strip());
-    }
-
     private Result run(@Nullable Path repository, byte @Nullable [] input, String... arguments) {
         return run(
                 repository == null ? List.of() : List.of("--git-dir", repository.toString()),
@@ -560,45 +549,7 @@ public final class ReviewCache {
             // good; the person's own ssh, if they named one, is theirs to set up.
             builder.environment().put("GIT_SSH_COMMAND", sshWithoutPrompt);
         }
-        final Process git;
-        try {
-            git = builder.start();
-        } catch (IOException ex) {
-            throw new CacheException("Cannot run git: " + ex.getMessage(), ex);
-        }
-        final ByteArrayOutputStream out = new ByteArrayOutputStream();
-        final ByteArrayOutputStream error = new ByteArrayOutputStream();
-        final AtomicReference<@Nullable IOException> unread = new AtomicReference<>();
-        // Every stream on a thread of its own, so the wait below is what bounds git, not a read.
-        final Thread output =
-                Thread.ofVirtual().start(() -> copy(git.getInputStream(), out, unread));
-        final Thread errors =
-                Thread.ofVirtual()
-                        .start(() -> copy(git.getErrorStream(), error, new AtomicReference<>()));
-        Thread.ofVirtual().start(() -> give(git, input));
-        try {
-            if (!git.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
-                end(git);
-                throw new CacheException(
-                        "git "
-                                + String.join(" ", arguments)
-                                + " did not end within "
-                                + timeout.toSeconds()
-                                + " s");
-            }
-            output.join(timeout.toMillis());
-            errors.join(timeout.toMillis());
-        } catch (InterruptedException ex) {
-            end(git);
-            Thread.currentThread().interrupt();
-            throw new CacheException("Interrupted while git ran", ex);
-        }
-        final IOException lost = unread.get();
-        if (lost != null) {
-            throw new CacheException("Cannot read what git said: " + lost.getMessage(), lost);
-        }
-        return new Result(
-                git.exitValue(), out.toByteArray(), error.toString(StandardCharsets.UTF_8));
+        return git.run(builder, input, arguments);
     }
 
     // git runs ssh in the person's repository for fetchInto, where a relative path would name a
@@ -615,35 +566,6 @@ public final class ReviewCache {
         return "'" + path.toString().replace('\\', '/').replace("'", "'\\''") + "'";
     }
 
-    /** Ends git and what it started, such as ssh, which would otherwise outlive it. */
-    private static void end(Process git) {
-        git.descendants().forEach(ProcessHandle::destroyForcibly);
-        git.destroyForcibly();
-    }
-
-    private static void give(Process git, byte @Nullable [] input) {
-        // Closed when given, or at once: there is nothing else to give, and no /dev/null on
-        // Windows. A git that ended first says why in its exit, so a write it refused is no news.
-        try (var to = git.getOutputStream()) {
-            if (input != null) {
-                to.write(input);
-            }
-        } catch (IOException ex) {
-            // See above.
-        }
-    }
-
-    private static void copy(
-            InputStream from,
-            ByteArrayOutputStream to,
-            AtomicReference<@Nullable IOException> lost) {
-        try (from) {
-            from.transferTo(to);
-        } catch (IOException ex) {
-            lost.set(ex);
-        }
-    }
-
     private static int indexOf(byte[] bytes, byte wanted, int from) {
         for (int at = from; at < bytes.length; at++) {
             if (bytes[at] == wanted) {
@@ -655,12 +577,5 @@ public final class ReviewCache {
 
     private static String slug(String name) {
         return name.replaceAll("[^A-Za-z0-9_-]", "-");
-    }
-
-    private record Result(int exit, byte[] bytes, String error) {
-
-        String text() {
-            return new String(bytes, StandardCharsets.UTF_8);
-        }
     }
 }

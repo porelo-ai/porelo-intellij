@@ -11,6 +11,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.fuin.porelo.intellij.gate.Gate;
 import org.fuin.porelo.intellij.gate.Project;
 import org.fuin.porelo.intellij.gate.Waiting;
+import org.fuin.porelo.intellij.gate.WaitingReader;
 import org.fuin.porelo.intellij.machine.Machine;
 import org.fuin.porelo.intellij.machine.Tunnel;
 import org.fuin.porelo.wire.LimitFactors;
@@ -56,7 +57,7 @@ class LiveNoticeTest {
                         Path.of(env("PORELO_LIVE_SSH_CONFIG")));
         try (Tunnel tunnel = Tunnel.raise(machine, dir, List.of("ssh"), LimitFactors.DEFAULT)) {
             final Waiting before =
-                    Waiting.read(List.of(machine), any -> LiveGates.opened(tunnel.socket()));
+                    WaitingReader.read(List.of(machine), any -> LiveGates.opened(tunnel.socket()));
             final AtomicReference<List<Project>> first = new AtomicReference<>();
             final AtomicReference<Long> moved = new AtomicReference<>();
             final Gate watching = LiveGates.opened(tunnel.socket());
@@ -88,7 +89,7 @@ class LiveNoticeTest {
             final Waiting after =
                     before.withMachine(
                             "live",
-                            Waiting.read(
+                            WaitingReader.read(
                                     List.of(machine),
                                     any -> LiveGates.opened(tunnel.socket()),
                                     before));
@@ -104,7 +105,9 @@ class LiveNoticeTest {
             watching.close();
             stream.join(Duration.ofSeconds(10));
             assertThat(
-                            Waiting.read(List.of(machine), any -> LiveGates.opened(tunnel.socket()))
+                            WaitingReader.read(
+                                            List.of(machine),
+                                            any -> LiveGates.opened(tunnel.socket()))
                                     .pushes())
                     .as("what a plain read finds with the stream cut")
                     .containsAll(after.newSince(before));

@@ -9,6 +9,7 @@ import org.fuin.porelo.intellij.gate.Gate;
 import org.fuin.porelo.intellij.gate.MovedSinceReviewException;
 import org.fuin.porelo.intellij.gate.Review;
 import org.fuin.porelo.intellij.gate.Waiting;
+import org.fuin.porelo.intellij.gate.WaitingReader;
 import org.fuin.porelo.intellij.machine.Machine;
 import org.fuin.porelo.intellij.machine.Tunnel;
 import org.fuin.porelo.wire.LimitFactors;
@@ -57,7 +58,7 @@ class LiveGateTest {
 
         try (Tunnel tunnel = Tunnel.raise(machine, runtime, List.of("ssh"), LimitFactors.DEFAULT)) {
             final Waiting waiting =
-                    Waiting.read(List.of(machine), any -> LiveGates.opened(tunnel.socket()));
+                    WaitingReader.read(List.of(machine), any -> LiveGates.opened(tunnel.socket()));
 
             assertThat(waiting.silent()).as("machines that did not answer").isEmpty();
             final Waiting.Entry entry =

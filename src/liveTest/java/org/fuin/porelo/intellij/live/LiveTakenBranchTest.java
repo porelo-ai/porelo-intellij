@@ -6,6 +6,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import org.fuin.porelo.intellij.gate.Waiting;
+import org.fuin.porelo.intellij.gate.WaitingReader;
 import org.fuin.porelo.intellij.machine.Machine;
 import org.fuin.porelo.intellij.machine.Tunnel;
 import org.fuin.porelo.intellij.usecase.Decide;
@@ -54,7 +55,7 @@ class LiveTakenBranchTest {
 
         try (Tunnel tunnel = Tunnel.raise(machine, runtime, List.of("ssh"), LimitFactors.DEFAULT)) {
             final Waiting.Entry entry =
-                    Waiting.read(List.of(machine), any -> LiveGates.opened(tunnel.socket()))
+                    WaitingReader.read(List.of(machine), any -> LiveGates.opened(tunnel.socket()))
                             .pushes()
                             .stream()
                             .filter(push -> push.push().name().equals(task))
