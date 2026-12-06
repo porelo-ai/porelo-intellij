@@ -35,23 +35,7 @@ final class Decisions {
             Project project, Waiting.Entry entry, Runnable done, String why, String offered) {
         final String branch =
                 Messages.showInputDialog(
-                        project,
-                        why
-                                + "Forward "
-                                + entry.push().subject()
-                                + "\n(commit "
-                                + entry.push().commit()
-                                + ")\nfrom "
-                                + entry.project()
-                                + " / "
-                                + entry.repository()
-                                + " on "
-                                + entry.machine().name()
-                                + " onto the branch:",
-                        "Approve",
-                        null,
-                        offered,
-                        null);
+                        project, approveQuestion(why, entry), "Approve", null, offered, null);
         if (branch == null || branch.isBlank()) {
             return;
         }
@@ -87,6 +71,41 @@ final class Decisions {
     }
 
     /**
+     * Returns the Approve dialog's question. A dialog renders its text as markup when it starts
+     * with {@code <html>}, so it always starts with words of the plugin's own; the daemon's words
+     * and the agent's subject are shown as they are.
+     *
+     * @param why The daemon's words why the branch offered before was not taken, or empty.
+     * @param entry The push.
+     * @return The question.
+     */
+    static String approveQuestion(String why, Waiting.Entry entry) {
+        return (why.isEmpty() ? "" : "Not forwarded: " + why)
+                + "Forward "
+                + entry.push().subject()
+                + "\n(commit "
+                + entry.push().commit()
+                + ")\nfrom "
+                + entry.project()
+                + " / "
+                + entry.repository()
+                + " on "
+                + entry.machine().name()
+                + " onto the branch:";
+    }
+
+    /**
+     * Returns the Reject dialog's question, which starts with words of the plugin's own for the
+     * reason {@link #approveQuestion} gives.
+     *
+     * @param entry The push.
+     * @return The question.
+     */
+    static String rejectQuestion(Waiting.Entry entry) {
+        return "Why is " + entry.push().subject() + " rejected? The task that pushed it is told.";
+    }
+
+    /**
      * Asks for the reason, which reaches the task, and drops the push.
      *
      * @param project The project whose window asks.
@@ -95,13 +114,7 @@ final class Decisions {
      */
     static void reject(Project project, Waiting.Entry entry, Runnable done) {
         final String reason =
-                Messages.showInputDialog(
-                        project,
-                        "Why is "
-                                + entry.push().subject()
-                                + " rejected? The task that pushed it is told.",
-                        "Reject",
-                        null);
+                Messages.showInputDialog(project, rejectQuestion(entry), "Reject", null);
         if (reason == null || reason.isBlank()) {
             return;
         }

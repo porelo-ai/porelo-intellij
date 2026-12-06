@@ -3,7 +3,12 @@ package org.fuin.porelo.intellij.ide;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.intellij.notification.NotificationType;
+import java.nio.file.Path;
+import javax.swing.plaf.basic.BasicHTML;
+import org.fuin.porelo.intellij.gate.PendingPush;
 import org.fuin.porelo.intellij.gate.Rejected;
+import org.fuin.porelo.intellij.gate.Waiting;
+import org.fuin.porelo.intellij.machine.Machine;
 import org.fuin.porelo.intellij.usecase.Decide;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -120,5 +125,40 @@ class DecisionsTest {
                                 "Rejecting app failed: refused &lt;a&gt;here&lt;/a&gt;",
                                 NotificationType.ERROR,
                                 false));
+    }
+
+    @Test
+    @DisplayName(
+            "The Approve dialog's question starts with the plugin's own words, so neither the daemon's words nor the agent's subject can turn it into markup")
+    void theApproveQuestionIsNeverMarkup() {
+        final Waiting.Entry entry =
+                new Waiting.Entry(
+                        new Machine("m", Path.of("/m.sock").toAbsolutePath()),
+                        "p",
+                        "r",
+                        "u",
+                        "/m",
+                        new PendingPush(
+                                "app",
+                                "0123456789abcdef0123456789abcdef01234567",
+                                "<html><b>Fix</b>",
+                                "w",
+                                "at",
+                                "f"),
+                        0);
+        final String taken = "<html><a href=\"file:///x\">here</a>\n\n";
+
+        assertThat(BasicHTML.isHTMLString(Decisions.approveQuestion("", entry)))
+                .as("whether the first question is markup")
+                .isFalse();
+        assertThat(BasicHTML.isHTMLString(Decisions.approveQuestion(taken, entry)))
+                .as("whether the question after a taken branch is markup")
+                .isFalse();
+        assertThat(BasicHTML.isHTMLString(Decisions.rejectQuestion(entry)))
+                .as("whether the Reject question is markup")
+                .isFalse();
+        assertThat(Decisions.approveQuestion(taken, entry))
+                .as("the question after a taken branch")
+                .contains("<html><a href=\"file:///x\">here</a>", "<html><b>Fix</b>");
     }
 }
