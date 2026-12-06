@@ -59,26 +59,12 @@ final class Decisions {
         run(
                 project,
                 title,
-                () ->
-                        switch (decide().approve(entry, branch)) {
-                            case Decide.Forwarded forwarded -> {
+                () -> {
+                    final Decide.Approval approval = decide().approve(entry, branch);
+                    switch (approval) {
+                        case Decide.Forwarded forwarded ->
                                 IntoProjects.decided(project, entry, true);
-                                yield new Said(
-                                        "Forwarded " + forwarded.forwarded(),
-                                        forwarded.endUnkept());
-                            }
-                            case Decide.Moved moved -> {
-                                // What it holds now has to be read before it can go: the review
-                                // is closed, the list reads it again.
-                                tell(
-                                        project,
-                                        Notices.escaped(title + " failed: " + moved.words()),
-                                        NotificationType.ERROR);
-                                ApplicationManager.getApplication()
-                                        .invokeLater(done, project.getDisposed());
-                                yield null;
-                            }
-                            case Decide.BranchTaken taken -> {
+                        case Decide.BranchTaken taken ->
                                 // The person chooses again, with the next name offered; an
                                 // existing branch is never forced.
                                 ApplicationManager.getApplication()
@@ -91,9 +77,12 @@ final class Decisions {
                                                                 taken.words() + "\n\n",
                                                                 taken.next()),
                                                 project.getDisposed());
-                                yield null;
-                            }
-                        },
+                        case Decide.Moved moved -> {
+                            // Nothing more here: the outcome closes the review.
+                        }
+                    }
+                    return approved(title, approval);
+                },
                 done);
     }
 
@@ -122,21 +111,80 @@ final class Decisions {
                 () -> {
                     final Rejected rejected = decide().reject(entry, reason);
                     IntoProjects.decided(project, entry, false);
-                    return new Said(
-                            rejected.told()
-                                    ? "Rejected; its task was told"
-                                    : "Rejected; its task is gone from the machine and was not told",
-                            rejected.endUnkept());
+                    return rejected(rejected);
                 },
                 done);
     }
 
     private interface Call {
-        /**
-         * Returns what was done, or {@code null} when nothing was: the person is asked again, or
-         * was told why not.
-         */
-        @Nullable Said decide();
+        /** Decides and returns what the person is told of it. */
+        Outcome decide();
+    }
+
+    /**
+     * What a person is told of a decision, and whether the review closes.
+     *
+     * @param text The notice's text in IntelliJ's markup; {@code null} when the person is asked
+     *     again instead.
+     * @param type How the notice is marked; of no meaning when there is no notice.
+     * @param closes Whether the review closes: the push went, or moved and has to be read again.
+     */
+    record Outcome(@Nullable String text, NotificationType type, boolean closes) {}
+
+    /**
+     * Returns what an approval comes to: a forwarded push is said and closes, a moved one is an
+     * error that closes since what it holds now has to be read, and a taken branch says nothing
+     * here, since the person is asked again.
+     *
+     * @param title The task's title, which a failure names.
+     * @param approval What the daemon answered.
+     * @return The outcome.
+     */
+    static Outcome approved(String title, Decide.Approval approval) {
+        return switch (approval) {
+            case Decide.Forwarded forwarded -> {
+                final Said said =
+                        new Said("Forwarded " + forwarded.forwarded(), forwarded.endUnkept());
+                yield new Outcome(said.text(), said.type(), true);
+            }
+            case Decide.Moved moved ->
+                    new Outcome(
+                            Notices.escaped(title + " failed: " + moved.words()),
+                            NotificationType.ERROR,
+                            true);
+            case Decide.BranchTaken taken -> new Outcome(null, NotificationType.INFORMATION, false);
+        };
+    }
+
+    /**
+     * Returns what a rejection comes to: it is said, and the review closes.
+     *
+     * @param rejected What the daemon answered.
+     * @return The outcome.
+     */
+    static Outcome rejected(Rejected rejected) {
+        final Said said =
+                new Said(
+                        rejected.told()
+                                ? "Rejected; its task was told"
+                                : "Rejected; its task is gone from the machine and was not told",
+                        rejected.endUnkept());
+        return new Outcome(said.text(), said.type(), true);
+    }
+
+    /**
+     * Returns what a decision that failed comes to: the failure is said, and the review stays open,
+     * so the person can decide again.
+     *
+     * @param title The task's title.
+     * @param failure Why it failed.
+     * @return The outcome.
+     */
+    static Outcome failed(String title, RuntimeException failure) {
+        return new Outcome(
+                Notices.escaped(title + " failed: " + failure.getMessage()),
+                NotificationType.ERROR,
+                false);
     }
 
     /**
@@ -177,22 +225,21 @@ final class Decisions {
                         new Task.Backgroundable(project, title, false) {
                             @Override
                             public void run(ProgressIndicator indicator) {
-                                final @Nullable Said said;
+                                Outcome outcome;
                                 try {
-                                    said = call.decide();
+                                    outcome = call.decide();
                                 } catch (RuntimeException ex) {
-                                    tell(
-                                            project,
-                                            Notices.escaped(title + " failed: " + ex.getMessage()),
-                                            NotificationType.ERROR);
-                                    PoreloWatch.get().readNow();
-                                    return;
+                                    outcome = failed(title, ex);
                                 }
-                                if (said != null) {
-                                    tell(project, said.text(), said.type());
+                                final @Nullable String text = outcome.text();
+                                if (text != null) {
+                                    tell(project, text, outcome.type());
+                                }
+                                if (outcome.closes()) {
                                     ApplicationManager.getApplication()
                                             .invokeLater(done, project.getDisposed());
                                 }
+                                // Whatever came of it, the list reads what waits now.
                                 PoreloWatch.get().readNow();
                             }
                         });

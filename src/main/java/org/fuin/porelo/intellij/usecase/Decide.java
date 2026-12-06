@@ -1,5 +1,6 @@
 package org.fuin.porelo.intellij.usecase;
 
+import java.util.function.Consumer;
 import org.fuin.porelo.intellij.gate.Approved;
 import org.fuin.porelo.intellij.gate.BranchExistsException;
 import org.fuin.porelo.intellij.gate.Gate;
@@ -16,13 +17,21 @@ public final class Decide {
 
     private final Gates gates;
 
+    private final Consumer<Gate> close;
+
     /**
      * Decides at the gates given.
      *
      * @param gates Opens a machine's gate.
      */
     public Decide(Gates gates) {
+        this(gates, Gate::close);
+    }
+
+    // The close given, so a test shows a decision stands when closing its connection fails.
+    Decide(Gates gates, Consumer<Gate> close) {
         this.gates = gates;
+        this.close = close;
     }
 
     /** What an approval came to. */
@@ -102,9 +111,9 @@ public final class Decide {
     }
 
     // What was decided stands, even if closing the connection then fails.
-    private static void closeQuietly(Gate gate) {
+    private void closeQuietly(Gate gate) {
         try {
-            gate.close();
+            close.accept(gate);
         } catch (RuntimeException ex) {
             // See above.
         }

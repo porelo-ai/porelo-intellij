@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
 import org.fuin.porelo.intellij.gate.Gate;
 import org.fuin.porelo.intellij.gate.GateException;
@@ -213,6 +214,36 @@ class DecideTest {
                     .as("a call on a gate the decision opened")
                     .isInstanceOf(GateException.class);
         }
+    }
+
+    @Test
+    @DisplayName(
+            "An approval and a rejection that stood are given even when closing the connection then fails, so the person does not decide twice")
+    void aDecisionStandsWhenTheCloseFails() {
+        daemon.method(
+                "Approve",
+                (parameters, replies) ->
+                        replies.last(Map.of("forwarded", "app", "branch", "porelo/app")));
+        daemon.method(
+                "Reject",
+                (parameters, replies) -> replies.last(Map.of("rejected", "app", "told", true)));
+        final List<Gate> closed = new CopyOnWriteArrayList<>();
+        final Decide failingClose =
+                new Decide(
+                        machine -> new Gate(daemon.socketPath()),
+                        gate -> {
+                            closed.add(gate);
+                            gate.close();
+                            throw new GateException("Cannot close the connection to the daemon");
+                        });
+
+        assertThat(failingClose.approve(entry(), "porelo/app"))
+                .as("the approval")
+                .isEqualTo(new Decide.Forwarded("app onto porelo/app", null));
+        assertThat(failingClose.reject(entry(), "why"))
+                .as("the rejection")
+                .isEqualTo(new Rejected(true, null));
+        assertThat(closed).as("the connections whose close failed").hasSize(2);
     }
 
     private Decide decide() {

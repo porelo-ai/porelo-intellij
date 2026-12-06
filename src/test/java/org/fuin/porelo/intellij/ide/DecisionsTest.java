@@ -3,6 +3,8 @@ package org.fuin.porelo.intellij.ide;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.intellij.notification.NotificationType;
+import org.fuin.porelo.intellij.gate.Rejected;
+import org.fuin.porelo.intellij.usecase.Decide;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -49,5 +51,74 @@ class DecisionsTest {
                 .isEqualTo(
                         "Forwarded &lt;b&gt;app&lt;/b&gt; onto main<br>"
                                 + "Kept &lt;i&gt;nothing&lt;/i&gt; &amp; more");
+    }
+
+    @Test
+    @DisplayName("A forwarded push is said and closes its review")
+    void aForwardedPushIsSaidAndCloses() {
+        assertThat(Decisions.approved("Approving app", new Decide.Forwarded("app", null)))
+                .isEqualTo(
+                        new Decisions.Outcome("Forwarded app", NotificationType.INFORMATION, true));
+        assertThat(
+                        Decisions.approved(
+                                "Approving app", new Decide.Forwarded("app", "End not kept.")))
+                .as("one whose end was not kept")
+                .isEqualTo(
+                        new Decisions.Outcome(
+                                "Forwarded app<br>End not kept.", NotificationType.WARNING, true));
+    }
+
+    @Test
+    @DisplayName(
+            "A push that moved is an error in the daemon's words as text and closes its review, so what it holds now is read")
+    void aMovedPushIsAnErrorAndCloses() {
+        assertThat(Decisions.approved("Approving app", new Decide.Moved("app <b>moved</b>")))
+                .isEqualTo(
+                        new Decisions.Outcome(
+                                "Approving app failed: app &lt;b&gt;moved&lt;/b&gt;",
+                                NotificationType.ERROR,
+                                true));
+    }
+
+    @Test
+    @DisplayName(
+            "A taken branch says nothing and keeps the review, since the person is asked again")
+    void aTakenBranchKeepsTheReview() {
+        final Decisions.Outcome outcome =
+                Decisions.approved(
+                        "Approving app",
+                        new Decide.BranchTaken("porelo/app holds work", "porelo/app-2"));
+
+        assertThat(outcome.text()).as("its notice").isNull();
+        assertThat(outcome.closes()).as("whether the review closes").isFalse();
+    }
+
+    @Test
+    @DisplayName("A rejection is said, whether its task was told or not, and closes its review")
+    void aRejectionIsSaidAndCloses() {
+        assertThat(Decisions.rejected(new Rejected(true, null)))
+                .isEqualTo(
+                        new Decisions.Outcome(
+                                "Rejected; its task was told", NotificationType.INFORMATION, true));
+        assertThat(Decisions.rejected(new Rejected(false, null)))
+                .isEqualTo(
+                        new Decisions.Outcome(
+                                "Rejected; its task is gone from the machine and was not told",
+                                NotificationType.INFORMATION,
+                                true));
+    }
+
+    @Test
+    @DisplayName(
+            "A decision that failed says why as text and keeps the review open, so the person can decide again")
+    void aFailureKeepsTheReview() {
+        assertThat(
+                        Decisions.failed(
+                                "Rejecting app", new IllegalStateException("refused <a>here</a>")))
+                .isEqualTo(
+                        new Decisions.Outcome(
+                                "Rejecting app failed: refused &lt;a&gt;here&lt;/a&gt;",
+                                NotificationType.ERROR,
+                                false));
     }
 }

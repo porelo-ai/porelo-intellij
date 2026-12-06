@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.fuin.porelo.intellij.cache.Changes;
 import org.fuin.porelo.intellij.gate.Gate;
 import org.fuin.porelo.intellij.gate.GateException;
@@ -476,6 +477,80 @@ class ReadReviewTest {
                     .as("why the threads were not read, from a daemon without them")
                     .isNotNull();
             assertThat(read.threads().panel()).as("the threads, none shown").isEmpty();
+        }
+    }
+
+    @Test
+    @DisabledOnOs(
+            value = OS.WINDOWS,
+            disabledReason =
+                    "its stand-in daemon, porelo-wire's VarlinkServer, makes its socket owner-only with POSIX permissions, which Windows has not")
+    @DisplayName(
+            "A review page in the daemon's SARIF is read and each thread placed on its side, or in the panel when the file has no such lines")
+    void placesTheThreadsOfARealPage() throws Exception {
+        final Mirror mirror = new Mirror(dir);
+        final String page;
+        try (var in = getClass().getResourceAsStream("mirror-page.sarif.json")) {
+            page =
+                    new String(Objects.requireNonNull(in).readAllBytes(), StandardCharsets.UTF_8)
+                            .strip()
+                            .replace("PUSHED", mirror.pushed)
+                            .replace("STARTED", mirror.started);
+        }
+        try (VarlinkServer daemon =
+                new VarlinkServer(dir.resolve("porelod.sock"), Gate.INTERFACE)) {
+            daemon.method(
+                    "Review",
+                    (parameters, replies) ->
+                            replies.last(
+                                    Map.of(
+                                            "diff",
+                                            "",
+                                            "log",
+                                            "",
+                                            "base",
+                                            mirror.started,
+                                            "files",
+                                            List.of(
+                                                    rankedFile("src/A.java", "A", "ORDINARY"),
+                                                    rankedFile("notes.txt", "M", "ORDINARY")))));
+            daemon.method("Comments", (parameters, replies) -> replies.last(Map.of("sarif", page)));
+            Thread.ofVirtual().start(daemon);
+
+            final ReadReview.Read read =
+                    new ReadReview(machine -> new Gate(daemon.socketPath()), mirror.caches())
+                            .read(mirror.entry());
+
+            assertThat(read.unread()).as("why the threads were not read").isNull();
+            assertThat(read.threads().lines().get("src/A.java"))
+                    .as("the thread on A.java's first line in the push")
+                    .singleElement()
+                    .satisfies(
+                            thread -> {
+                                assertThat(thread.first().text()).isEqualTo("Give A a body.");
+                                assertThat(thread.at())
+                                        .isEqualTo(
+                                                new Lines.Located(Side.RIGHT, new LineRange(0, 1)));
+                            });
+            assertThat(read.threads().lines().get("notes.txt"))
+                    .as("the thread on notes.txt's first line at the base")
+                    .singleElement()
+                    .satisfies(
+                            thread -> {
+                                assertThat(thread.first().text())
+                                        .isEqualTo("Why was hello replaced?");
+                                assertThat(thread.at())
+                                        .isEqualTo(
+                                                new Lines.Located(Side.LEFT, new LineRange(0, 1)));
+                            });
+            assertThat(read.threads().panel())
+                    .as("the thread on lines A.java does not have, in the panel")
+                    .singleElement()
+                    .satisfies(
+                            thread -> {
+                                assertThat(thread.first().text()).isEqualTo("Line 30 is gone.");
+                                assertThat(thread.unplaced()).isNotNull();
+                            });
         }
     }
 

@@ -10,6 +10,7 @@ import com.intellij.openapi.progress.ProgressManager;
 import com.intellij.openapi.progress.Task;
 import com.intellij.openapi.project.Project;
 import java.util.List;
+import java.util.function.Supplier;
 import org.fuin.porelo.intellij.gate.Waiting;
 import org.fuin.porelo.intellij.usecase.ReadReview;
 
@@ -116,14 +117,28 @@ final class ReviewTab {
 
     private static Shown read(Waiting.Entry entry) {
         final PoreloWatch watch = PoreloWatch.get();
-        final ReadReview.Read read;
+        final ReadReview.Read read =
+                readAgainIfMoved(
+                        () -> new ReadReview(watch::gate, watch.caches()).read(entry),
+                        watch::readNow);
+        return new Shown(read, IntoProjects.holding(entry));
+    }
+
+    /**
+     * Reads a review, and asks for what waits to be read again when the push moved meanwhile: what
+     * is shown, fetched and approved is one commit, so the moved push is listed anew.
+     *
+     * @param reading The read.
+     * @param readNow Asks for what waits to be read again.
+     * @return What was read.
+     * @throws ReadReview.MovedWhileRead If the push moved while it was read.
+     */
+    static ReadReview.Read readAgainIfMoved(Supplier<ReadReview.Read> reading, Runnable readNow) {
         try {
-            read = new ReadReview(watch::gate, watch.caches()).read(entry);
+            return reading.get();
         } catch (ReadReview.MovedWhileRead moved) {
-            // What is shown, fetched and approved is one commit, so the moved push is listed anew.
-            watch.readNow();
+            readNow.run();
             throw moved;
         }
-        return new Shown(read, IntoProjects.holding(entry));
     }
 }

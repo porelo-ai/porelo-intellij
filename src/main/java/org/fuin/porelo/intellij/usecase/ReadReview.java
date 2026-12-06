@@ -78,7 +78,7 @@ public final class ReadReview {
          * @param name The push's name.
          * @param moved What the daemon refused with.
          */
-        MovedWhileRead(String name, MovedSinceReviewException moved) {
+        public MovedWhileRead(String name, MovedSinceReviewException moved) {
             super(
                     name
                             + " moved to "
