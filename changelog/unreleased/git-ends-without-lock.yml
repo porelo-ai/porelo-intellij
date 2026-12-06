@@ -1,0 +1,2 @@
+title: A fetch into a project that is cancelled or runs out of time asks git to stop first, so it leaves no lock that would refuse the next fetch of that push
+type: fixed

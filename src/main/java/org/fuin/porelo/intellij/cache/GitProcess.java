@@ -5,12 +5,15 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 
 /** Holds the time limit and process handling for git commands, including their input and output. */
 final class GitProcess {
+
+    private static final Duration ASKED = Duration.ofSeconds(2);
 
     private final Duration timeout;
 
@@ -70,8 +73,21 @@ final class GitProcess {
                         + result.error().strip());
     }
 
-    /** Ends git and what it started, such as ssh, which would otherwise outlive it. */
+    /**
+     * Ends git and what it started, such as ssh, which would otherwise outlive it. Each is asked to
+     * stop first, so git removes the lock files it holds; a kill would leave them and refuse every
+     * later write of those refs. What has not stopped after {@link #ASKED} is killed.
+     */
     private static void end(Process git) {
+        final List<ProcessHandle> started = git.descendants().toList();
+        started.forEach(ProcessHandle::destroy);
+        git.destroy();
+        try {
+            git.waitFor(ASKED.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+        }
+        started.forEach(ProcessHandle::destroyForcibly);
         git.descendants().forEach(ProcessHandle::destroyForcibly);
         git.destroyForcibly();
     }
