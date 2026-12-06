@@ -60,10 +60,8 @@ final class ReviewTab {
                                     NotificationGroupManager.getInstance()
                                             .getNotificationGroup(PoreloWatch.NOTIFICATIONS)
                                             .createNotification(
-                                                    "Cannot read "
-                                                            + entry.push().name()
-                                                            + ": "
-                                                            + ex.getMessage(),
+                                                    Notices.cannotRead(
+                                                            entry.push().name(), ex.getMessage()),
                                                     NotificationType.ERROR)
                                             .notify(project);
                                     return;

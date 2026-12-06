@@ -208,7 +208,7 @@ final class HeldWatch {
                                         count == 1
                                                 ? "One item held for your decision"
                                                 : count + " items held for your decision",
-                                        "Task " + task + " on " + machine);
+                                        Notices.heldContent(task, machine));
                         notification.addAction(
                                 NotificationAction.create(
                                         "Show",

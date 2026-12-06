@@ -41,4 +41,29 @@ class NoticesTest {
                 .contains("m&lt;i&gt;")
                 .doesNotContain("<i>");
     }
+
+    @Test
+    @DisplayName(
+            "A failed read shows the push's name and the daemon's words as text, never as a link")
+    void aFailedReadShowsOutsideWordsAsText() {
+        assertThat(Notices.cannotRead("a&b", "refused: <a href=\"file:///x\">here</a>"))
+                .isEqualTo(
+                        "Cannot read a&amp;b: refused: &lt;a href=&quot;file:///x&quot;&gt;here&lt;/a&gt;");
+    }
+
+    @Test
+    @DisplayName(
+            "A failed fetch shows the push's and the project's names and git's words as text, never as a link")
+    void aFailedFetchShowsOutsideWordsAsText() {
+        assertThat(Notices.cannotFetch("a&b", "<b>p</b>", "remote: <a href=\"file:///x\">here</a>"))
+                .isEqualTo(
+                        "Cannot fetch a&amp;b into &lt;b&gt;p&lt;/b&gt;: remote: &lt;a href=&quot;file:///x&quot;&gt;here&lt;/a&gt;");
+    }
+
+    @Test
+    @DisplayName("The notice of held items shows the task's and the machine's names as text")
+    void theHeldNoticeShowsNamesAsText() {
+        assertThat(Notices.heldContent("<a href=\"file:///x\">t</a>", "m&n"))
+                .isEqualTo("Task &lt;a href=&quot;file:///x&quot;&gt;t&lt;/a&gt; on m&amp;n");
+    }
 }

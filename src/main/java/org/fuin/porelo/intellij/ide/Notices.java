@@ -1,6 +1,7 @@
 package org.fuin.porelo.intellij.ide;
 
 import org.fuin.porelo.intellij.gate.Waiting;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The words of the notice that a push waits for review. IntelliJ shows a notice as markup, and what
@@ -37,6 +38,45 @@ final class Notices {
                 + (entry.farReaching() > 0
                         ? " - " + entry.farReaching() + " far-reaching file(s)"
                         : "");
+    }
+
+    /**
+     * Returns the text of the notice that a task holds items for the person's decision.
+     *
+     * @param task The task's name, as its daemon gives it.
+     * @param machine The machine's name.
+     * @return The text, both names as text.
+     */
+    static String heldContent(String task, String machine) {
+        return "Task " + escaped(task) + " on " + escaped(machine);
+    }
+
+    /**
+     * Returns the notice that a push could not be read.
+     *
+     * @param push The push's name.
+     * @param words Why, in the daemon's or git's words.
+     * @return The text, every outside part of it as text.
+     */
+    static String cannotRead(String push, @Nullable String words) {
+        return "Cannot read " + escaped(push) + ": " + escaped(String.valueOf(words));
+    }
+
+    /**
+     * Returns the notice that a push could not be fetched into a project.
+     *
+     * @param push The push's name.
+     * @param project The project's name.
+     * @param words Why, in git's words, which carry the remote's output.
+     * @return The text, every outside part of it as text.
+     */
+    static String cannotFetch(String push, String project, @Nullable String words) {
+        return "Cannot fetch "
+                + escaped(push)
+                + " into "
+                + escaped(project)
+                + ": "
+                + escaped(String.valueOf(words));
     }
 
     /**

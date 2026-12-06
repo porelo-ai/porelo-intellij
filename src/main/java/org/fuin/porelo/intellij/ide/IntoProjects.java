@@ -120,12 +120,10 @@ final class IntoProjects {
                                 } catch (RuntimeException ex) {
                                     tell(
                                             project,
-                                            "Cannot fetch "
-                                                    + entry.push().name()
-                                                    + " into "
-                                                    + project.getName()
-                                                    + ": "
-                                                    + ex.getMessage(),
+                                            Notices.cannotFetch(
+                                                    entry.push().name(),
+                                                    project.getName(),
+                                                    ex.getMessage()),
                                             NotificationType.WARNING,
                                             null);
                                     return;

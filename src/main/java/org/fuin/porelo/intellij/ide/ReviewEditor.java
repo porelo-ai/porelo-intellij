@@ -255,11 +255,11 @@ final class ReviewEditor extends UserDataHolderBase implements FileEditor {
                                 + "</b> &nbsp; "
                                 + escape(entry.push().name())
                                 + " "
-                                + shortId(entry.push().commit())
+                                + escape(shortId(entry.push().commit()))
                                 + " against "
                                 + escape(read.changes().branch())
                                 + " "
-                                + shortId(read.changes().base())
+                                + escape(shortId(read.changes().base()))
                                 + " &nbsp;·&nbsp; "
                                 + escape(entry.project() + " / " + entry.repository())
                                 + " on "
