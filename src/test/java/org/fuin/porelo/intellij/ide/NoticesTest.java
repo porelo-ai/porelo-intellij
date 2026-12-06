@@ -66,4 +66,12 @@ class NoticesTest {
         assertThat(Notices.heldContent("<a href=\"file:///x\">t</a>", "m&n"))
                 .isEqualTo("Task &lt;a href=&quot;file:///x&quot;&gt;t&lt;/a&gt; on m&amp;n");
     }
+
+    @Test
+    @DisplayName(
+            "Every character markup reads is escaped, '&' first, so an entity already in the text stays readable text")
+    void escapesEveryCharacterMarkupReads() {
+        assertThat(Notices.escaped("a&b<c>d\"e'f &lt;"))
+                .isEqualTo("a&amp;b&lt;c&gt;d&quot;e&#39;f &amp;lt;");
+    }
 }
