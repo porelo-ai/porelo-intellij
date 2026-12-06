@@ -228,7 +228,8 @@ final class GateReplies {
         final Map<String, Object> reply = transport.forward("Approve", call);
         return new Approved(
                 string(reply, "forwarded") + " onto " + string(reply, "branch"),
-                optionalString(reply, "endUnkept"));
+                optionalString(reply, "endUnkept"),
+                optionalString(reply, "pullRequest"));
     }
 
     Rejected reject(String project, String repository, String name, String reason) {

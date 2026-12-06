@@ -157,7 +157,13 @@ final class Decisions {
         return switch (approval) {
             case Decide.Forwarded forwarded -> {
                 final Said said =
-                        new Said("Forwarded " + forwarded.forwarded(), forwarded.endUnkept());
+                        new Said(
+                                "Forwarded "
+                                        + forwarded.forwarded()
+                                        + (forwarded.pullRequest() == null
+                                                ? "; no pull request"
+                                                : "; pull request " + forwarded.pullRequest()),
+                                forwarded.endUnkept());
                 yield new Outcome(said.text(), said.type(), true);
             }
             case Decide.Moved moved ->

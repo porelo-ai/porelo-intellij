@@ -304,7 +304,7 @@ class GateTest {
         try (Gate gate = new Gate(daemon.socketPath())) {
             assertThat(gate.approve("porelo", "core", "app", "main", COMMIT))
                     .as("what was forwarded, with its end kept")
-                    .isEqualTo(new Approved("app onto main", null));
+                    .isEqualTo(new Approved("app onto main", null, null));
         }
         assertThat(asked.get())
                 .as("what the daemon was asked")
@@ -320,6 +320,32 @@ class GateTest {
                                 "main",
                                 "commit",
                                 COMMIT));
+    }
+
+    @Test
+    @DisplayName(
+            "Approve hands over the pull request the gate opened or reused on the host's forge")
+    void approveHandsOverThePullRequest() {
+        daemon.method(
+                "Approve",
+                (parameters, replies) ->
+                        replies.last(
+                                Map.of(
+                                        "forwarded",
+                                        "app",
+                                        "branch",
+                                        "porelo/app",
+                                        "pullRequest",
+                                        "https://forge.example/porelo/core/pulls/7")));
+
+        try (Gate gate = new Gate(daemon.socketPath())) {
+            assertThat(gate.approve("porelo", "core", "app", "porelo/app", COMMIT))
+                    .isEqualTo(
+                            new Approved(
+                                    "app onto porelo/app",
+                                    null,
+                                    "https://forge.example/porelo/core/pulls/7"));
+        }
     }
 
     @Test
@@ -468,7 +494,8 @@ class GateTest {
                     .isEqualTo(
                             new Approved(
                                     "app onto main",
-                                    "Approved, but its task's end could not be kept."));
+                                    "Approved, but its task's end could not be kept.",
+                                    null));
             assertThat(gate.reject("porelo", "core", "app", "No"))
                     .as("a reject whose end could not be kept")
                     .isEqualTo(
@@ -749,7 +776,7 @@ class GateTest {
             assertThat(reading.projects()).as("projects answered after 31 s").isEmpty();
             assertThat(approved.get())
                     .as("an approval answered after 31 s")
-                    .isEqualTo(new Approved(COMMIT + " onto main", null));
+                    .isEqualTo(new Approved(COMMIT + " onto main", null, null));
         }
     }
 

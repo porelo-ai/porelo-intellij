@@ -96,7 +96,8 @@ class DecideTest {
                 .isEqualTo(
                         new Decide.Forwarded(
                                 "app onto porelo/app",
-                                "Approved, but its task's end could not be kept."));
+                                "Approved, but its task's end could not be kept.",
+                                null));
         assertThat(asked.get())
                 .as("what the daemon was asked")
                 .isEqualTo(
@@ -239,7 +240,7 @@ class DecideTest {
 
         assertThat(failingClose.approve(entry(), "porelo/app"))
                 .as("the approval")
-                .isEqualTo(new Decide.Forwarded("app onto porelo/app", null));
+                .isEqualTo(new Decide.Forwarded("app onto porelo/app", null, null));
         assertThat(failingClose.reject(entry(), "why"))
                 .as("the rejection")
                 .isEqualTo(new Rejected(true, null));

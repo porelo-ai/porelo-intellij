@@ -43,8 +43,12 @@ public final class Decide {
      * @param forwarded What was forwarded where, in the daemon's words.
      * @param endUnkept The daemon's sentence that the push's end could not be kept; {@code null}
      *     when it was.
+     * @param pullRequest The address of the pull request the gate opened or reused on the host's
+     *     own forge; {@code null} where it opened none.
      */
-    public record Forwarded(String forwarded, @Nullable String endUnkept) implements Approval {}
+    public record Forwarded(
+            String forwarded, @Nullable String endUnkept, @Nullable String pullRequest)
+            implements Approval {}
 
     /**
      * Nothing went: the branch already holds earlier work, and the person chooses again.
@@ -81,7 +85,8 @@ public final class Decide {
                             entry.push().name(),
                             branch.strip(),
                             entry.push().commit());
-            return new Forwarded(approved.forwarded(), approved.endUnkept());
+            return new Forwarded(
+                    approved.forwarded(), approved.endUnkept(), approved.pullRequest());
         } catch (MovedSinceReviewException ex) {
             return new Moved(String.valueOf(ex.getMessage()));
         } catch (BranchExistsException ex) {

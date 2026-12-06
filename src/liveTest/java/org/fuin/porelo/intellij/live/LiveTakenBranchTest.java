@@ -89,7 +89,7 @@ class LiveTakenBranchTest {
                                                             + " forwarded\\."));
             assertThat(forwarded)
                     .as("what was forwarded, and where, with its end kept")
-                    .isEqualTo(new Decide.Forwarded(task + " onto " + free, null));
+                    .isEqualTo(new Decide.Forwarded(task + " onto " + free, null, null));
         }
     }
 }

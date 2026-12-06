@@ -61,16 +61,35 @@ class DecisionsTest {
     @Test
     @DisplayName("A forwarded push is said and closes its review")
     void aForwardedPushIsSaidAndCloses() {
-        assertThat(Decisions.approved("Approving app", new Decide.Forwarded("app", null)))
+        assertThat(Decisions.approved("Approving app", new Decide.Forwarded("app", null, null)))
+                .as("one with no pull request")
                 .isEqualTo(
-                        new Decisions.Outcome("Forwarded app", NotificationType.INFORMATION, true));
+                        new Decisions.Outcome(
+                                "Forwarded app; no pull request",
+                                NotificationType.INFORMATION,
+                                true));
         assertThat(
                         Decisions.approved(
-                                "Approving app", new Decide.Forwarded("app", "End not kept.")))
+                                "Approving app",
+                                new Decide.Forwarded(
+                                        "app", null, "https://forge.example/p/r/pulls/7?a=1&b=2")))
+                .as("one with the pull request the gate opened, its address as text")
+                .isEqualTo(
+                        new Decisions.Outcome(
+                                "Forwarded app; pull request"
+                                        + " https://forge.example/p/r/pulls/7?a=1&amp;b=2",
+                                NotificationType.INFORMATION,
+                                true));
+        assertThat(
+                        Decisions.approved(
+                                "Approving app",
+                                new Decide.Forwarded("app", "End not kept.", null)))
                 .as("one whose end was not kept")
                 .isEqualTo(
                         new Decisions.Outcome(
-                                "Forwarded app<br>End not kept.", NotificationType.WARNING, true));
+                                "Forwarded app; no pull request<br>End not kept.",
+                                NotificationType.WARNING,
+                                true));
     }
 
     @Test
