@@ -18,6 +18,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Speaks the gate's calls with a stand-in daemon on a real unix socket, whose answers carry the
@@ -320,6 +322,52 @@ class GateTest {
                                 "main",
                                 "commit",
                                 COMMIT));
+    }
+
+    @ParameterizedTest(name = "endUnkept \"{0}\"")
+    @ValueSource(strings = {"", "  ", "\n"})
+    @DisplayName(
+            "An Approve or Reject whose endUnkept is blank fails loud, never a warning with no sentence")
+    void refusesABlankEndUnkept(String blank) {
+        daemon.method(
+                "Approve",
+                (parameters, replies) ->
+                        replies.last(
+                                Map.of("forwarded", "app", "branch", "main", "endUnkept", blank)));
+        daemon.method(
+                "Reject",
+                (parameters, replies) ->
+                        replies.last(Map.of("rejected", "app", "told", true, "endUnkept", blank)));
+
+        try (Gate gate = new Gate(daemon.socketPath())) {
+            assertThatThrownBy(() -> gate.approve("porelo", "core", "app", "main", COMMIT))
+                    .as("an approve with a blank endUnkept, which says the push went")
+                    .isInstanceOf(GateException.class)
+                    .hasMessageContaining("Forwarded app onto main, but")
+                    .hasMessageContaining("blank 'endUnkept'");
+            assertThatThrownBy(() -> gate.reject("porelo", "core", "app", "No"))
+                    .as("a reject with a blank endUnkept, which says the push was dropped")
+                    .isInstanceOf(GateException.class)
+                    .hasMessageContaining("Dropped app, but")
+                    .hasMessageContaining("blank 'endUnkept'");
+        }
+    }
+
+    @Test
+    @DisplayName("An Approve whose pullRequest is blank fails loud and says the push went")
+    void refusesABlankPullRequest() {
+        daemon.method(
+                "Approve",
+                (parameters, replies) ->
+                        replies.last(
+                                Map.of("forwarded", "app", "branch", "main", "pullRequest", " ")));
+
+        try (Gate gate = new Gate(daemon.socketPath())) {
+            assertThatThrownBy(() -> gate.approve("porelo", "core", "app", "main", COMMIT))
+                    .isInstanceOf(GateException.class)
+                    .hasMessageContaining("Forwarded app onto main, but")
+                    .hasMessageContaining("blank 'pullRequest'");
+        }
     }
 
     @Test

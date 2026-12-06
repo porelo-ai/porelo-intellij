@@ -341,6 +341,26 @@ class GateHeldTest {
         }
     }
 
+    @ParameterizedTest(name = "a {0} whose thread is \"{1}\"")
+    @CsvSource(
+            value = {"reply,''", "resolve,''", "reply,'  '", "resolve,'\t'"},
+            quoteCharacter = '\'')
+    @DisplayName("A reply or a resolve whose thread is blank is refused like one without it")
+    void refusesAnItemWithABlankThread(String operation, String thread) {
+        final Map<String, Object> item = item("1", "outgoing", null);
+        item.put("operation", operation);
+        item.put("thread", thread);
+        daemon.method(
+                "HeldItems", (parameters, replies) -> replies.last(Map.of("items", List.of(item))));
+
+        try (Gate gate = new Gate(daemon.socketPath())) {
+            assertThatThrownBy(() -> gate.heldItems(null))
+                    .as("a " + operation + " with a blank thread")
+                    .isInstanceOf(GateException.class)
+                    .hasMessageContaining("blank 'thread'");
+        }
+    }
+
     @Test
     @DisplayName("A resolve is read with its thread and no text, and is released or refused")
     void readsAResolve() {

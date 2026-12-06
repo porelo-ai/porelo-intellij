@@ -226,10 +226,16 @@ final class GateReplies {
         call.put("branch", branch);
         call.put("commit", commit);
         final Map<String, Object> reply = transport.forward("Approve", call);
-        return new Approved(
-                string(reply, "forwarded") + " onto " + string(reply, "branch"),
-                optionalString(reply, "endUnkept"),
-                optionalString(reply, "pullRequest"));
+        final String forwarded = string(reply, "forwarded") + " onto " + string(reply, "branch");
+        try {
+            return new Approved(
+                    forwarded,
+                    optionalFilled(reply, "endUnkept"),
+                    optionalFilled(reply, "pullRequest"));
+        } catch (GateException ex) {
+            // The push went: the person must not take the refusal for nothing done.
+            throw new GateException("Forwarded " + forwarded + ", but: " + ex.getMessage(), ex);
+        }
     }
 
     Rejected reject(String project, String repository, String name, String reason) {
@@ -240,7 +246,12 @@ final class GateReplies {
         if (!(reply.get("told") instanceof Boolean told)) {
             throw new GateException("Reject answered without 'told': " + shown(reply));
         }
-        return new Rejected(told, optionalString(reply, "endUnkept"));
+        try {
+            return new Rejected(told, optionalFilled(reply, "endUnkept"));
+        } catch (GateException ex) {
+            // The push was dropped: the person must not take the refusal for nothing done.
+            throw new GateException("Dropped " + name + ", but: " + ex.getMessage(), ex);
+        }
     }
 
     void watchHeld(java.util.function.Consumer<Map<String, @Nullable Integer>> each) {
@@ -414,12 +425,12 @@ final class GateReplies {
             }
             case "reply" -> {
                 anchor = null;
-                thread = string(item, "thread");
+                thread = filled(item, "thread");
                 text = string(item, "text");
             }
             case "resolve" -> {
                 anchor = null;
-                thread = string(item, "thread");
+                thread = filled(item, "thread");
                 // A resolve says nothing; one that came with text shows it, never drops it.
                 final @Nullable String said = optionalString(item, "text");
                 text = said == null ? "" : said;
@@ -525,6 +536,23 @@ final class GateReplies {
         if (!(value instanceof String text)) {
             throw new GateException(
                     "The daemon answered '" + field + "' with no text: " + shown(reply));
+        }
+        return text;
+    }
+
+    // A field the contract gives as a name or a sentence; a blank one would show as nothing.
+    private static String filled(Map<String, Object> reply, String field) {
+        return notBlank(reply, field, string(reply, field));
+    }
+
+    private static @Nullable String optionalFilled(Map<String, Object> reply, String field) {
+        final @Nullable String text = optionalString(reply, field);
+        return text == null ? null : notBlank(reply, field, text);
+    }
+
+    private static String notBlank(Map<String, Object> reply, String field, String text) {
+        if (text.isBlank()) {
+            throw new GateException("The daemon answered a blank '" + field + "': " + shown(reply));
         }
         return text;
     }
