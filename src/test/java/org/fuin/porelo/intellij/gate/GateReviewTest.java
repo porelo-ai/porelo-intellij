@@ -429,6 +429,41 @@ class GateReviewTest {
 
     @Test
     @DisplayName(
+            "A comment answered with a blank thread is refused, never stored as a thread to answer")
+    void aCommentAnsweredWithABlankThreadIsRefused() {
+        daemon.method(
+                "Comment",
+                (parameters, replies) ->
+                        replies.last(Map.of("guid", GUID, "thread", " ", "sarif", "{}")));
+
+        try (Gate gate = new Gate(daemon.socketPath())) {
+            assertThatThrownBy(() -> gate.comment("porelo", "core", "app", "{}", null, "c1"))
+                    .isInstanceOf(GateException.class)
+                    .hasMessageContaining("blank 'thread'");
+        }
+    }
+
+    @Test
+    @DisplayName(
+            "A blank thread is refused before ResolveThread is asked, so a blank answer can never pass as the thread asked for")
+    void aBlankThreadIsNeverResolved() {
+        final AtomicInteger calls = new AtomicInteger();
+        daemon.method(
+                "ResolveThread",
+                (parameters, replies) -> {
+                    calls.incrementAndGet();
+                    replies.last(Map.of("thread", " ", "state", "resolved"));
+                });
+
+        try (Gate gate = new Gate(daemon.socketPath())) {
+            assertThatThrownBy(() -> gate.resolveThread("porelo", "core", "app", " ", false))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+        assertThat(calls).as("resolves sent").hasValue(0);
+    }
+
+    @Test
+    @DisplayName(
             "A resolve answered for another thread, or with a state the plugin does not know, is refused rather than shown")
     void aResolveAnsweredWrongIsRefused() {
         final AtomicInteger call = new AtomicInteger();

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
@@ -19,6 +20,7 @@ import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
@@ -343,13 +345,34 @@ class GateTest {
             assertThatThrownBy(() -> gate.approve("porelo", "core", "app", "main", COMMIT))
                     .as("an approve with a blank endUnkept, which says the push went")
                     .isInstanceOf(GateException.class)
-                    .hasMessageContaining("Forwarded app onto main, but")
+                    .hasMessageContaining("The push went, but")
                     .hasMessageContaining("blank 'endUnkept'");
             assertThatThrownBy(() -> gate.reject("porelo", "core", "app", "No"))
                     .as("a reject with a blank endUnkept, which says the push was dropped")
                     .isInstanceOf(GateException.class)
                     .hasMessageContaining("Dropped app, but")
                     .hasMessageContaining("blank 'endUnkept'");
+        }
+    }
+
+    @ParameterizedTest(name = "{0} \"{1}\"")
+    @CsvSource(
+            value = {"forwarded|' '", "branch|''"},
+            delimiter = '|')
+    @DisplayName(
+            "An Approve whose forwarded or branch is blank fails loud and says the push went, never an empty notice")
+    void refusesABlankForwardedOrBranch(String field, String blank) {
+        final Map<String, Object> answer = new HashMap<>();
+        answer.put("forwarded", "app");
+        answer.put("branch", "main");
+        answer.put(field, blank);
+        daemon.method("Approve", (parameters, replies) -> replies.last(answer));
+
+        try (Gate gate = new Gate(daemon.socketPath())) {
+            assertThatThrownBy(() -> gate.approve("porelo", "core", "app", "main", COMMIT))
+                    .isInstanceOf(GateException.class)
+                    .hasMessageContaining("The push went, but")
+                    .hasMessageContaining("blank '" + field + "'");
         }
     }
 
@@ -365,7 +388,7 @@ class GateTest {
         try (Gate gate = new Gate(daemon.socketPath())) {
             assertThatThrownBy(() -> gate.approve("porelo", "core", "app", "main", COMMIT))
                     .isInstanceOf(GateException.class)
-                    .hasMessageContaining("Forwarded app onto main, but")
+                    .hasMessageContaining("The push went, but")
                     .hasMessageContaining("blank 'pullRequest'");
         }
     }

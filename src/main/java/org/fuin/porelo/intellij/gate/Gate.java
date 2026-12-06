@@ -204,6 +204,7 @@ public final class Gate implements AutoCloseable {
      * @param thread The thread's id.
      * @param reopen {@code true} reopens a resolved thread.
      * @return Whether the thread is resolved now.
+     * @throws IllegalArgumentException If the thread is blank; nothing is sent.
      * @throws ReviewRefusedException If the daemon refused; nothing changed.
      */
     public boolean resolveThread(

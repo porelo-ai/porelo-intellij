@@ -169,7 +169,7 @@ final class GateReplies {
         }
         call.put("id", id);
         final Map<String, Object> reply = transport.read("Comment", call);
-        return new Stored(string(reply, "guid"), string(reply, "thread"), string(reply, "sarif"));
+        return new Stored(string(reply, "guid"), filled(reply, "thread"), string(reply, "sarif"));
     }
 
     List<String> comments(String project, String repository, String name) {
@@ -199,6 +199,10 @@ final class GateReplies {
 
     boolean resolveThread(
             String project, String repository, String name, String thread, boolean reopen) {
+        if (thread.isBlank()) {
+            // A blank answer would then pass the check below as the thread asked for.
+            throw new IllegalArgumentException("A thread to resolve is never blank");
+        }
         final Map<String, Object> call = parameters(project, repository);
         call.put("name", name);
         call.put("thread", thread);
@@ -226,15 +230,15 @@ final class GateReplies {
         call.put("branch", branch);
         call.put("commit", commit);
         final Map<String, Object> reply = transport.forward("Approve", call);
-        final String forwarded = string(reply, "forwarded") + " onto " + string(reply, "branch");
         try {
             return new Approved(
-                    forwarded,
+                    filled(reply, "forwarded") + " onto " + filled(reply, "branch"),
                     optionalFilled(reply, "endUnkept"),
                     optionalFilled(reply, "pullRequest"));
         } catch (GateException ex) {
-            // The push went: the person must not take the refusal for nothing done.
-            throw new GateException("Forwarded " + forwarded + ", but: " + ex.getMessage(), ex);
+            // The push went: the person must not take the refusal for nothing done. A blank name
+            // cannot name it, so the words say only that it went.
+            throw new GateException("The push went, but: " + ex.getMessage(), ex);
         }
     }
 
