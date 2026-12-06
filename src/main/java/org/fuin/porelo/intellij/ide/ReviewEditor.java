@@ -21,7 +21,6 @@ import com.intellij.openapi.project.DumbAwareAction;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.ui.Messages;
 import com.intellij.openapi.util.UserDataHolderBase;
-import com.intellij.openapi.util.text.StringUtil;
 import com.intellij.openapi.vcs.FilePath;
 import com.intellij.openapi.vcs.changes.ByteBackedContentRevision;
 import com.intellij.openapi.vcs.changes.Change;
@@ -251,24 +250,26 @@ final class ReviewEditor extends UserDataHolderBase implements FileEditor {
         final JBLabel what =
                 new JBLabel(
                         "<html><b>"
-                                + escape(entry.push().subject())
+                                + Notices.escaped(entry.push().subject())
                                 + "</b> &nbsp; "
-                                + escape(entry.push().name())
+                                + Notices.escaped(entry.push().name())
                                 + " "
-                                + escape(shortId(entry.push().commit()))
+                                + Notices.escaped(shortId(entry.push().commit()))
                                 + " against "
-                                + escape(read.changes().branch())
+                                + Notices.escaped(read.changes().branch())
                                 + " "
-                                + escape(shortId(read.changes().base()))
+                                + Notices.escaped(shortId(read.changes().base()))
                                 + " &nbsp;·&nbsp; "
-                                + escape(entry.project() + " / " + entry.repository())
+                                + Notices.escaped(entry.project() + " / " + entry.repository())
                                 + " on "
-                                + escape(entry.machine().name())
+                                + Notices.escaped(entry.machine().name())
                                 + ", waiting "
-                                + escape(entry.push().waiting())
+                                + Notices.escaped(entry.push().waiting())
                                 + (asked == null
                                         ? "<br>Its task is gone from the machine."
-                                        : asked.isEmpty() ? "" : "<br>Asked: " + escape(asked))
+                                        : asked.isEmpty()
+                                                ? ""
+                                                : "<br>Asked: " + Notices.escaped(asked))
                                 + "</html>");
         what.setBorder(JBUI.Borders.empty(4, 8));
         final JPanel header = new JPanel(new BorderLayout());
@@ -435,10 +436,6 @@ final class ReviewEditor extends UserDataHolderBase implements FileEditor {
 
     private static String shortId(String commit) {
         return commit.length() > 12 ? commit.substring(0, 12) : commit;
-    }
-
-    private static String escape(String text) {
-        return StringUtil.escapeXmlEntities(text);
     }
 
     @Override

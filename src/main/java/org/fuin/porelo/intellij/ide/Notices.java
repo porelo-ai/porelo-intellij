@@ -80,7 +80,8 @@ final class Notices {
     }
 
     /**
-     * Returns text that IntelliJ's markup shows as it is.
+     * Returns text that IntelliJ's markup shows as it is: the one escape for every piece of markup
+     * the plugin builds, notices, dialogs and labels alike.
      *
      * @param text The text.
      * @return It, with every character markup reads escaped.
