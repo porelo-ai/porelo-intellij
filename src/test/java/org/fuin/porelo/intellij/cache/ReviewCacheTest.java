@@ -500,6 +500,53 @@ class ReviewCacheTest {
         assertThat(ended()).as("the git and ssh it started, ended").isTrue();
     }
 
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    @DisplayName(
+            "A fetch into a person's repository that is interrupted leaves no ref of the push there, not even an earlier fetch's, and no git or ssh running, so Cancel leaves nothing behind")
+    void anInterruptedFetchIntoAProjectLeavesNoRef() throws IOException, InterruptedException {
+        final Path person = personsRepository();
+        cache.fetchInto(person, mirror.toString(), null, "app", pushed);
+        final ReviewCache slow =
+                new ReviewCache(dir.resolve("slow"), silent(), Duration.ofSeconds(120));
+        final AtomicReference<Throwable> thrown = new AtomicReference<>();
+        final Thread fetching =
+                Thread.ofPlatform()
+                        .start(
+                                () -> {
+                                    try {
+                                        slow.fetchInto(
+                                                person,
+                                                "ssh://example.invalid/x",
+                                                null,
+                                                "app",
+                                                pushed);
+                                    } catch (RuntimeException ex) {
+                                        thrown.set(ex);
+                                    }
+                                });
+        final long deadline = System.nanoTime() + Duration.ofSeconds(30).toNanos();
+        while (silentSsh().isEmpty() && fetching.isAlive()) {
+            assertThat(System.nanoTime())
+                    .as("whether the fetch reached ssh in time")
+                    .isLessThan(deadline);
+            Thread.sleep(50);
+        }
+
+        fetching.interrupt();
+        fetching.join(10_000);
+
+        assertThat(fetching.isAlive()).as("whether the fetch still runs").isFalse();
+        assertThat(thrown.get())
+                .as("what the fetch threw")
+                .isInstanceOf(CacheException.class)
+                .hasMessageContaining("Interrupted");
+        assertThat(git(person, "for-each-ref", "refs/remotes/porelo/"))
+                .as("refs under porelo/")
+                .isEmpty();
+        assertThat(ended()).as("the git and ssh it started, ended").isTrue();
+    }
+
     /**
      * An ssh that serves the mirror as a host would, running git's command here, but only when it
      * is given the host's own configuration; any other ssh stands for a machine that is not the

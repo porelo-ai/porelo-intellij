@@ -1,0 +1,2 @@
+title: Cancel on fetching a push into a project ends the fetch at once and leaves no git, ssh or ref of the push behind
+type: fixed

@@ -224,16 +224,32 @@ public final class ReviewCache {
         checked(name, commit);
         absolute(sshConfig);
         final String ref = PERSONS + name;
-        reach(
-                List.of("-C", root.toString()),
-                sshConfig,
-                "fetch",
-                "--quiet",
-                "--no-tags",
-                "--",
-                url,
-                "+refs/porelo/incoming/" + name + ":" + ref);
-        final String fetched = textIn(root, "rev-parse", "--verify", ref + "^{commit}").strip();
+        final String fetched;
+        try {
+            reach(
+                    List.of("-C", root.toString()),
+                    sshConfig,
+                    "fetch",
+                    "--quiet",
+                    "--no-tags",
+                    "--",
+                    url,
+                    "+refs/porelo/incoming/" + name + ":" + ref);
+            fetched = textIn(root, "rev-parse", "--verify", ref + "^{commit}").strip();
+            // A cancel that came after git's last wait still ends the fetch, and takes its ref.
+            if (Thread.currentThread().isInterrupted()) {
+                throw new CacheException("Interrupted while fetching " + name);
+            }
+        } catch (CacheException ex) {
+            if (Thread.currentThread().isInterrupted()) {
+                try {
+                    forgetCancelled(root, ref);
+                } catch (CacheException lost) {
+                    ex.addSuppressed(lost);
+                }
+            }
+            throw ex;
+        }
         if (!fetched.equals(commit)) {
             textIn(root, "update-ref", "-d", ref);
             throw new CacheException(
@@ -243,6 +259,22 @@ public final class ReviewCache {
                             + ", not "
                             + commit
                             + ", which was shown; read what waits again");
+        }
+    }
+
+    /**
+     * Deletes the ref of a fetch the person cancelled, which git may have written, or an earlier
+     * fetch left, before the cancel reached it. The interrupt is set aside while git deletes it,
+     * since git ends at once on an interrupted thread, and set again after.
+     */
+    private void forgetCancelled(Path root, String ref) {
+        final boolean interrupted = Thread.interrupted();
+        try {
+            runIn(root, "update-ref", "-d", ref);
+        } finally {
+            if (interrupted) {
+                Thread.currentThread().interrupt();
+            }
         }
     }
 

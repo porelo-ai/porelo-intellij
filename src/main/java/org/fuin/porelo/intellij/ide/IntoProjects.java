@@ -5,6 +5,7 @@ import com.intellij.notification.NotificationAction;
 import com.intellij.notification.NotificationGroupManager;
 import com.intellij.notification.NotificationType;
 import com.intellij.openapi.diagnostic.Logger;
+import com.intellij.openapi.progress.ProcessCanceledException;
 import com.intellij.openapi.progress.ProgressIndicator;
 import com.intellij.openapi.progress.ProgressManager;
 import com.intellij.openapi.progress.Task;
@@ -116,7 +117,16 @@ final class IntoProjects {
                             public void run(ProgressIndicator indicator) {
                                 final Path root = target.match().root();
                                 try {
-                                    repository().fetch(entry, root);
+                                    // Cancel interrupts the fetch, which ends its git and ssh and
+                                    // leaves no ref of the push.
+                                    Cancellable.run(
+                                            indicator,
+                                            () -> {
+                                                repository().fetch(entry, root);
+                                                return root;
+                                            });
+                                } catch (ProcessCanceledException ex) {
+                                    throw ex;
                                 } catch (RuntimeException ex) {
                                     tell(
                                             project,

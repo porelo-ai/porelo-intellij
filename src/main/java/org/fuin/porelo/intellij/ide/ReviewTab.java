@@ -51,7 +51,7 @@ final class ReviewTab {
                             public void run(ProgressIndicator indicator) {
                                 final Shown read;
                                 try {
-                                    read = readCancellable(entry, indicator);
+                                    read = Cancellable.run(indicator, () -> read(entry));
                                 } catch (ProcessCanceledException ex) {
                                     READING.remove(key);
                                     throw ex;
@@ -112,33 +112,6 @@ final class ReviewTab {
                 entry.repository(),
                 entry.push().name(),
                 entry.push().commit());
-    }
-
-    // The read runs on a thread of its own, so Cancel interrupts it, which ends its git and ssh.
-    private static Shown readCancellable(Waiting.Entry entry, ProgressIndicator indicator) {
-        final java.util.concurrent.FutureTask<Shown> reading =
-                new java.util.concurrent.FutureTask<>(() -> read(entry));
-        Thread.ofVirtual().start(reading);
-        while (true) {
-            try {
-                indicator.checkCanceled();
-                return reading.get(100, java.util.concurrent.TimeUnit.MILLISECONDS);
-            } catch (ProcessCanceledException ex) {
-                reading.cancel(true);
-                throw ex;
-            } catch (java.util.concurrent.TimeoutException ex) {
-                // Still reading; Cancel is looked at again.
-            } catch (InterruptedException ex) {
-                reading.cancel(true);
-                Thread.currentThread().interrupt();
-                throw new ProcessCanceledException(ex);
-            } catch (java.util.concurrent.ExecutionException ex) {
-                if (ex.getCause() instanceof RuntimeException failed) {
-                    throw failed;
-                }
-                throw new IllegalStateException(ex.getCause());
-            }
-        }
     }
 
     private static Shown read(Waiting.Entry entry) {
