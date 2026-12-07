@@ -43,9 +43,8 @@ class LiveHeldItemsTest {
             "A real task's held item is counted in the watch, listed, kept from a stale digest and refused once")
     void decidesARealHeldItem() throws Exception {
         final Machine machine =
-                new Machine(
+                Machine.overSsh(
                         "live",
-                        Path.of("/nowhere.sock"),
                         env("PORELO_LIVE_HOST"),
                         env("PORELO_LIVE_SOCKET"),
                         Path.of(env("PORELO_LIVE_SSH_CONFIG")));

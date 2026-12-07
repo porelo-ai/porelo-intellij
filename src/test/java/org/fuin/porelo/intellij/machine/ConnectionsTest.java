@@ -18,9 +18,8 @@ import org.junit.jupiter.api.io.TempDir;
 class ConnectionsTest {
 
     private static final Machine BUILD1 =
-            new Machine(
+            Machine.overSsh(
                     "build 1",
-                    Path.of("/run/user/1000/porelo-tunnel-build-1.sock").toAbsolutePath(),
                     "build1",
                     "/run/user/1001/porelo/porelod.sock",
                     Path.of("/home/dev/.config/porelo/ssh/build1.conf").toAbsolutePath());
@@ -57,7 +56,7 @@ class ConnectionsTest {
             disabledReason =
                     "a tunnel forwards to a unix socket with ssh -L, which the plugin raises on Linux only")
     @DisplayName(
-            "Off Windows a server with no socket of the interface's is reached through the plugin's own tunnel, never a relay that needs porelo on the far shell's path")
+            "Off Windows a machine over ssh is reached through the plugin's own tunnel, never a relay that needs porelo on the far shell's path")
     void tunnelsToAServerOffWindows() throws Exception {
         final String java = ProcessHandle.current().info().command().orElseThrow();
         final List<String> ssh =
@@ -91,7 +90,7 @@ class ConnectionsTest {
 
     @Test
     @DisplayName(
-            "On Windows a server with no socket of the interface's is relayed to through porelo daemon connect, never tunnelled")
+            "On Windows a machine over ssh is relayed to through porelo daemon connect, never tunnelled")
     void relaysToAServerOnWindows() {
         final String java = ProcessHandle.current().info().command().orElseThrow();
         final List<String> ssh =

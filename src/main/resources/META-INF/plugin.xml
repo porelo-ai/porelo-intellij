@@ -7,7 +7,7 @@
     waits at Porelo's gate, read its diff in IntelliJ's own diff windows, and approve or reject it - without checking
     anything out, building it or running it on your computer.</p>
     <p>The plugin reaches Porelo on this machine, in a WSL 2 distribution or on a machine over ssh, as Porelo's
-    interface lists them, and is told within seconds when new work waits.</p>
+    list of connections names them, and is told within seconds when new work waits.</p>
     <p><a href="https://porelo-ai.github.io/intellij/">Documentation</a>: how to install, connect and review.</p>
     ]]></description>
     <depends>com.intellij.modules.platform</depends>

@@ -484,7 +484,7 @@ class WaitingTest {
                 .containsExactly(other);
         assertThat(after.silent())
                 .extracting(silent -> silent.machine() + ": " + silent.why())
-                .as("why it is not reached, as the interface's file says now")
+                .as("why it is not reached, as the list says now")
                 .containsExactly("one: " + why);
     }
 
@@ -583,12 +583,7 @@ class WaitingTest {
                                 + mirror
                                 + " refs/porelo/incoming/app:refs/remotes/porelo/app");
         final Machine tunnelled =
-                new Machine(
-                        "t",
-                        dir.resolve("t.sock"),
-                        "i@192.0.2.10",
-                        "/run/user/1/s.sock",
-                        dir.resolve("t.conf"));
+                Machine.overSsh("t", "i@192.0.2.10", "/run/user/1/s.sock", dir.resolve("t.conf"));
         final Machine plain = new Machine("p", dir.resolve("p.sock"));
 
         assertThat(
@@ -666,9 +661,8 @@ class WaitingTest {
             "A mirror path from the gate that would lead the fetch to another host, port or distribution is refused")
     void aMirrorThatLeadsElsewhereIsRefused() {
         final Machine tunnelled =
-                new Machine(
+                Machine.overSsh(
                         "build1",
-                        dir.resolve("b.sock"),
                         "i@192.0.2.10",
                         "/run/user/1001/porelo/porelod.sock",
                         dir.resolve("b.conf"));

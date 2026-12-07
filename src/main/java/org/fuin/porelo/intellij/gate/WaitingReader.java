@@ -19,7 +19,7 @@ public final class WaitingReader {
      * Function)} does, and says the entries it keeps but does not reach after the machines that did
      * not answer.
      *
-     * @param listed The machines, as the interface's file names them.
+     * @param listed The machines, as porelo-connections' list names them.
      * @param connect Opens a gate to a machine.
      * @return What waits, and who did not answer or is not reached.
      */
@@ -32,7 +32,7 @@ public final class WaitingReader {
      * does, taking how far a push reaches from what was read before where it is the same push at
      * the same commit.
      *
-     * @param listed The machines, as the interface's file names them.
+     * @param listed The machines, as porelo-connections' list names them.
      * @param connect Opens a gate to a machine.
      * @param before What was read last.
      * @return What waits, and who did not answer or is not reached.

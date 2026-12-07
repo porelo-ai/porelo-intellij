@@ -108,11 +108,11 @@ public record Waiting(List<Entry> pushes, List<Silent> silent) {
     }
 
     /**
-     * Returns what waits once one machine was read again, as the interface's file lists the
-     * machines now: a machine it no longer reaches - its host card's ssh configuration gone, say -
-     * is not connected to, though a connection made before may still stand, and keeps why.
+     * Returns what waits once one machine was read again, as porelo-connections' list names the
+     * machines now: a machine it no longer reaches - its ssh configuration gone, say - is not
+     * connected to, though a connection made before may still stand, and keeps why.
      *
-     * @param listed The machines, as the interface's file names them now.
+     * @param listed The machines, as porelo-connections' list names them now.
      * @param machine The machine to read again.
      * @param connect Opens a gate to a machine.
      * @return What waits now, newest first.

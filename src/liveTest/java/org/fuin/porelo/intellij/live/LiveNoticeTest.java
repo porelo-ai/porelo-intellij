@@ -49,9 +49,8 @@ class LiveNoticeTest {
             "A real push is known to wait within 5 s through the daemon's stream, and with the stream cut a plain read still finds it")
     void aRealPushIsKnownWithinSeconds() throws Exception {
         final Machine machine =
-                new Machine(
+                Machine.overSsh(
                         "live",
-                        Path.of("/nowhere.sock"),
                         env("PORELO_LIVE_HOST"),
                         env("PORELO_LIVE_SOCKET"),
                         Path.of(env("PORELO_LIVE_SSH_CONFIG")));

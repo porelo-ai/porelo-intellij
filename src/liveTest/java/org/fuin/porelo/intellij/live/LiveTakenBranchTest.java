@@ -43,9 +43,8 @@ class LiveTakenBranchTest {
             "A taken branch is refused in words with the next name, and the push goes onto the first free one")
     void aTakenBranchIsSaidAndTheNextNameTaken() {
         final Machine machine =
-                new Machine(
+                Machine.overSsh(
                         "live",
-                        Path.of("/nowhere.sock"),
                         env("PORELO_LIVE_HOST"),
                         env("PORELO_LIVE_SOCKET"),
                         Path.of(env("PORELO_LIVE_SSH_CONFIG")));

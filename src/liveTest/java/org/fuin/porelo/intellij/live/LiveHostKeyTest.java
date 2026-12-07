@@ -52,9 +52,8 @@ class LiveHostKeyTest {
             "A tunnel to a host that answers with another key than its card names is refused, naming the machine")
     void aTunnelToAHostWithAnotherKeyIsRefused() throws IOException {
         final Machine machine =
-                new Machine(
+                Machine.overSsh(
                         "live",
-                        runtime.resolve("unused.sock"),
                         env("PORELO_LIVE_HOST"),
                         env("PORELO_LIVE_SOCKET"),
                         PinnedConfig.ofAnotherHost(card, Path.of(env("PORELO_LIVE_SSH_CONFIG"))));
@@ -100,12 +99,7 @@ class LiveHostKeyTest {
     void aHostWithItsCardsKeyIsReached() {
         final Path config = Path.of(env("PORELO_LIVE_SSH_CONFIG"));
         final Machine tunnelled =
-                new Machine(
-                        "live",
-                        runtime.resolve("unused.sock"),
-                        env("PORELO_LIVE_HOST"),
-                        env("PORELO_LIVE_SOCKET"),
-                        config);
+                Machine.overSsh("live", env("PORELO_LIVE_HOST"), env("PORELO_LIVE_SOCKET"), config);
         final Machine relayed =
                 Machine.overSsh("live", env("PORELO_LIVE_HOST"), env("PORELO_LIVE_SOCKET"), config);
 

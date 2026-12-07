@@ -29,7 +29,7 @@ there.
 
 ## How it works
 
-The plugin speaks to the Porelo daemon of each machine the Porelo interface lists, on Linux this computer's own
+The plugin speaks to the Porelo daemon of each machine in porelo-connections' list, on Linux this computer's own
 too: over a tunnel through ssh, pinned to the host key on the machine's host card, and on Windows to a running
 WSL 2 distribution through `wsl.exe`. It fetches each review into a cache of its own with no working tree, stores no
 credential, and waits as long as each machine's `config.yml` allows. The details are in

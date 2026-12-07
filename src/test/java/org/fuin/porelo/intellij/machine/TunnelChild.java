@@ -20,9 +20,8 @@ public final class TunnelChild {
      */
     public static void main(String[] args) throws InterruptedException {
         final Machine machine =
-                new Machine(
+                Machine.overSsh(
                         "build 1",
-                        Path.of("/run/user/1000/porelo-tunnel-build-1.sock"),
                         "build1",
                         "/run/user/1001/porelo/porelod.sock",
                         Path.of("/home/dev/.config/porelo/ssh/build1.conf"));

@@ -45,9 +45,8 @@ class LiveIntoProjectTest {
             "A real push fetched into a repository with uncommitted work is reachable as porelo/<push>, the work as it was, and goes once decided")
     void aRealPushIsFetchedIntoAProject() throws IOException {
         final Machine machine =
-                new Machine(
+                Machine.overSsh(
                         "live",
-                        Path.of("/nowhere.sock"),
                         env("PORELO_LIVE_HOST"),
                         env("PORELO_LIVE_SOCKET"),
                         Path.of(env("PORELO_LIVE_SSH_CONFIG")));

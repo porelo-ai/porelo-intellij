@@ -21,10 +21,9 @@ import org.fuin.porelo.wire.LimitFactors;
 /**
  * An ssh forward of a machine's daemon socket to a socket of the plugin's own.
  *
- * <p>Its own and never the interface's, so neither ends or refuses the other's. ssh runs without a
- * prompt, with {@code -F} naming the machine's ssh configuration from its host card and the key in
- * the person's agent: a host key other than the card's or a key it cannot use fails, and ssh's
- * words say why.
+ * <p>ssh runs without a prompt, with {@code -F} naming the machine's ssh configuration beside
+ * porelo-connections' list and the key in the person's agent: a host key other than the one written
+ * there or a key it cannot use fails, and ssh's words say why.
  */
 public final class Tunnel implements AutoCloseable {
 
@@ -72,7 +71,7 @@ public final class Tunnel implements AutoCloseable {
      * @param runtimeDirectory The person's runtime directory.
      * @param machine The machine.
      * @return {@code <runtime>/porelo-intellij-<name>.sock}, the name with every character but
-     *     letters, digits, {@code _} and {@code -} made {@code -}, as the interface names its own.
+     *     letters, digits, {@code _} and {@code -} made {@code -}.
      */
     public static Path socketFor(Path runtimeDirectory, Machine machine) {
         return runtimeDirectory.resolve(

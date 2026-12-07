@@ -74,9 +74,8 @@ class LiveStreamHoldTest {
                         "PORELO_LIVE_HOLD_MINUTES (must be at least 3 so more than the 60 s allowed for a reply remain after the cut at half time)")
                 .isGreaterThanOrEqualTo(3);
         final Machine machine =
-                new Machine(
+                Machine.overSsh(
                         "live",
-                        runtime.resolve("unused.sock"),
                         env("PORELO_LIVE_HOST"),
                         env("PORELO_LIVE_SOCKET"),
                         Path.of(env("PORELO_LIVE_SSH_CONFIG")));

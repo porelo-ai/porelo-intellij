@@ -45,9 +45,8 @@ class LiveThreadsTest {
     void readsTheOwnersThreadOfARealPush() {
         final String said = env("PORELO_LIVE_THREAD");
         final Machine machine =
-                new Machine(
+                Machine.overSsh(
                         "live",
-                        Path.of("/nowhere.sock"),
                         env("PORELO_LIVE_HOST"),
                         env("PORELO_LIVE_SOCKET"),
                         Path.of(env("PORELO_LIVE_SSH_CONFIG")));

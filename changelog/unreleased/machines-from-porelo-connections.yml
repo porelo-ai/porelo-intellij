@@ -1,0 +1,2 @@
+title: The plugin reads the person's machines from porelo-connections' list (connections.json in the porelo-connections configuration folder) through its reader, no longer from the window's frontend.json; machines kept only there are shown again once listed in porelo-connections' list
+type: changed

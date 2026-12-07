@@ -5,9 +5,11 @@ refuses is in [How a review is read and decided](review.md).
 
 ## Which machines
 
-- **The machines the Porelo interface lists** in its own settings, which the plugin reads and never writes.
+- **The machines in porelo-connections' list**, `porelo-connections/connections.json` in the XDG configuration
+  directory (`$XDG_CONFIG_HOME`; `%APPDATA%` on Windows), which the plugin reads through porelo-connections and never
+  writes. Another Porelo program that keeps the same list shares it.
 - **On Linux, this computer's daemon**, whether the list names it or not.
-- **A server the interface set up or took from a host card**, reached like any machine elsewhere.
+- **A host**, reached like any machine elsewhere.
 
 ## How each is reached
 
@@ -27,9 +29,8 @@ refuses is in [How a review is read and decided](review.md).
 
 ## Only as the host card says
 
-A machine elsewhere is reached only through the ssh configuration the interface writes from its host card:
-`porelo/ssh/<host>.conf` beside the interface's settings, with the card's host key pinned in
-`<host>.conf.known_hosts`.
+A machine elsewhere is reached only through the ssh configuration written from its host card beside the list:
+`porelo-connections/ssh/<host>.conf`, with the card's host key pinned in `<host>.conf.known_hosts`.
 
 - **That configuration is the only one ssh reads**, for the tunnel and for every fetch of a review. Neither your
   own SSH configuration, your known hosts nor an ssh you named for git can lead it to another machine.

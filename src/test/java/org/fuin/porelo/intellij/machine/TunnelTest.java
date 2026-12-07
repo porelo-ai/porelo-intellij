@@ -35,12 +35,7 @@ class TunnelTest {
     private static final Path CONFIG = Path.of("/home/dev/.config/porelo/ssh/build1.conf");
 
     private static final Machine BUILD1 =
-            new Machine(
-                    "build 1",
-                    Path.of("/run/user/1000/porelo-tunnel-build-1.sock"),
-                    "build1",
-                    "/run/user/1001/porelo/porelod.sock",
-                    CONFIG);
+            Machine.overSsh("build 1", "build1", "/run/user/1001/porelo/porelod.sock", CONFIG);
 
     @TempDir Path dir;
 
@@ -226,12 +221,7 @@ class TunnelTest {
     @DisplayName("A host ssh would read as an option is refused before ssh starts")
     void refusesAHostThatLooksLikeAnOption() {
         final Machine evil =
-                new Machine(
-                        "evil",
-                        Path.of("/x.sock"),
-                        "-oProxyCommand=touch /tmp/x",
-                        "/r.sock",
-                        CONFIG);
+                Machine.overSsh("evil", "-oProxyCommand=touch /tmp/x", "/r.sock", CONFIG);
 
         assertThatThrownBy(() -> Tunnel.raise(evil, dir, ssh("forward"), LimitFactors.DEFAULT))
                 .as("a host starting with '-'")
@@ -259,13 +249,7 @@ class TunnelTest {
     @DisplayName(
             "A remote socket ssh's forward could split at a colon is refused before ssh starts")
     void refusesARemoteSocketThatIsNoPlainPath() {
-        final Machine sly =
-                new Machine(
-                        "sly",
-                        Path.of("/run/user/1000/sly.sock"),
-                        "build1",
-                        "/x:evil.example:80",
-                        CONFIG);
+        final Machine sly = Machine.overSsh("sly", "build1", "/x:evil.example:80", CONFIG);
 
         assertThatThrownBy(() -> Tunnel.raise(sly, dir, ssh("forward"), LimitFactors.DEFAULT))
                 .as("a remote socket with a colon")

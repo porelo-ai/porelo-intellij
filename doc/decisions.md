@@ -43,12 +43,12 @@ build rather than falling through to the central source.
 
 ## Third-party jars in the zip
 
-The plugin ships as a zip, not as a package, and its `lib/` holds `porelo-intellij` and `porelo-wire` alone. jspecify,
-which `porelo-wire` pulls in, is left out of the runtime classpath: every IntelliJ IDEA the plugin supports carries it
-itself, and its annotations change nothing at run time. `BundledJarsTest` reads the zip the build made and fails on any
-other jar. The shared notices generator is not used, since it writes a JDK's section the zip does not ship and reads a
-bill of materials this build does not make; a third-party jar the plugin must bundle would change the answer, and the
-zip would then carry its license and notice texts.
+The plugin ships as a zip, not as a package, and its `lib/` holds `porelo-intellij`, `porelo-wire` and
+`porelo-connections` alone. jspecify, which both pull in, is left out of the runtime classpath: every IntelliJ IDEA the
+plugin supports carries it itself, and its annotations change nothing at run time. `BundledJarsTest` reads the zip the
+build made and fails on any other jar. The shared notices generator is not used, since it writes a JDK's section the zip
+does not ship and reads a bill of materials this build does not make; a third-party jar the plugin must bundle would
+change the answer, and the zip would then carry its license and notice texts.
 
 ## The IDEs in the Actions cache
 

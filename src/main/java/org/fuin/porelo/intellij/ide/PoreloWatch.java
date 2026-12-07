@@ -373,8 +373,8 @@ public final class PoreloWatch implements Disposable {
     }
 
     /**
-     * Reads one machine again, keeping what the others said, as the interface's file lists it now,
-     * so a stream opened before its configuration went cannot read it.
+     * Reads one machine again, keeping what the others said, as porelo-connections' list names it
+     * now, so a stream opened before its configuration went cannot read it.
      */
     synchronized void read(Machine machine) {
         final Snapshot before = last;

@@ -37,9 +37,9 @@ public final class Connections implements AutoCloseable {
      * @param ssh The ssh command, {@code ssh}, or Windows' own {@code ssh.exe} there, unless a test
      *     stands in for it.
      * @param wsl The {@code wsl.exe} command, {@code wsl.exe} unless a test stands in for it.
-     * @param relay Whether a machine over ssh without a socket of the interface's is relayed to
-     *     through {@code porelo daemon connect}, as on Windows, which cannot forward to a unix
-     *     socket; elsewhere the plugin raises its own tunnel to it.
+     * @param relay Whether a machine over ssh is relayed to through {@code porelo daemon connect},
+     *     as on Windows, which cannot forward to a unix socket; elsewhere the plugin raises its own
+     *     tunnel to it.
      */
     public Connections(
             Supplier<Path> runtimeDirectory, List<String> ssh, List<String> wsl, boolean relay) {
@@ -94,7 +94,7 @@ public final class Connections implements AutoCloseable {
                             })
                     .socket();
         }
-        if (!machine.needsATunnel() && !machine.relayedOverSsh()) {
+        if (!machine.relayedOverSsh()) {
             return Objects.requireNonNull(
                     machine.socket(), "a machine reached directly has a socket");
         }

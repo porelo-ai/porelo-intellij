@@ -8,23 +8,21 @@ import org.jspecify.annotations.Nullable;
  * One machine whose daemon the person reaches.
  *
  * <p>Either its socket is opened as it is - this computer's daemon, or a forward somebody else
- * keeps up - or the plugin forwards {@code remoteSocket} over ssh to {@code host}, through a socket
- * of its own, or it is a WSL distribution the plugin reaches through {@code wsl.exe}, again through
- * a socket of its own. A machine over ssh with no socket of the interface's - every one on Windows,
- * a server the interface set up elsewhere - is relayed to through {@code porelo daemon connect} on
- * Windows, which cannot forward to a unix socket, and tunnelled to elsewhere. A machine over ssh is
- * reached only through the ssh configuration the interface wrote from its host card, never through
- * the person's own, so the card's host key is the one ssh accepts; the person's key stays in their
- * agent.
+ * keeps up - or it is reached over ssh to {@code host}, relayed to through {@code porelo daemon
+ * connect} on Windows, which cannot forward to a unix socket, and elsewhere through a tunnel the
+ * plugin raises to {@code remoteSocket} with a socket of its own, or it is a WSL distribution the
+ * plugin reaches through {@code wsl.exe}, again through a socket of its own. A machine over ssh is
+ * reached only through the ssh configuration porelo-connections places beside its list, never
+ * through the person's own, so the host key written there is the one ssh accepts; the person's key
+ * stays in their agent.
  *
  * @param name What the person calls it.
- * @param socket The unix socket that is opened as it is; for a machine reached through a tunnel,
- *     the interface's own end of its tunnel, which the plugin never opens; {@code null} for a WSL
- *     distribution and for a machine the plugin relays to over ssh.
- * @param host Where the machine is, as its ssh configuration names it, or {@code null} when no
- *     tunnel is needed.
- * @param remoteSocket The daemon's socket on that machine, or {@code null} when no tunnel is
- *     needed.
+ * @param socket The unix socket that is opened as it is, or {@code null} for a WSL distribution and
+ *     for a machine reached over ssh.
+ * @param host Where the machine is, as its ssh configuration names it, or {@code null} when it is
+ *     not reached over ssh.
+ * @param remoteSocket The daemon's socket on that machine, or {@code null} when it is not reached
+ *     over ssh.
  * @param distribution The WSL distribution, or {@code null} for any other machine.
  * @param sshConfig The ssh configuration that reaches {@code host}, given to every ssh with {@code
  *     -F}; {@code null} exactly when there is no host.
@@ -38,7 +36,8 @@ public record Machine(
         @Nullable Path sshConfig) {
 
     /**
-     * Checks that a machine is reached one way, and that a tunnel's two ends come together.
+     * Checks that a machine is reached one way, and that a machine over ssh names its remote
+     * socket.
      *
      * @param name What the person calls it.
      * @param socket The unix socket that is opened as it is, or {@code null} for a WSL distribution
@@ -50,13 +49,12 @@ public record Machine(
      */
     public Machine {
         Objects.requireNonNull(name, "name");
-        if (socket != null && distribution != null
-                || socket == null && distribution == null && host == null) {
+        if ((socket != null ? 1 : 0) + (host != null ? 1 : 0) + (distribution != null ? 1 : 0)
+                != 1) {
             throw new IllegalArgumentException(
                     "Machine '"
                             + name
-                            + "' needs either a socket, a host or a WSL distribution,"
-                            + " and not a socket and a distribution both");
+                            + "' needs exactly one of a socket, a host or a WSL distribution");
         }
         if ((host == null) != (remoteSocket == null)) {
             throw new IllegalArgumentException(
@@ -122,25 +120,6 @@ public record Machine(
     }
 
     /**
-     * Creates a machine reached through an ssh tunnel the plugin raises.
-     *
-     * @param name What the person calls it.
-     * @param socket The interface's own end of its tunnel, which the plugin never opens.
-     * @param host Where the machine is, as the ssh configuration names it.
-     * @param remoteSocket The daemon's socket there.
-     * @param sshConfig The ssh configuration that reaches the host.
-     */
-    public Machine(String name, Path socket, String host, String remoteSocket, Path sshConfig) {
-        this(
-                name,
-                Objects.requireNonNull(socket, "socket"),
-                Objects.requireNonNull(host, "host"),
-                Objects.requireNonNull(remoteSocket, "remoteSocket"),
-                null,
-                Objects.requireNonNull(sshConfig, "sshConfig"));
-    }
-
-    /**
      * Creates a machine that is a WSL distribution of this computer.
      *
      * @param name What the person calls it.
@@ -172,23 +151,13 @@ public record Machine(
     }
 
     /**
-     * Tells whether the daemon is reached through an ssh tunnel the plugin raises in place of the
-     * interface's own; a machine {@link #relayedOverSsh()} is tunnelled to off Windows too.
+     * Tells whether the machine is reached over ssh: relayed to {@code porelo daemon connect} on
+     * Windows, tunnelled to elsewhere.
      *
-     * @return {@code true} when the machine names a socket, a host and a remote socket.
-     */
-    public boolean needsATunnel() {
-        return host != null && socket != null;
-    }
-
-    /**
-     * Tells whether the machine is reached over ssh with no socket of the interface's: relayed to
-     * {@code porelo daemon connect} on Windows, tunnelled to elsewhere.
-     *
-     * @return {@code true} when the machine names a host and no socket.
+     * @return {@code true} when the machine names a host.
      */
     public boolean relayedOverSsh() {
-        return host != null && socket == null;
+        return host != null;
     }
 
     /**

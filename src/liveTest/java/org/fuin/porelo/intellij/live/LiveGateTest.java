@@ -47,9 +47,8 @@ class LiveGateTest {
             "What a real task pushed is seen through the tunnel, ranked, and a stale commit is not approved")
     void readsARealGate() {
         final Machine machine =
-                new Machine(
+                Machine.overSsh(
                         "live",
-                        Path.of("/nowhere.sock"),
                         env("PORELO_LIVE_HOST"),
                         env("PORELO_LIVE_SOCKET"),
                         Path.of(env("PORELO_LIVE_SSH_CONFIG")));

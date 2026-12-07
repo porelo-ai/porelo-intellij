@@ -108,6 +108,8 @@ dependencies {
     }
     // The daemon's contract is spoken with the client that defines it, bundled with the plugin.
     implementation(libs.porelo.wire)
+    // The person's machine list is porelo-connections', read with its own reader, bundled likewise.
+    implementation(libs.porelo.connections)
     compileOnly(libs.jspecify)
     errorprone(libs.errorprone)
     errorprone(libs.nullaway)
@@ -122,7 +124,7 @@ dependencies {
     "ideTestRuntimeOnly"(libs.junit4)
 }
 
-// The zip ships no third-party jar, so none travels without its license: jspecify comes with porelo-wire, and the IDE
+// The zip ships no third-party jar, so none travels without its license: jspecify comes with porelo-wire and porelo-connections, and the IDE
 // carries it itself; compiling and the tests keep it.
 configurations.runtimeClasspath {
     exclude(group = "org.jspecify", module = "jspecify")
