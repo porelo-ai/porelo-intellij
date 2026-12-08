@@ -33,6 +33,14 @@ class ProfileNoteReaderTest {
     // Every bad value carries this word, so a refusal that repeats the page's text is caught.
     private static final String MARK = "Planted";
 
+    private static final String TEXT_0 = "/runs/0/results/0/message/text";
+    private static final String URI_1 =
+            "/runs/0/results/1/locations/0/physicalLocation/artifactLocation/uri";
+    private static final String REGION_1 = "/runs/0/results/1/locations/0/physicalLocation/region";
+    private static final String PROPERTIES_1 = "/runs/0/results/1/properties";
+    private static final String PROPERTIES_2 = "/runs/0/results/2/properties";
+    private static final String RUN_PROPERTIES = "/runs/0/properties";
+
     private final ProfileNoteReader reader =
             new ProfileNoteReader(PROJECT, REPOSITORY, PUSH, HEAD, BASE);
 
@@ -121,73 +129,85 @@ class ProfileNoteReaderTest {
     @Test
     @DisplayName("A bidi control in a text refuses the page")
     void refusesABidiControlInAText() {
-        refused(changed(page -> text(page, 0, MARK + "‮gnp.exe")), MARK);
+        refused(changed(page -> text(page, 0, MARK + "‮gnp.exe")), MARK, "text", TEXT_0);
     }
 
     @Test
     @DisplayName("A zero-width space in a text refuses the page")
     void refusesAZeroWidthSpaceInAText() {
-        refused(changed(page -> text(page, 0, MARK + "​x")), MARK);
+        refused(changed(page -> text(page, 0, MARK + "​x")), MARK, "text", TEXT_0);
     }
 
     @Test
     @DisplayName("A control character other than line feed and tab in a text refuses the page")
     void refusesAControlCharacterInAText() {
-        refused(changed(page -> text(page, 0, MARK + "\u001B[2J")), MARK);
+        refused(changed(page -> text(page, 0, MARK + "\u001Bc")), MARK, "text", TEXT_0);
     }
 
     @Test
     @DisplayName("A text over 8 KiB of UTF-8 as given refuses the page")
     void refusesATextOverEightKib() {
-        refused(changed(page -> text(page, 0, MARK + "x".repeat(8193 - MARK.length()))), MARK);
+        refused(
+                changed(page -> text(page, 0, MARK + "x".repeat(8193 - MARK.length()))),
+                MARK,
+                "text",
+                TEXT_0);
     }
 
     @Test
     @DisplayName("A brace not doubled in a text refuses the page")
     void refusesAnUndoubledBrace() {
-        refused(changed(page -> text(page, 0, MARK + "{0}")), MARK);
+        refused(changed(page -> text(page, 0, MARK + "{0}")), MARK, "text", TEXT_0);
     }
 
     @Test
     @DisplayName("A backslash escaping nothing SARIF escapes refuses the page")
     void refusesALoneBackslash() {
-        refused(changed(page -> text(page, 0, MARK + "\\n")), MARK);
+        refused(changed(page -> text(page, 0, MARK + "\\n")), MARK, "text", TEXT_0);
     }
 
     @Test
     @DisplayName("A path with a dot-dot segment refuses the page")
     void refusesAPathWithADotDotSegment() {
-        refused(changed(page -> uri(page, 1, "src/../" + MARK + ".java")), MARK);
+        refused(changed(page -> uri(page, 1, "src/../" + MARK + ".java")), MARK, "location", URI_1);
     }
 
     @Test
     @DisplayName("A path with a leading slash refuses the page")
     void refusesAPathWithALeadingSlash() {
-        refused(changed(page -> uri(page, 1, "/etc/" + MARK)), MARK);
+        refused(changed(page -> uri(page, 1, "/etc/" + MARK)), MARK, "location", URI_1);
     }
 
     @Test
     @DisplayName("A path with lowercase percent hex refuses the page")
     void refusesAPathWithLowercasePercentHex() {
-        refused(changed(page -> uri(page, 1, "src/" + MARK + "%c3%a4.java")), MARK);
+        refused(
+                changed(page -> uri(page, 1, "src/" + MARK + "%c3%a4.java")),
+                MARK,
+                "location",
+                URI_1);
     }
 
     @Test
     @DisplayName("A region over 100 lines refuses the page")
     void refusesARegionOverOneHundredLines() {
-        refused(changed(page -> region(page, 1, 1, 101)), "101");
+        refused(changed(page -> region(page, 1, 1, 101)), "101", "location", REGION_1);
     }
 
     @Test
     @DisplayName("A region that ends before it starts refuses the page")
     void refusesARegionThatEndsBeforeItStarts() {
-        refused(changed(page -> region(page, 1, 77, 76)), "77");
+        refused(changed(page -> region(page, 1, 77, 76)), "77", "location", REGION_1);
     }
 
     @Test
     @DisplayName("A source kind the profile does not name refuses the page")
     void refusesAnUnknownSourceKind() {
-        refused(changed(page -> properties(page, 1).put("porelo/sourceKind", MARK)), MARK);
+        refused(
+                changed(page -> properties(page, 1).put("porelo/sourceKind", MARK)),
+                MARK,
+                "source",
+                PROPERTIES_1 + "/porelo~1sourceKind");
     }
 
     @Test
@@ -228,28 +248,56 @@ class ProfileNoteReaderTest {
     @Test
     @DisplayName("An unsigned mark other than the literal true, null included, refuses the page")
     void refusesAnUnsignedMarkOtherThanTrue() {
-        refused(changed(page -> properties(page, 2).put("porelo/unsigned", false)), "false");
-        refused(changed(page -> properties(page, 2).put("porelo/unsigned", MARK)), MARK);
-        refused(changed(page -> properties(page, 2).put("porelo/unsigned", null)), MARK);
+        refused(
+                changed(page -> properties(page, 2).put("porelo/unsigned", false)),
+                "false",
+                "source",
+                PROPERTIES_2 + "/porelo~1unsigned");
+        refused(
+                changed(page -> properties(page, 2).put("porelo/unsigned", MARK)),
+                MARK,
+                "source",
+                PROPERTIES_2 + "/porelo~1unsigned");
+        refused(
+                changed(page -> properties(page, 2).put("porelo/unsigned", null)),
+                MARK,
+                "source",
+                PROPERTIES_2 + "/porelo~1unsigned");
     }
 
     @Test
     @DisplayName("An unsigned mark on the owner account's item refuses the page, null included")
     void refusesAnUnsignedMarkOnTheOwnerAccount() {
-        refused(changed(page -> properties(page, 1).put("porelo/unsigned", true)), "true");
-        refused(changed(page -> properties(page, 1).put("porelo/unsigned", null)), MARK);
+        refused(
+                changed(page -> properties(page, 1).put("porelo/unsigned", true)),
+                "true",
+                "source",
+                PROPERTIES_1 + "/porelo~1unsigned");
+        refused(
+                changed(page -> properties(page, 1).put("porelo/unsigned", null)),
+                MARK,
+                "source",
+                PROPERTIES_1 + "/porelo~1unsigned");
     }
 
     @Test
     @DisplayName("A task's item without its task id refuses the page")
     void refusesATaskWithoutTaskId() {
-        refused(changed(page -> properties(page, 2).remove("porelo/taskId")), "shop-2");
+        refused(
+                changed(page -> properties(page, 2).remove("porelo/taskId")),
+                "shop-2",
+                "source",
+                PROPERTIES_2);
     }
 
     @Test
     @DisplayName("A task id on the owner account's item refuses the page")
     void refusesATaskIdOnTheOwnerAccount() {
-        refused(changed(page -> properties(page, 1).put("porelo/taskId", MARK)), MARK);
+        refused(
+                changed(page -> properties(page, 1).put("porelo/taskId", MARK)),
+                MARK,
+                "source",
+                PROPERTIES_1 + "/porelo~1taskId");
     }
 
     @Test
@@ -258,65 +306,103 @@ class ProfileNoteReaderTest {
     void refusesATaskIdWithALineBreak() {
         refused(
                 changed(page -> properties(page, 2).put("porelo/taskId", "shop-2\nowner account")),
-                "owner account");
+                "owner account",
+                "source",
+                PROPERTIES_2 + "/porelo~1taskId");
     }
 
     @Test
     @DisplayName("A task id that is no task's name refuses the page")
     void refusesATaskIdThatIsNoTaskName() {
-        refused(changed(page -> properties(page, 2).put("porelo/taskId", MARK + " 2")), MARK);
+        refused(
+                changed(page -> properties(page, 2).put("porelo/taskId", MARK + " 2")),
+                MARK,
+                "source",
+                PROPERTIES_2 + "/porelo~1taskId");
     }
 
     @Test
     @DisplayName("A thread id with a tab refuses the page")
     void refusesAThreadIdWithATab() {
-        refused(changed(page -> properties(page, 0).put("porelo/threadId", MARK + "\tx")), MARK);
+        refused(
+                changed(page -> properties(page, 0).put("porelo/threadId", MARK + "\tx")),
+                MARK,
+                "thread",
+                "/runs/0/results/0/properties/porelo~1threadId");
     }
 
     @Test
     @DisplayName(
             "A path that decodes to a line break refuses the page, as it would put a second line into the list of threads")
     void refusesAPathWithALineBreak() {
-        refused(changed(page -> uri(page, 1, "src/A%0A" + MARK + ".java")), MARK);
+        refused(
+                changed(page -> uri(page, 1, "src/A%0A" + MARK + ".java")),
+                MARK,
+                "location",
+                URI_1);
     }
 
     @Test
     @DisplayName("A reply that answers another thread than its own refuses the page")
     void refusesAReplyToAnotherThread() {
-        refused(changed(page -> properties(page, 2).put("porelo/replyTo", THREAD_A)), THREAD_A);
+        refused(
+                changed(page -> properties(page, 2).put("porelo/replyTo", THREAD_A)),
+                THREAD_A,
+                "thread",
+                PROPERTIES_2 + "/porelo~1replyTo");
     }
 
     @Test
     @DisplayName("A guid given twice in a page refuses it")
     void refusesADuplicateGuid() {
         final String guid = "0b6d1c2e-8f3a-4e5b-a6c7-d8e9f0a1b2c3";
-        refused(changed(page -> result(page, 2).put("guid", guid)), guid);
+        refused(
+                changed(page -> result(page, 2).put("guid", guid)),
+                guid,
+                "guid",
+                "/runs/0/results/2/guid");
     }
 
     @Test
     @DisplayName("A key the profile does not name in a result's properties refuses the page")
     void refusesAnUnknownKeyInAResultsProperties() {
-        refused(changed(page -> properties(page, 0).put("porelo/" + MARK, "x")), MARK);
+        refused(
+                changed(page -> properties(page, 0).put("porelo/" + MARK, "x")),
+                MARK,
+                "shape",
+                "/runs/0/results/0/properties");
     }
 
     @Test
     @DisplayName("A page for another push refuses it")
     void refusesAPageForAnotherPush() {
-        refused(changed(page -> runProperties(page).put("porelo/push", MARK)), MARK);
+        refused(
+                changed(page -> runProperties(page).put("porelo/push", MARK)),
+                MARK,
+                "push",
+                RUN_PROPERTIES + "/porelo~1push");
     }
 
     @Test
     @DisplayName("A page for another commit refuses it")
     void refusesAPageForAnotherCommit() {
         final String other = "c".repeat(40);
-        refused(changed(page -> provenance(page).put("revisionId", other)), other);
+        refused(
+                changed(page -> provenance(page).put("revisionId", other)),
+                other,
+                "push",
+                "/runs/0/versionControlProvenance/0/revisionId");
     }
 
     @Test
     @DisplayName("A page against another base refuses it")
     void refusesAPageAgainstAnotherBase() {
         final String other = "d".repeat(40);
-        refused(changed(page -> runProperties(page).put("porelo/baseRevisionId", other)), other);
+        refused(
+                changed(page -> runProperties(page).put("porelo/baseRevisionId", other)),
+                other,
+                "push",
+                RUN_PROPERTIES + "/porelo~1baseRevisionId");
     }
 
     @Test
@@ -328,19 +414,28 @@ class ProfileNoteReaderTest {
         final Throwable thrown = catchThrowable(() -> noBase.read(fixture()));
 
         assertThat(thrown).as("the refusal").isInstanceOf(SarifRefusedException.class);
-        assertThat(thrown.getMessage()).as("its message").doesNotContain(BASE);
+        final SarifRefusedException refusal = (SarifRefusedException) thrown;
+        assertThat(refusal.getMessage()).as("its message").doesNotContain(BASE);
+        assertThat(refusal.rule()).as("the rule the page breaks").isEqualTo("push");
+        assertThat(refusal.path())
+                .as("where the page breaks it")
+                .isEqualTo(RUN_PROPERTIES + "/porelo~1baseRevisionId");
     }
 
     @Test
     @DisplayName("A page of profile version 2 refuses it")
     void refusesProfileVersionTwo() {
-        refused(changed(page -> rootProperties(page).put("porelo/profileVersion", "2")), "\"2\"");
+        refused(
+                changed(page -> rootProperties(page).put("porelo/profileVersion", "2")),
+                "\"2\"",
+                "profile",
+                "/properties/porelo~1profileVersion");
     }
 
     @Test
     @DisplayName("A page with two runs refuses it")
     void refusesTwoRuns() {
-        refused(changed(page -> runs(page).add(copy(runs(page).get(0)))), PUSH);
+        refused(changed(page -> runs(page).add(copy(runs(page).get(0)))), PUSH, "run", "/runs");
     }
 
     @Test
@@ -358,13 +453,19 @@ class ProfileNoteReaderTest {
                                 results.add(one);
                             }
                         }),
-                "Why was this check removed?");
+                "Why was this check removed?",
+                "size",
+                "/runs/0/results");
     }
 
     @Test
     @DisplayName("A completeness word outside the profile's four refuses the page")
     void refusesAnUnknownCompleteness() {
-        refused(changed(page -> runProperties(page).put("porelo/completeness", MARK)), MARK);
+        refused(
+                changed(page -> runProperties(page).put("porelo/completeness", MARK)),
+                MARK,
+                "profile",
+                RUN_PROPERTIES + "/porelo~1completeness");
     }
 
     @Test
@@ -373,10 +474,119 @@ class ProfileNoteReaderTest {
         final String good = fixture();
         final String padded = good + " ".repeat((1 << 20) + 1 - good.length());
 
-        refused(padded, "Why was this check removed?");
+        refused(padded, "Why was this check removed?", "size", "");
     }
 
-    private void refused(final String sarif, final String offending) {
+    @Test
+    @DisplayName("A lone surrogate in a text refuses the page")
+    void refusesALoneSurrogateInAText() {
+        refused(changed(page -> text(page, 0, MARK + "\uD800x")), MARK, "text", TEXT_0);
+    }
+
+    @Test
+    @DisplayName("A line separator in a text refuses the page")
+    void refusesALineSeparatorInAText() {
+        refused(changed(page -> text(page, 0, MARK + "\u2028x")), MARK, "text", TEXT_0);
+    }
+
+    @Test
+    @DisplayName("A paragraph separator in a text refuses the page")
+    void refusesAParagraphSeparatorInAText() {
+        refused(changed(page -> text(page, 0, MARK + "\u2029x")), MARK, "text", TEXT_0);
+    }
+
+    @Test
+    @DisplayName("A kind other than review refuses the page")
+    void refusesAKindOtherThanReview() {
+        refused(
+                changed(page -> result(page, 0).put("kind", MARK)),
+                MARK,
+                "profile",
+                "/runs/0/results/0/kind");
+    }
+
+    @Test
+    @DisplayName("A level other than none refuses the page")
+    void refusesALevelOtherThanNone() {
+        refused(
+                changed(page -> result(page, 0).put("level", MARK)),
+                MARK,
+                "profile",
+                "/runs/0/results/0/level");
+    }
+
+    @Test
+    @DisplayName("A region from line 0 refuses the page")
+    void refusesARegionFromLineZero() {
+        refused(changed(page -> region(page, 1, 0, 47)), "47", "location", REGION_1);
+    }
+
+    @Test
+    @DisplayName("An opening square bracket in a text that is not escaped refuses the page")
+    void refusesAnUnescapedOpeningSquareBracket() {
+        refused(changed(page -> text(page, 0, MARK + " [x")), MARK, "text", TEXT_0);
+    }
+
+    @Test
+    @DisplayName("A closing square bracket in a text that is not escaped refuses the page")
+    void refusesAnUnescapedClosingSquareBracket() {
+        refused(changed(page -> text(page, 0, MARK + " x]")), MARK, "text", TEXT_0);
+    }
+
+    @Test
+    @DisplayName("An escaped square bracket in a text is read as the bracket")
+    void readsAnEscapedSquareBracketAsTheBracket() {
+        final String sarif = changed(page -> text(page, 0, "see \\[x\\]"));
+
+        assertThat(reader.read(sarif).notes().get(0).text())
+                .as("the unescaped text")
+                .isEqualTo("see [x]");
+    }
+
+    @Test
+    @DisplayName("A reply that carries a fix refuses the page")
+    void refusesAReplyThatCarriesAFix() {
+        refused(
+                changed(page -> result(page, 2).put("fixes", result(page, 0).get("fixes"))),
+                "expired",
+                "fix",
+                "/runs/0/results/2/fixes");
+    }
+
+    @Test
+    @DisplayName("A path segment that encodes a slash refuses the page")
+    void refusesAPathSegmentThatEncodesASlash() {
+        refused(changed(page -> uri(page, 1, "src/A%2FB.java")), "%2F", "location", URI_1);
+    }
+
+    @Test
+    @DisplayName(
+            "A path segment that percent-encodes a character it need not encode refuses the page")
+    void refusesAnOverEncodedPathSegment() {
+        refused(changed(page -> uri(page, 1, "src/%41.java")), "%41", "location", URI_1);
+    }
+
+    @Test
+    @DisplayName("A path segment that decodes to a control character refuses the page")
+    void refusesAPathSegmentThatDecodesToAControlCharacter() {
+        // Refused under text: the check every string of the page passes comes before the path's
+        // own.
+        refused(changed(page -> uri(page, 1, "src/A%00.java")), "%00", "text", URI_1);
+    }
+
+    @Test
+    @DisplayName("A number written 1.0 where the page has an integer is read as that integer")
+    void readsAFloatWrittenWholeNumberAsTheInteger() {
+        final String sarif = fixture().replace("\"startLine\":30,", "\"startLine\":30.0,");
+
+        assertThat(sarif).as("the page with the changed number").contains("30.0");
+        assertThat(reader.read(sarif).notes().get(1).anchor().region())
+                .as("the region written 30.0 to 31")
+                .isEqualTo(new Note.Region(30, 31));
+    }
+
+    private void refused(
+            final String sarif, final String offending, final String rule, final String pointer) {
         final Throwable thrown = catchThrowable(() -> reader.read(sarif));
 
         assertThat(thrown).as("the refusal").isInstanceOf(SarifRefusedException.class);
@@ -387,7 +597,8 @@ class ProfileNoteReaderTest {
         assertThat(refusal.path())
                 .as("the refusal's pointer, which never repeats the page")
                 .doesNotContain(offending);
-        assertThat(refusal.rule()).as("the rule the page breaks").isNotBlank();
+        assertThat(refusal.rule()).as("the rule the page breaks").isEqualTo(rule);
+        assertThat(refusal.path()).as("where the page breaks it").isEqualTo(pointer);
     }
 
     // Each bad page is the good one with exactly one thing changed.

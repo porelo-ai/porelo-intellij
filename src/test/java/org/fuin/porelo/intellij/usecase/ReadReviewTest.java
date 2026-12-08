@@ -224,6 +224,15 @@ class ReadReviewTest {
         assertThat(ReadReview.lineCount(bytes("a\n"))).as("one ended line").isEqualTo(1);
         assertThat(ReadReview.lineCount(bytes("a\nb"))).as("a last line unended").isEqualTo(2);
         assertThat(ReadReview.lineCount(bytes("\n\n"))).as("two empty lines").isEqualTo(2);
+        assertThat(ReadReview.lineCount(bytes("a\rb\rc")))
+                .as("lone carriage returns, which end no line")
+                .isEqualTo(1);
+        assertThat(ReadReview.lineCount(bytes("a\r\nb")))
+                .as("a carriage return and line feed, ended by the line feed")
+                .isEqualTo(2);
+        assertThat(ReadReview.lineCount(bytes("a\r")))
+                .as("a last line ended by a lone carriage return")
+                .isEqualTo(1);
     }
 
     @Test
