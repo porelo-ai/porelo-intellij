@@ -1,0 +1,2 @@
+title: A tunnel's ssh ends when the IDE is killed even while another program the IDE started still holds its pipe
+type: fixed

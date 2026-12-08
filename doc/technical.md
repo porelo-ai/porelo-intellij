@@ -24,8 +24,8 @@ refuses is in [How a review is read and decided](review.md).
 - **How it is tested:** the ssh way is checked on GitHub's Windows runner once a night when main moved, by hand, and before every
   release; the WSL way is untested
   on a Windows machine, built and tested on Linux against stand-ins only.
-- **A tunnel ends with the IDE** however the IDE ends, killed or crashed too, so the next start reaches the
-  machine again.
+- **A tunnel ends with the IDE** however the IDE ends, killed or crashed too, and even while another program the IDE
+  started still holds the IDE's end of the tunnel's pipe, so the next start reaches the machine again.
 
 ## Only as the host card says
 

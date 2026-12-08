@@ -40,13 +40,30 @@ public final class Tunnel implements AutoCloseable {
 
     private final Process ssh;
 
+    // Read by the watchdog, which ends ssh when this end closes, however the IDE ended.
     private final OutputStream lifeline;
 
-    // Read by the watchdog, which ends ssh when this end closes, however the IDE ended.
+    /*
+     * Runs ssh and ends it when the plugin's end of its standard input closes or when the IDE that
+     * started it ends: a program the IDE starts outside the JDK may inherit that end and keep it
+     * open after the IDE was killed, so the IDE's end is watched as the shell's parent changing.
+     * A process is signaled only while its parent is this shell, read from /proc without a fork, so
+     * a process id that ssh or a watcher no longer holds is never sent TERM; without /proc no
+     * tunnel is raised. The IDE's watcher writes nowhere, so its last sleep holds no pipe of ours.
+     */
     private static final String WATCHDOG =
-            "exec 3<&0; \"$@\" </dev/null 3<&- & p=$!;"
-                    + " ( while read -r _; do :; done; kill \"$p\" 2>/dev/null ) <&3 3<&- & r=$!;"
-                    + " wait \"$p\"; rc=$?; kill \"$r\" 2>/dev/null; exit \"$rc\"";
+            "ide=$PPID;"
+                    + " parent() { pp=; s=; case $1 in ''|*[!0-9]*) return;; esac;"
+                    + " { read -r s <\"/proc/$1/stat\"; } 2>/dev/null;"
+                    + " s=${s##*\") \"}; set -- $s; pp=${2:-}; };"
+                    + " end() { for q; do parent \"$q\"; [ \"$pp\" = \"$$\" ] && kill \"$q\" 2>/dev/null; done; };"
+                    + " parent \"$$\"; [ \"$pp\" = \"$ide\" ] || { echo \"porelo: cannot read /proc to watch"
+                    + " the IDE, so no tunnel is raised\" >&2; exit 125; };"
+                    + " exec 3<&0; \"$@\" </dev/null 3<&- & p=$!;"
+                    + " ( while read -r _; do :; done; end \"$p\" ) <&3 3<&- & r=$!;"
+                    + " ( while parent \"$$\"; [ \"$pp\" = \"$ide\" ]; do sleep 1; done; end \"$p\" )"
+                    + " </dev/null 2>/dev/null 3<&- & i=$!;"
+                    + " wait \"$p\"; rc=$?; end \"$r\" \"$i\"; exit \"$rc\"";
 
     private final StringBuilder said = new StringBuilder();
 

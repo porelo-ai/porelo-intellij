@@ -19,6 +19,7 @@ import org.fuin.porelo.wire.LimitFactors;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -135,6 +136,72 @@ class TunnelTest {
     @DisplayName(
             "When the IDE is killed, the ssh it raised ends with it and the next start can raise the tunnel again")
     void endsSshWhenTheIdeIsKilled() throws IOException, InterruptedException {
+        final Process ide = startIde();
+        final List<ProcessHandle> started;
+        try {
+            started = tunnelOf(ide);
+        } finally {
+            ide.destroyForcibly();
+        }
+        ide.waitFor();
+        assertEnded(started);
+        try (Tunnel again = Tunnel.raise(BUILD1, dir, ssh("forward"), LimitFactors.DEFAULT)) {
+            assertThat(again.up()).as("whether the tunnel raised after the kill runs").isTrue();
+        }
+    }
+
+    @Test
+    @EnabledOnOs(
+            value = OS.LINUX,
+            disabledReason = "the pipe is opened again through /proc, which only Linux has")
+    @DisplayName(
+            "When the IDE is killed while another program still holds the IDE's end of the tunnel's pipe, ssh ends with the IDE")
+    void endsSshWhenTheIdeIsKilledWhileAnotherProgramHoldsItsPipe()
+            throws IOException, InterruptedException {
+        final Process ide = startIde();
+        final List<ProcessHandle> started;
+        Process holder = null;
+        try {
+            started = tunnelOf(ide);
+            final long watchdog =
+                    ide.children()
+                            .filter(child -> child.info().command().orElse("").endsWith("sh"))
+                            .findFirst()
+                            .orElseThrow()
+                            .pid();
+            // As a program the IDE starts outside the JDK would, which inherits the pipe's write
+            // end: the pipe the watchdog reads, opened again for writing.
+            holder =
+                    new ProcessBuilder(
+                                    "/bin/sh",
+                                    "-c",
+                                    "exec 7>/proc/" + watchdog + "/fd/0; echo held; exec sleep 60")
+                            .redirectError(ProcessBuilder.Redirect.INHERIT)
+                            .start();
+            assertThat(
+                            new BufferedReader(
+                                            new InputStreamReader(
+                                                    holder.getInputStream(),
+                                                    StandardCharsets.UTF_8))
+                                    .readLine())
+                    .as("what the program holding the pipe said once it held it")
+                    .isEqualTo("held");
+            ide.destroyForcibly();
+            ide.waitFor();
+            assertEnded(started);
+            assertThat(holder.isAlive())
+                    .as("whether the program holding the pipe still held it while ssh ended")
+                    .isTrue();
+        } finally {
+            ide.destroyForcibly();
+            if (holder != null) {
+                holder.destroyForcibly();
+            }
+        }
+    }
+
+    // The IDE's stand-in, with its tunnel up.
+    private Process startIde() throws IOException {
         final List<String> command = new java.util.ArrayList<>();
         command.add(ProcessHandle.current().info().command().orElseThrow());
         // In an argument file: the test's class path is longer than one command line may be.
@@ -149,21 +216,22 @@ class TunnelTest {
         command.addAll(ssh("forward"));
         final ProcessBuilder builder = new ProcessBuilder(command);
         builder.redirectError(ProcessBuilder.Redirect.INHERIT);
-        final Process ide = builder.start();
-        final List<ProcessHandle> started;
-        try {
-            final BufferedReader says =
-                    new BufferedReader(
-                            new InputStreamReader(ide.getInputStream(), StandardCharsets.UTF_8));
-            assertThat(says.readLine())
-                    .as("what the IDE said once its tunnel was up")
-                    .startsWith("up ");
-            started = ide.descendants().toList();
-        } finally {
-            ide.destroyForcibly();
-        }
-        ide.waitFor();
+        return builder.start();
+    }
+
+    private static List<ProcessHandle> tunnelOf(Process ide) throws IOException {
+        final BufferedReader says =
+                new BufferedReader(
+                        new InputStreamReader(ide.getInputStream(), StandardCharsets.UTF_8));
+        assertThat(says.readLine())
+                .as("what the IDE said once its tunnel was up")
+                .startsWith("up ");
+        final List<ProcessHandle> started = ide.descendants().toList();
         assertThat(started).as("the processes the IDE started for its tunnel").isNotEmpty();
+        return started;
+    }
+
+    private static void assertEnded(List<ProcessHandle> started) throws InterruptedException {
         final long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
         while (System.nanoTime() < deadline && started.stream().anyMatch(ProcessHandle::isAlive)) {
             Thread.sleep(100);
@@ -174,9 +242,6 @@ class TunnelTest {
         assertThat(left)
                 .as("what of the killed IDE's tunnel still runs after the tunnel's ready time")
                 .isEmpty();
-        try (Tunnel again = Tunnel.raise(BUILD1, dir, ssh("forward"), LimitFactors.DEFAULT)) {
-            assertThat(again.up()).as("whether the tunnel raised after the kill runs").isTrue();
-        }
     }
 
     // This test's own: another test's stand-in may still be ending.
