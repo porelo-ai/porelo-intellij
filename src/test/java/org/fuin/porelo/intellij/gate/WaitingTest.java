@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import org.fuin.porelo.intellij.machine.Machine;
 import org.fuin.porelo.intellij.machine.Machines;
+import org.fuin.porelo.wire.varlink.Allowed;
 import org.fuin.porelo.wire.varlink.VarlinkException;
 import org.fuin.porelo.wire.varlink.VarlinkServer;
 import org.junit.jupiter.api.AfterEach;
@@ -41,74 +42,10 @@ class WaitingTest {
     }
 
     private Machine machine(String name, String at) {
-        final VarlinkServer daemon = new VarlinkServer(dir.resolve(name + ".sock"), Gate.INTERFACE);
-        Thread.ofVirtual().start(daemon);
-        daemons.add(daemon);
-        daemon.method(
-                "Projects",
-                (parameters, replies) ->
-                        replies.last(
-                                Map.of(
-                                        "projects",
-                                        List.of(
-                                                Map.of(
-                                                        "name",
-                                                        "porelo",
-                                                        "pending",
-                                                        1,
-                                                        "repositories",
-                                                        List.of(
-                                                                Map.of(
-                                                                        "name",
-                                                                        "porelo",
-                                                                        "own",
-                                                                        true,
-                                                                        "upstream",
-                                                                        "u",
-                                                                        "pending",
-                                                                        0),
-                                                                Map.of(
-                                                                        "name",
-                                                                        "core",
-                                                                        "own",
-                                                                        false,
-                                                                        "upstream",
-                                                                        "git@example.org:porelo/core.git",
-                                                                        "pending",
-                                                                        1)))))));
-        daemon.method(
-                "Pending",
-                (parameters, replies) -> {
-                    synchronized (pendingAsked) {
-                        pendingAsked.add(name + ":" + parameters.get("repository"));
-                    }
-                    replies.last(
-                            Map.of(
-                                    "mirror",
-                                    "/m",
-                                    "mode",
-                                    "gatekeeping",
-                                    "seededFrom",
-                                    "",
-                                    "pending",
-                                    List.of(
-                                            Map.of(
-                                                    "name",
-                                                    "task-" + name,
-                                                    "commit",
-                                                    COMMIT,
-                                                    "subject",
-                                                    "s",
-                                                    "waiting",
-                                                    "w",
-                                                    "at",
-                                                    at,
-                                                    "fetch",
-                                                    "f"))));
-                });
-        daemon.method(
-                "Review",
-                (parameters, replies) ->
+        return machine(
+                name,
+                at,
+                (caller, parameters, replies) ->
                         replies.last(
                                 Map.of(
                                         "diff",
@@ -143,6 +80,77 @@ class WaitingTest {
                                                         "ORDINARY",
                                                         "reason",
                                                         "")))));
+    }
+
+    private Machine machine(String name, String at, VarlinkServer.Method review) {
+        final VarlinkServer daemon = new VarlinkServer(dir.resolve(name + ".sock"), Gate.INTERFACE);
+        Thread.ofVirtual().start(daemon);
+        daemons.add(daemon);
+        daemon.method(
+                "Projects",
+                Allowed.OWNER,
+                (caller, parameters, replies) ->
+                        replies.last(
+                                Map.of(
+                                        "projects",
+                                        List.of(
+                                                Map.of(
+                                                        "name",
+                                                        "porelo",
+                                                        "pending",
+                                                        1,
+                                                        "repositories",
+                                                        List.of(
+                                                                Map.of(
+                                                                        "name",
+                                                                        "porelo",
+                                                                        "own",
+                                                                        true,
+                                                                        "upstream",
+                                                                        "u",
+                                                                        "pending",
+                                                                        0),
+                                                                Map.of(
+                                                                        "name",
+                                                                        "core",
+                                                                        "own",
+                                                                        false,
+                                                                        "upstream",
+                                                                        "git@example.org:porelo/core.git",
+                                                                        "pending",
+                                                                        1)))))));
+        daemon.method(
+                "Pending",
+                Allowed.OWNER,
+                (caller, parameters, replies) -> {
+                    synchronized (pendingAsked) {
+                        pendingAsked.add(name + ":" + parameters.get("repository"));
+                    }
+                    replies.last(
+                            Map.of(
+                                    "mirror",
+                                    "/m",
+                                    "mode",
+                                    "gatekeeping",
+                                    "seededFrom",
+                                    "",
+                                    "pending",
+                                    List.of(
+                                            Map.of(
+                                                    "name",
+                                                    "task-" + name,
+                                                    "commit",
+                                                    COMMIT,
+                                                    "subject",
+                                                    "s",
+                                                    "waiting",
+                                                    "w",
+                                                    "at",
+                                                    at,
+                                                    "fetch",
+                                                    "f"))));
+                });
+        daemon.method("Review", Allowed.OWNER, review);
         return new Machine(name, daemon.socketPath());
     }
 
@@ -150,38 +158,40 @@ class WaitingTest {
     @DisplayName(
             "A push that moves while its review's pages are read is listed again, not its machine left unread")
     void listsAgainAPushThatMovedWhileItsPagesWereRead() {
-        final Machine machine = machine("one", "2026-10-07T16:00:00Z");
+        final Machine machine =
+                machine(
+                        "one",
+                        "2026-10-07T16:00:00Z",
+                        (caller, parameters, replies) ->
+                                replies.last(
+                                        Map.of(
+                                                "diff",
+                                                "",
+                                                "log",
+                                                "",
+                                                "files",
+                                                List.of(file("pom.xml", "DANGEROUS")),
+                                                "paged",
+                                                Map.of(
+                                                        "files",
+                                                        2,
+                                                        "commits",
+                                                        0,
+                                                        "logBytes",
+                                                        0,
+                                                        "diffBytes",
+                                                        0,
+                                                        "filesNext",
+                                                        1,
+                                                        "base",
+                                                        ""))));
         final VarlinkServer daemon = daemons.getFirst();
         final java.util.concurrent.atomic.AtomicInteger pages =
                 new java.util.concurrent.atomic.AtomicInteger();
         daemon.method(
-                "Review",
-                (parameters, replies) ->
-                        replies.last(
-                                Map.of(
-                                        "diff",
-                                        "",
-                                        "log",
-                                        "",
-                                        "files",
-                                        List.of(file("pom.xml", "DANGEROUS")),
-                                        "paged",
-                                        Map.of(
-                                                "files",
-                                                2,
-                                                "commits",
-                                                0,
-                                                "logBytes",
-                                                0,
-                                                "diffBytes",
-                                                0,
-                                                "filesNext",
-                                                1,
-                                                "base",
-                                                ""))));
-        daemon.method(
                 "ReviewPage",
-                (parameters, replies) -> {
+                Allowed.OWNER,
+                (caller, parameters, replies) -> {
                     if (pages.getAndIncrement() == 0) {
                         throw new VarlinkException(
                                 Gate.INTERFACE + ".MovedSinceReview",

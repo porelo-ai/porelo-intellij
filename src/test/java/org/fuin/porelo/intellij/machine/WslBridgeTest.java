@@ -12,6 +12,7 @@ import java.util.Map;
 import org.fuin.porelo.intellij.gate.Gate;
 import org.fuin.porelo.intellij.gate.Project;
 import org.fuin.porelo.wire.LimitFactors;
+import org.fuin.porelo.wire.varlink.Allowed;
 import org.fuin.porelo.wire.varlink.VarlinkServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,7 +44,8 @@ class WslBridgeTest {
         daemon = new VarlinkServer(dir.resolve("porelod.sock"), Gate.INTERFACE);
         daemon.method(
                 "Projects",
-                (parameters, replies) ->
+                Allowed.OWNER,
+                (caller, parameters, replies) ->
                         replies.last(
                                 Map.of(
                                         "projects",

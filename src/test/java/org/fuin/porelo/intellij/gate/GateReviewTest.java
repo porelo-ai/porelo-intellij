@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
+import org.fuin.porelo.wire.varlink.Allowed;
 import org.fuin.porelo.wire.varlink.VarlinkException;
 import org.fuin.porelo.wire.varlink.VarlinkServer;
 import org.junit.jupiter.api.AfterEach;
@@ -87,7 +88,10 @@ class GateReviewTest {
                                                 "state", "partial",
                                                 "findings", 5,
                                                 "openFindings", 3))));
-        daemon.method("Pending", (parameters, replies) -> replies.last(pending(push)));
+        daemon.method(
+                "Pending",
+                Allowed.OWNER,
+                (caller, parameters, replies) -> replies.last(pending(push)));
 
         try (Gate gate = new Gate(daemon.socketPath())) {
             final PendingPush read = gate.pending("porelo", "core").pushes().getFirst();
@@ -118,7 +122,10 @@ class GateReviewTest {
     @DisplayName(
             "A push from a daemon that names no level, class or checks has none, never a guessed one")
     void anOlderDaemonsPushHasNoLevel() {
-        daemon.method("Pending", (parameters, replies) -> replies.last(pending(push("app"))));
+        daemon.method(
+                "Pending",
+                Allowed.OWNER,
+                (caller, parameters, replies) -> replies.last(pending(push("app"))));
 
         try (Gate gate = new Gate(daemon.socketPath())) {
             final PendingPush read = gate.pending("porelo", "core").pushes().getFirst();
@@ -141,7 +148,8 @@ class GateReviewTest {
         final AtomicInteger call = new AtomicInteger();
         daemon.method(
                 "Pending",
-                (parameters, replies) ->
+                Allowed.OWNER,
+                (caller, parameters, replies) ->
                         replies.last(pending(call.getAndIncrement() == 0 ? level : approvals)));
 
         try (Gate gate = new Gate(daemon.socketPath())) {
@@ -163,7 +171,8 @@ class GateReviewTest {
     void readsAReviewsBaseAndClasses() {
         daemon.method(
                 "Review",
-                (parameters, replies) ->
+                Allowed.OWNER,
+                (caller, parameters, replies) ->
                         replies.last(
                                 Map.of(
                                         "diff", "",
@@ -192,7 +201,8 @@ class GateReviewTest {
     void sendsAComment() {
         daemon.method(
                 "Comment",
-                (parameters, replies) -> {
+                Allowed.OWNER,
+                (caller, parameters, replies) -> {
                     asked.set(parameters);
                     replies.last(Map.of("guid", GUID, "thread", THREAD, "sarif", "{\"stored\":1}"));
                 });
@@ -222,7 +232,8 @@ class GateReviewTest {
     void sendsANewThreadWithoutAParent() {
         daemon.method(
                 "Comment",
-                (parameters, replies) -> {
+                Allowed.OWNER,
+                (caller, parameters, replies) -> {
                     asked.set(parameters);
                     replies.last(Map.of("guid", GUID, "thread", THREAD, "sarif", "{}"));
                 });
@@ -240,7 +251,8 @@ class GateReviewTest {
         final AtomicInteger calls = new AtomicInteger();
         daemon.method(
                 "Comment",
-                (parameters, replies) -> {
+                Allowed.OWNER,
+                (caller, parameters, replies) -> {
                     calls.incrementAndGet();
                     replies.last(Map.of("guid", GUID, "thread", THREAD, "sarif", "{}"));
                 });
@@ -260,7 +272,8 @@ class GateReviewTest {
     void aCommentOnAPushThatMovedStoresNothing() {
         daemon.method(
                 "Comment",
-                (parameters, replies) -> {
+                Allowed.OWNER,
+                (caller, parameters, replies) -> {
                     throw new VarlinkException(
                             Gate.INTERFACE + ".MovedSinceReview",
                             Map.of("name", "app", "reviewed", COMMIT, "now", BASE));
@@ -282,7 +295,8 @@ class GateReviewTest {
         final List<Map<String, Object>> calls = new ArrayList<>();
         daemon.method(
                 "Comments",
-                (parameters, replies) -> {
+                Allowed.OWNER,
+                (caller, parameters, replies) -> {
                     calls.add(parameters);
                     final Object cursor = parameters.get("cursor");
                     if (cursor == null) {
@@ -315,7 +329,8 @@ class GateReviewTest {
         final AtomicInteger calls = new AtomicInteger();
         daemon.method(
                 "Comments",
-                (parameters, replies) -> {
+                Allowed.OWNER,
+                (caller, parameters, replies) -> {
                     calls.incrementAndGet();
                     replies.last(Map.of("sarif", "page", "cursor", "same"));
                 });
@@ -335,7 +350,8 @@ class GateReviewTest {
         final int last = 150;
         daemon.method(
                 "Comments",
-                (parameters, replies) -> {
+                Allowed.OWNER,
+                (caller, parameters, replies) -> {
                     final Object cursor = parameters.get("cursor");
                     final int page = cursor == null ? 1 : Integer.parseInt((String) cursor);
                     replies.last(
@@ -361,7 +377,8 @@ class GateReviewTest {
         final AtomicInteger calls = new AtomicInteger();
         daemon.method(
                 "Comments",
-                (parameters, replies) ->
+                Allowed.OWNER,
+                (caller, parameters, replies) ->
                         replies.last(
                                 Map.of("sarif", "page", "cursor", "c" + calls.incrementAndGet())));
         final AtomicReference<Throwable> failed = new AtomicReference<>();
@@ -400,7 +417,8 @@ class GateReviewTest {
         final List<Map<String, Object>> calls = new ArrayList<>();
         daemon.method(
                 "ResolveThread",
-                (parameters, replies) -> {
+                Allowed.OWNER,
+                (caller, parameters, replies) -> {
                     calls.add(parameters);
                     replies.last(
                             Map.of(
@@ -433,7 +451,8 @@ class GateReviewTest {
     void aCommentAnsweredWithABlankThreadIsRefused() {
         daemon.method(
                 "Comment",
-                (parameters, replies) ->
+                Allowed.OWNER,
+                (caller, parameters, replies) ->
                         replies.last(Map.of("guid", GUID, "thread", " ", "sarif", "{}")));
 
         try (Gate gate = new Gate(daemon.socketPath())) {
@@ -450,7 +469,8 @@ class GateReviewTest {
         final AtomicInteger calls = new AtomicInteger();
         daemon.method(
                 "ResolveThread",
-                (parameters, replies) -> {
+                Allowed.OWNER,
+                (caller, parameters, replies) -> {
                     calls.incrementAndGet();
                     replies.last(Map.of("thread", " ", "state", "resolved"));
                 });
@@ -469,7 +489,8 @@ class GateReviewTest {
         final AtomicInteger call = new AtomicInteger();
         daemon.method(
                 "ResolveThread",
-                (parameters, replies) ->
+                Allowed.OWNER,
+                (caller, parameters, replies) ->
                         replies.last(
                                 call.getAndIncrement() == 0
                                         ? Map.of("thread", GUID, "state", "resolved")
@@ -495,7 +516,8 @@ class GateReviewTest {
     void eachRefusalIsSaidInWords(String error, Map<String, Object> fields, String words) {
         daemon.method(
                 "Comment",
-                (parameters, replies) -> {
+                Allowed.OWNER,
+                (caller, parameters, replies) -> {
                     throw new VarlinkException(Gate.INTERFACE + "." + error, fields);
                 });
 
@@ -545,7 +567,8 @@ class GateReviewTest {
     void aRefusalWithoutItsFieldsIsSaidAsIs() {
         daemon.method(
                 "Comment",
-                (parameters, replies) -> {
+                Allowed.OWNER,
+                (caller, parameters, replies) -> {
                     throw new VarlinkException(Gate.INTERFACE + ".AnchorOutsideBlob", Map.of());
                 });
 

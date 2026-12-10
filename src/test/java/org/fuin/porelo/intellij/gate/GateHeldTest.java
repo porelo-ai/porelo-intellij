@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
+import org.fuin.porelo.wire.varlink.Allowed;
 import org.fuin.porelo.wire.varlink.VarlinkException;
 import org.fuin.porelo.wire.varlink.VarlinkServer;
 import org.junit.jupiter.api.AfterEach;
@@ -57,7 +58,8 @@ class GateHeldTest {
         final List<Map<String, Object>> asked = new CopyOnWriteArrayList<>();
         daemon.method(
                 "HeldItems",
-                (parameters, replies) -> {
+                Allowed.OWNER,
+                (caller, parameters, replies) -> {
                     asked.add(parameters);
                     if (parameters.get("cursor") == null) {
                         replies.last(
@@ -118,7 +120,8 @@ class GateHeldTest {
         later.put("mark", "Key_Revoked");
         daemon.method(
                 "HeldItems",
-                (parameters, replies) ->
+                Allowed.OWNER,
+                (caller, parameters, replies) ->
                         replies.last(Map.of("items", List.of(unsigned, signed, later))));
 
         try (Gate gate = new Gate(daemon.socketPath())) {
@@ -135,7 +138,9 @@ class GateHeldTest {
         final Map<String, Object> item = comment();
         item.put("mark", "signed\nby the owner");
         daemon.method(
-                "HeldItems", (parameters, replies) -> replies.last(Map.of("items", List.of(item))));
+                "HeldItems",
+                Allowed.OWNER,
+                (caller, parameters, replies) -> replies.last(Map.of("items", List.of(item))));
 
         try (Gate gate = new Gate(daemon.socketPath())) {
             assertThatThrownBy(() -> gate.heldItems(null))
@@ -151,7 +156,8 @@ class GateHeldTest {
         final AtomicReference<Map<String, Object>> asked = new AtomicReference<>();
         daemon.method(
                 "HeldItems",
-                (parameters, replies) -> {
+                Allowed.OWNER,
+                (caller, parameters, replies) -> {
                     asked.set(parameters);
                     replies.last(Map.of("items", List.of()));
                 });
@@ -170,7 +176,8 @@ class GateHeldTest {
     void handsOverTheTasksThatCannotBeRead() {
         daemon.method(
                 "HeldItems",
-                (parameters, replies) -> {
+                Allowed.OWNER,
+                (caller, parameters, replies) -> {
                     if (parameters.get("cursor") == null) {
                         replies.last(
                                 Map.of(
@@ -202,7 +209,8 @@ class GateHeldTest {
     void refusesUnreadableThatIsNoListOfNames() {
         daemon.method(
                 "HeldItems",
-                (parameters, replies) ->
+                Allowed.OWNER,
+                (caller, parameters, replies) ->
                         replies.last(Map.of("items", List.of(), "unreadable", List.of(3))));
 
         try (Gate gate = new Gate(daemon.socketPath())) {
@@ -218,7 +226,8 @@ class GateHeldTest {
     void refusesACursorAnsweredTwice() {
         daemon.method(
                 "HeldItems",
-                (parameters, replies) ->
+                Allowed.OWNER,
+                (caller, parameters, replies) ->
                         replies.last(
                                 Map.of(
                                         "items",
@@ -239,7 +248,8 @@ class GateHeldTest {
     void refusesAnIncomingItemWithoutItsAccount() {
         daemon.method(
                 "HeldItems",
-                (parameters, replies) ->
+                Allowed.OWNER,
+                (caller, parameters, replies) ->
                         replies.last(Map.of("items", List.of(item("1", "incoming", null)))));
 
         try (Gate gate = new Gate(daemon.socketPath())) {
@@ -257,7 +267,9 @@ class GateHeldTest {
         final Map<String, Object> item = item("1", "outgoing", null);
         item.remove(field);
         daemon.method(
-                "HeldItems", (parameters, replies) -> replies.last(Map.of("items", List.of(item))));
+                "HeldItems",
+                Allowed.OWNER,
+                (caller, parameters, replies) -> replies.last(Map.of("items", List.of(item))));
 
         try (Gate gate = new Gate(daemon.socketPath())) {
             assertThatThrownBy(() -> gate.heldItems(null))
@@ -273,7 +285,9 @@ class GateHeldTest {
         final Map<String, Object> item = comment();
         item.put("suggestion", "  return  <b>x</b>;\n");
         daemon.method(
-                "HeldItems", (parameters, replies) -> replies.last(Map.of("items", List.of(item))));
+                "HeldItems",
+                Allowed.OWNER,
+                (caller, parameters, replies) -> replies.last(Map.of("items", List.of(item))));
 
         try (Gate gate = new Gate(daemon.socketPath())) {
             final HeldItem read = gate.heldItems(null).items().getFirst();
@@ -294,7 +308,9 @@ class GateHeldTest {
         final Map<String, Object> item = comment();
         item.remove(field);
         daemon.method(
-                "HeldItems", (parameters, replies) -> replies.last(Map.of("items", List.of(item))));
+                "HeldItems",
+                Allowed.OWNER,
+                (caller, parameters, replies) -> replies.last(Map.of("items", List.of(item))));
 
         try (Gate gate = new Gate(daemon.socketPath())) {
             assertThatThrownBy(() -> gate.heldItems(null))
@@ -313,7 +329,9 @@ class GateHeldTest {
         item.put("endLine", end);
         item.put("side", side);
         daemon.method(
-                "HeldItems", (parameters, replies) -> replies.last(Map.of("items", List.of(item))));
+                "HeldItems",
+                Allowed.OWNER,
+                (caller, parameters, replies) -> replies.last(Map.of("items", List.of(item))));
 
         try (Gate gate = new Gate(daemon.socketPath())) {
             assertThatThrownBy(() -> gate.heldItems(null))
@@ -331,7 +349,9 @@ class GateHeldTest {
         item.put("operation", operation);
         item.remove("thread");
         daemon.method(
-                "HeldItems", (parameters, replies) -> replies.last(Map.of("items", List.of(item))));
+                "HeldItems",
+                Allowed.OWNER,
+                (caller, parameters, replies) -> replies.last(Map.of("items", List.of(item))));
 
         try (Gate gate = new Gate(daemon.socketPath())) {
             assertThatThrownBy(() -> gate.heldItems(null))
@@ -351,7 +371,9 @@ class GateHeldTest {
         item.put("operation", operation);
         item.put("thread", thread);
         daemon.method(
-                "HeldItems", (parameters, replies) -> replies.last(Map.of("items", List.of(item))));
+                "HeldItems",
+                Allowed.OWNER,
+                (caller, parameters, replies) -> replies.last(Map.of("items", List.of(item))));
 
         try (Gate gate = new Gate(daemon.socketPath())) {
             assertThatThrownBy(() -> gate.heldItems(null))
@@ -368,7 +390,9 @@ class GateHeldTest {
         item.put("operation", "resolve");
         item.remove("text");
         daemon.method(
-                "HeldItems", (parameters, replies) -> replies.last(Map.of("items", List.of(item))));
+                "HeldItems",
+                Allowed.OWNER,
+                (caller, parameters, replies) -> replies.last(Map.of("items", List.of(item))));
 
         try (Gate gate = new Gate(daemon.socketPath())) {
             final HeldItem read = gate.heldItems(null).items().getFirst();
@@ -389,7 +413,9 @@ class GateHeldTest {
         item.put("operation", "resolve");
         item.put("text", "Closing as won't fix");
         daemon.method(
-                "HeldItems", (parameters, replies) -> replies.last(Map.of("items", List.of(item))));
+                "HeldItems",
+                Allowed.OWNER,
+                (caller, parameters, replies) -> replies.last(Map.of("items", List.of(item))));
 
         try (Gate gate = new Gate(daemon.socketPath())) {
             assertThat(gate.heldItems(null).items().getFirst().text())
@@ -406,7 +432,9 @@ class GateHeldTest {
         item.put("operation", "resolve");
         item.remove("text");
         daemon.method(
-                "HeldItems", (parameters, replies) -> replies.last(Map.of("items", List.of(item))));
+                "HeldItems",
+                Allowed.OWNER,
+                (caller, parameters, replies) -> replies.last(Map.of("items", List.of(item))));
 
         try (Gate gate = new Gate(daemon.socketPath())) {
             assertThat(gate.heldItems(null).items().getFirst().decisions())
@@ -422,7 +450,8 @@ class GateHeldTest {
         final AtomicReference<Map<String, Object>> asked = new AtomicReference<>();
         daemon.method(
                 "DecideItem",
-                (parameters, replies) -> {
+                Allowed.OWNER,
+                (caller, parameters, replies) -> {
                     asked.set(parameters);
                     replies.last(Map.of());
                 });
@@ -474,7 +503,8 @@ class GateHeldTest {
         other.remove("text");
         daemon.method(
                 "HeldItems",
-                (parameters, replies) ->
+                Allowed.OWNER,
+                (caller, parameters, replies) ->
                         replies.last(
                                 Map.of(
                                         "items",
@@ -498,7 +528,8 @@ class GateHeldTest {
         other.put("operation", "approve\nall");
         daemon.method(
                 "HeldItems",
-                (parameters, replies) -> replies.last(Map.of("items", List.of(other))));
+                Allowed.OWNER,
+                (caller, parameters, replies) -> replies.last(Map.of("items", List.of(other))));
 
         try (Gate gate = new Gate(daemon.socketPath())) {
             assertThatThrownBy(() -> gate.heldItems(null))
@@ -514,7 +545,8 @@ class GateHeldTest {
         final List<Map<String, Object>> asked = new CopyOnWriteArrayList<>();
         daemon.method(
                 "DecideItem",
-                (parameters, replies) -> {
+                Allowed.OWNER,
+                (caller, parameters, replies) -> {
                     asked.add(parameters);
                     replies.last(Map.of());
                 });
@@ -554,7 +586,8 @@ class GateHeldTest {
     void saysARefusalWithoutItsItemInTheDaemonsWords() {
         daemon.method(
                 "DecideItem",
-                (parameters, replies) -> {
+                Allowed.OWNER,
+                (caller, parameters, replies) -> {
                     throw new VarlinkException(Gate.INTERFACE + ".Lapsed", Map.of());
                 });
 
@@ -576,7 +609,8 @@ class GateHeldTest {
     void refusesAnUnknownDirection() {
         daemon.method(
                 "HeldItems",
-                (parameters, replies) ->
+                Allowed.OWNER,
+                (caller, parameters, replies) ->
                         replies.last(Map.of("items", List.of(item("1", "sideways", null)))));
 
         try (Gate gate = new Gate(daemon.socketPath())) {
@@ -593,7 +627,8 @@ class GateHeldTest {
         final AtomicReference<Map<String, Object>> asked = new AtomicReference<>();
         daemon.method(
                 "DecideItem",
-                (parameters, replies) -> {
+                Allowed.OWNER,
+                (caller, parameters, replies) -> {
                     asked.set(parameters);
                     replies.last(Map.of());
                 });
@@ -623,7 +658,8 @@ class GateHeldTest {
         final List<Map<String, Object>> asked = new CopyOnWriteArrayList<>();
         daemon.method(
                 "DecideItem",
-                (parameters, replies) -> {
+                Allowed.OWNER,
+                (caller, parameters, replies) -> {
                     asked.add(parameters);
                     replies.last(Map.of());
                 });
@@ -653,7 +689,8 @@ class GateHeldTest {
     void saysEachRefusalInWords(String reason, String words) {
         daemon.method(
                 "DecideItem",
-                (parameters, replies) -> {
+                Allowed.OWNER,
+                (caller, parameters, replies) -> {
                     throw new VarlinkException(Gate.INTERFACE + "." + reason, Map.of("id", "7"));
                 });
 
@@ -679,7 +716,8 @@ class GateHeldTest {
     void watchesEachTasksHeldCount() {
         daemon.method(
                 "Watch",
-                (parameters, replies) -> {
+                Allowed.OWNER,
+                (caller, parameters, replies) -> {
                     assertThat(replies.streaming()).as("whether the stream was asked for").isTrue();
                     replies.more(Map.of("tasks", List.of(task("a", 0), task("b", 1))));
                     replies.last(Map.of("tasks", List.of(task("a", 2), task("b", 1))));
@@ -701,7 +739,8 @@ class GateHeldTest {
     void handsOverAnUnknownCount() {
         daemon.method(
                 "Watch",
-                (parameters, replies) ->
+                Allowed.OWNER,
+                (caller, parameters, replies) ->
                         replies.last(
                                 Map.of(
                                         "tasks",
@@ -725,7 +764,8 @@ class GateHeldTest {
     void refusesAHeldCountThatIsNoCount() {
         daemon.method(
                 "Watch",
-                (parameters, replies) ->
+                Allowed.OWNER,
+                (caller, parameters, replies) ->
                         replies.last(
                                 Map.of(
                                         "tasks",

@@ -24,6 +24,7 @@ import org.fuin.porelo.intellij.sarif.Note;
 import org.fuin.porelo.intellij.sarif.NoteReader;
 import org.fuin.porelo.intellij.sarif.Page;
 import org.fuin.porelo.intellij.sarif.SarifRefusedException;
+import org.fuin.porelo.wire.varlink.Allowed;
 import org.fuin.porelo.wire.varlink.VarlinkServer;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
@@ -349,7 +350,8 @@ class ReadReviewTest {
         try (VarlinkServer daemon = new VarlinkServer(dir.resolve("d.sock"), Gate.INTERFACE)) {
             daemon.method(
                     "Comments",
-                    (parameters, replies) -> {
+                    Allowed.OWNER,
+                    (caller, parameters, replies) -> {
                         calls.add(parameters);
                         replies.last(Map.of("sarif", "owner"));
                     });
@@ -387,7 +389,10 @@ class ReadReviewTest {
     void aPushWithTwoRunsReadsItsThreadsOnce() throws Exception {
         try (VarlinkServer daemon = new VarlinkServer(dir.resolve("d.sock"), Gate.INTERFACE)) {
             // As the daemon does: the push's threads, whatever else the call names.
-            daemon.method("Comments", (parameters, replies) -> replies.last(Map.of("sarif", "t1")));
+            daemon.method(
+                    "Comments",
+                    Allowed.OWNER,
+                    (caller, parameters, replies) -> replies.last(Map.of("sarif", "t1")));
             final ReviewSummary.Run one =
                     new ReviewSummary.Run("r1", "task", "task", "complete", 1, 1);
             final ReviewSummary.Run two =
@@ -417,7 +422,8 @@ class ReadReviewTest {
                 new VarlinkServer(dir.resolve("p" + System.nanoTime() + ".sock"), Gate.INTERFACE)) {
             daemon.method(
                     "Comments",
-                    (parameters, replies) -> {
+                    Allowed.OWNER,
+                    (caller, parameters, replies) -> {
                         final Object cursor = parameters.get("cursor");
                         final int index = cursor == null ? 0 : Integer.parseInt((String) cursor);
                         replies.last(
@@ -448,7 +454,8 @@ class ReadReviewTest {
                 new VarlinkServer(dir.resolve("porelod.sock"), Gate.INTERFACE)) {
             daemon.method(
                     "Review",
-                    (parameters, replies) ->
+                    Allowed.OWNER,
+                    (caller, parameters, replies) ->
                             replies.last(
                                     Map.of(
                                             "diff",
@@ -510,7 +517,8 @@ class ReadReviewTest {
                 new VarlinkServer(dir.resolve("porelod.sock"), Gate.INTERFACE)) {
             daemon.method(
                     "Review",
-                    (parameters, replies) ->
+                    Allowed.OWNER,
+                    (caller, parameters, replies) ->
                             replies.last(
                                     Map.of(
                                             "diff",
@@ -523,7 +531,10 @@ class ReadReviewTest {
                                             List.of(
                                                     rankedFile("src/A.java", "A", "ORDINARY"),
                                                     rankedFile("notes.txt", "M", "ORDINARY")))));
-            daemon.method("Comments", (parameters, replies) -> replies.last(Map.of("sarif", page)));
+            daemon.method(
+                    "Comments",
+                    Allowed.OWNER,
+                    (caller, parameters, replies) -> replies.last(Map.of("sarif", page)));
             Thread.ofVirtual().start(daemon);
 
             final ReadReview.Read read =
@@ -576,7 +587,8 @@ class ReadReviewTest {
                 new VarlinkServer(dir.resolve("porelod.sock"), Gate.INTERFACE)) {
             daemon.method(
                     "Review",
-                    (parameters, replies) -> {
+                    Allowed.OWNER,
+                    (caller, parameters, replies) -> {
                         throw new org.fuin.porelo.wire.varlink.VarlinkException(
                                 Gate.INTERFACE + ".MovedSinceReview",
                                 Map.of("name", "app", "reviewed", mirror.pushed, "now", BASE));
@@ -610,7 +622,10 @@ class ReadReviewTest {
     void aCancelledReadOfTheThreadsEndsTheRead() {
         try (VarlinkServer daemon =
                 new VarlinkServer(dir.resolve("porelod.sock"), Gate.INTERFACE)) {
-            daemon.method("Comments", (parameters, replies) -> replies.last(Map.of("sarif", "{}")));
+            daemon.method(
+                    "Comments",
+                    Allowed.OWNER,
+                    (caller, parameters, replies) -> replies.last(Map.of("sarif", "{}")));
             try (Gate gate = startedGate(daemon)) {
                 Thread.currentThread().interrupt();
                 try {

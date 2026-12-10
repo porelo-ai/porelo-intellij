@@ -14,6 +14,7 @@ import org.fuin.porelo.intellij.gate.PendingPush;
 import org.fuin.porelo.intellij.gate.Rejected;
 import org.fuin.porelo.intellij.gate.Waiting;
 import org.fuin.porelo.intellij.machine.Machine;
+import org.fuin.porelo.wire.varlink.Allowed;
 import org.fuin.porelo.wire.varlink.VarlinkException;
 import org.fuin.porelo.wire.varlink.VarlinkServer;
 import org.junit.jupiter.api.AfterEach;
@@ -58,7 +59,8 @@ class DecideTest {
     void aTakenBranchOffersTheNextName() {
         daemon.method(
                 "Approve",
-                (parameters, replies) -> {
+                Allowed.OWNER,
+                (caller, parameters, replies) -> {
                     throw new VarlinkException(
                             Gate.INTERFACE + ".BranchExists",
                             Map.of("branch", "porelo/app", "at", "4d2e9a1"));
@@ -79,7 +81,8 @@ class DecideTest {
     void forwardsTheCommitShown() {
         daemon.method(
                 "Approve",
-                (parameters, replies) -> {
+                Allowed.OWNER,
+                (caller, parameters, replies) -> {
                     asked.set(parameters);
                     replies.last(
                             Map.of(
@@ -120,7 +123,8 @@ class DecideTest {
     void aMovedPushForwardsNothing() {
         daemon.method(
                 "Approve",
-                (parameters, replies) -> {
+                Allowed.OWNER,
+                (caller, parameters, replies) -> {
                     throw new VarlinkException(
                             Gate.INTERFACE + ".MovedSinceReview",
                             Map.of("name", "app", "reviewed", COMMIT, "now", NOW));
@@ -142,7 +146,8 @@ class DecideTest {
     void anotherRefusalIsThrown() {
         daemon.method(
                 "Approve",
-                (parameters, replies) -> {
+                Allowed.OWNER,
+                (caller, parameters, replies) -> {
                     throw new VarlinkException(
                             Gate.INTERFACE + ".SecondPersonNeeded", Map.of("name", "app"));
                 });
@@ -158,7 +163,8 @@ class DecideTest {
     void rejectsWithTheReason() {
         daemon.method(
                 "Reject",
-                (parameters, replies) -> {
+                Allowed.OWNER,
+                (caller, parameters, replies) -> {
                     asked.set(parameters);
                     replies.last(Map.of("rejected", "app", "told", false));
                 });
@@ -187,16 +193,21 @@ class DecideTest {
     void closesTheGate() {
         daemon.method(
                 "Approve",
-                (parameters, replies) -> {
+                Allowed.OWNER,
+                (caller, parameters, replies) -> {
                     throw new VarlinkException(
                             Gate.INTERFACE + ".BranchExists",
                             Map.of("branch", "porelo/app", "at", "4d2e9a1"));
                 });
         daemon.method(
                 "Reject",
-                (parameters, replies) -> replies.last(Map.of("rejected", "app", "told", true)));
+                Allowed.OWNER,
+                (caller, parameters, replies) ->
+                        replies.last(Map.of("rejected", "app", "told", true)));
         daemon.method(
-                "Projects", (parameters, replies) -> replies.last(Map.of("projects", List.of())));
+                "Projects",
+                Allowed.OWNER,
+                (caller, parameters, replies) -> replies.last(Map.of("projects", List.of())));
         final List<Gate> opened = new java.util.ArrayList<>();
         final Decide decide =
                 new Decide(
@@ -223,11 +234,14 @@ class DecideTest {
     void aDecisionStandsWhenTheCloseFails() {
         daemon.method(
                 "Approve",
-                (parameters, replies) ->
+                Allowed.OWNER,
+                (caller, parameters, replies) ->
                         replies.last(Map.of("forwarded", "app", "branch", "porelo/app")));
         daemon.method(
                 "Reject",
-                (parameters, replies) -> replies.last(Map.of("rejected", "app", "told", true)));
+                Allowed.OWNER,
+                (caller, parameters, replies) ->
+                        replies.last(Map.of("rejected", "app", "told", true)));
         final List<Gate> closed = new CopyOnWriteArrayList<>();
         final Decide failingClose =
                 new Decide(

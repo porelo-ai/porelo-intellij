@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import org.fuin.porelo.wire.LimitFactors;
+import org.fuin.porelo.wire.varlink.Allowed;
 import org.fuin.porelo.wire.varlink.VarlinkException;
 import org.fuin.porelo.wire.varlink.VarlinkServer;
 import org.junit.jupiter.api.AfterEach;
@@ -60,7 +61,8 @@ class GateTest {
     void readsProjects() {
         daemon.method(
                 "Projects",
-                (parameters, replies) ->
+                Allowed.OWNER,
+                (caller, parameters, replies) ->
                         replies.last(
                                 Map.of(
                                         "projects",
@@ -130,7 +132,8 @@ class GateTest {
     void watchesTheProjects() {
         daemon.method(
                 "WatchProjects",
-                (parameters, replies) -> {
+                Allowed.OWNER,
+                (caller, parameters, replies) -> {
                     assertThat(replies.streaming()).as("whether the stream was asked for").isTrue();
                     replies.more(Map.of("projects", List.of(project("one", 0))));
                     replies.more(Map.of("projects", List.of(project("one", 1))));
@@ -151,7 +154,8 @@ class GateTest {
     void aCutStreamIsAFailure() {
         daemon.method(
                 "WatchProjects",
-                (parameters, replies) -> {
+                Allowed.OWNER,
+                (caller, parameters, replies) -> {
                     replies.more(Map.of("projects", List.of(project("one", 0))));
                     throw new IllegalStateException("gone");
                 });
@@ -189,7 +193,8 @@ class GateTest {
     void readsWhatWaitsNewestFirst() {
         daemon.method(
                 "Pending",
-                (parameters, replies) -> {
+                Allowed.OWNER,
+                (caller, parameters, replies) -> {
                     asked.set(parameters);
                     replies.last(
                             Map.of(
@@ -224,7 +229,8 @@ class GateTest {
     void readsAReview() {
         daemon.method(
                 "Review",
-                (parameters, replies) ->
+                Allowed.OWNER,
+                (caller, parameters, replies) ->
                         replies.last(
                                 Map.of(
                                         "diff",
@@ -283,7 +289,8 @@ class GateTest {
     void aReviewOfAGoneTaskAskedNothingKnown() {
         daemon.method(
                 "Review",
-                (parameters, replies) ->
+                Allowed.OWNER,
+                (caller, parameters, replies) ->
                         replies.last(Map.of("diff", "", "log", "", "files", List.of())));
 
         try (Gate gate = new Gate(daemon.socketPath())) {
@@ -300,7 +307,8 @@ class GateTest {
         // 0.4.2~snapshot.268.
         daemon.method(
                 "Approve",
-                (parameters, replies) -> {
+                Allowed.OWNER,
+                (caller, parameters, replies) -> {
                     asked.set(parameters);
                     replies.last(Map.of("forwarded", "app", "branch", "main"));
                 });
@@ -333,12 +341,14 @@ class GateTest {
     void refusesABlankEndUnkept(String blank) {
         daemon.method(
                 "Approve",
-                (parameters, replies) ->
+                Allowed.OWNER,
+                (caller, parameters, replies) ->
                         replies.last(
                                 Map.of("forwarded", "app", "branch", "main", "endUnkept", blank)));
         daemon.method(
                 "Reject",
-                (parameters, replies) ->
+                Allowed.OWNER,
+                (caller, parameters, replies) ->
                         replies.last(Map.of("rejected", "app", "told", true, "endUnkept", blank)));
 
         try (Gate gate = new Gate(daemon.socketPath())) {
@@ -366,7 +376,8 @@ class GateTest {
         answer.put("forwarded", "app");
         answer.put("branch", "main");
         answer.put(field, blank);
-        daemon.method("Approve", (parameters, replies) -> replies.last(answer));
+        daemon.method(
+                "Approve", Allowed.OWNER, (caller, parameters, replies) -> replies.last(answer));
 
         try (Gate gate = new Gate(daemon.socketPath())) {
             assertThatThrownBy(() -> gate.approve("porelo", "core", "app", "main", COMMIT))
@@ -381,7 +392,8 @@ class GateTest {
     void refusesABlankPullRequest() {
         daemon.method(
                 "Approve",
-                (parameters, replies) ->
+                Allowed.OWNER,
+                (caller, parameters, replies) ->
                         replies.last(
                                 Map.of("forwarded", "app", "branch", "main", "pullRequest", " ")));
 
@@ -399,7 +411,8 @@ class GateTest {
     void approveHandsOverThePullRequest() {
         daemon.method(
                 "Approve",
-                (parameters, replies) ->
+                Allowed.OWNER,
+                (caller, parameters, replies) ->
                         replies.last(
                                 Map.of(
                                         "forwarded",
@@ -425,7 +438,8 @@ class GateTest {
     void aPushThatMovedIsRefused() {
         daemon.method(
                 "Approve",
-                (parameters, replies) -> {
+                Allowed.OWNER,
+                (caller, parameters, replies) -> {
                     throw new VarlinkException(
                             Gate.INTERFACE + ".MovedSinceReview",
                             Map.of(
@@ -455,7 +469,8 @@ class GateTest {
     void aTakenBranchIsRefusedInWords() {
         daemon.method(
                 "Approve",
-                (parameters, replies) -> {
+                Allowed.OWNER,
+                (caller, parameters, replies) -> {
                     throw new VarlinkException(
                             Gate.INTERFACE + ".BranchExists",
                             Map.of("branch", "porelo/app", "at", "4d2e9a1"));
@@ -484,7 +499,8 @@ class GateTest {
     void aTakenBranchWithoutItsFieldsIsSaidAsIs() {
         daemon.method(
                 "Approve",
-                (parameters, replies) -> {
+                Allowed.OWNER,
+                (caller, parameters, replies) -> {
                     throw new VarlinkException(
                             Gate.INTERFACE + ".BranchExists", Map.of("branch", "porelo/app"));
                 });
@@ -517,7 +533,8 @@ class GateTest {
     void rejectsWithAReason() {
         daemon.method(
                 "Reject",
-                (parameters, replies) -> {
+                Allowed.OWNER,
+                (caller, parameters, replies) -> {
                     asked.set(parameters);
                     replies.last(Map.of("rejected", "app", "told", false));
                 });
@@ -538,7 +555,8 @@ class GateTest {
     void handsOverAnEndNotKept() {
         daemon.method(
                 "Approve",
-                (parameters, replies) ->
+                Allowed.OWNER,
+                (caller, parameters, replies) ->
                         replies.last(
                                 Map.of(
                                         "forwarded",
@@ -549,7 +567,8 @@ class GateTest {
                                         "Approved, but its task's end could not be kept.")));
         daemon.method(
                 "Reject",
-                (parameters, replies) ->
+                Allowed.OWNER,
+                (caller, parameters, replies) ->
                         replies.last(
                                 Map.of(
                                         "rejected",
@@ -579,12 +598,14 @@ class GateTest {
     void refusesAnEndUnkeptThatIsNoText() {
         daemon.method(
                 "Approve",
-                (parameters, replies) ->
+                Allowed.OWNER,
+                (caller, parameters, replies) ->
                         replies.last(
                                 Map.of("forwarded", "app", "branch", "main", "endUnkept", true)));
         daemon.method(
                 "Reject",
-                (parameters, replies) ->
+                Allowed.OWNER,
+                (caller, parameters, replies) ->
                         replies.last(Map.of("told", true, "endUnkept", List.of("x"))));
 
         try (Gate gate = new Gate(daemon.socketPath())) {
@@ -604,7 +625,8 @@ class GateTest {
     void anotherRefusalNamesTheError() {
         daemon.method(
                 "Pending",
-                (parameters, replies) -> {
+                Allowed.OWNER,
+                (caller, parameters, replies) -> {
                     throw new VarlinkException(
                             Gate.INTERFACE + ".NoSuchProject", Map.of("project", "gone"));
                 });
@@ -620,7 +642,10 @@ class GateTest {
     @Test
     @DisplayName("An answer without a field the plugin reads is refused, never read as empty")
     void anAnswerWithoutAFieldIsRefused() {
-        daemon.method("Pending", (parameters, replies) -> replies.last(Map.of("mirror", "/m/c")));
+        daemon.method(
+                "Pending",
+                Allowed.OWNER,
+                (caller, parameters, replies) -> replies.last(Map.of("mirror", "/m/c")));
 
         try (Gate gate = new Gate(daemon.socketPath())) {
             assertThatThrownBy(() -> gate.pending("porelo", "core"))
@@ -649,7 +674,8 @@ class GateTest {
                 new java.util.concurrent.CountDownLatch(1);
         daemon.method(
                 "Projects",
-                (parameters, replies) -> {
+                Allowed.OWNER,
+                (caller, parameters, replies) -> {
                     try {
                         released.await();
                     } catch (InterruptedException ex) {
@@ -673,56 +699,55 @@ class GateTest {
     @DisplayName(
             "A repository without 'own', or with a count no int holds, is refused, never read as not the project's or as nothing waiting")
     void aRepositoryReadWrongIsRefused() {
+        final AtomicReference<Map<String, Object>> answer =
+                new AtomicReference<>(
+                        Map.of(
+                                "projects",
+                                List.of(
+                                        Map.of(
+                                                "name",
+                                                "porelo",
+                                                "pending",
+                                                1,
+                                                "repositories",
+                                                List.of(
+                                                        Map.of(
+                                                                "name",
+                                                                "core",
+                                                                "upstream",
+                                                                "u",
+                                                                "pending",
+                                                                1))))));
         daemon.method(
                 "Projects",
-                (parameters, replies) ->
-                        replies.last(
-                                Map.of(
-                                        "projects",
-                                        List.of(
-                                                Map.of(
-                                                        "name",
-                                                        "porelo",
-                                                        "pending",
-                                                        1,
-                                                        "repositories",
-                                                        List.of(
-                                                                Map.of(
-                                                                        "name",
-                                                                        "core",
-                                                                        "upstream",
-                                                                        "u",
-                                                                        "pending",
-                                                                        1)))))));
+                Allowed.OWNER,
+                (caller, parameters, replies) -> replies.last(answer.get()));
         try (Gate gate = new Gate(daemon.socketPath())) {
             assertThatThrownBy(gate::projects)
                     .as("a repository without 'own'")
                     .isInstanceOf(GateException.class)
                     .hasMessageContaining("'own'");
         }
-        daemon.method(
-                "Projects",
-                (parameters, replies) ->
-                        replies.last(
+        answer.set(
+                Map.of(
+                        "projects",
+                        List.of(
                                 Map.of(
-                                        "projects",
+                                        "name",
+                                        "porelo",
+                                        "pending",
+                                        1,
+                                        "repositories",
                                         List.of(
                                                 Map.of(
                                                         "name",
-                                                        "porelo",
+                                                        "core",
+                                                        "own",
+                                                        true,
+                                                        "upstream",
+                                                        "u",
                                                         "pending",
-                                                        1,
-                                                        "repositories",
-                                                        List.of(
-                                                                Map.of(
-                                                                        "name",
-                                                                        "core",
-                                                                        "own",
-                                                                        true,
-                                                                        "upstream",
-                                                                        "u",
-                                                                        "pending",
-                                                                        4_294_967_296L)))))));
+                                                        4_294_967_296L))))));
         try (Gate gate = new Gate(daemon.socketPath())) {
             assertThatThrownBy(gate::projects)
                     .as("a count of 2^32, which an int would read as 0")
@@ -764,7 +789,8 @@ class GateTest {
     void readsTheFactorsFromTheLimitsLine() {
         daemon.method(
                 "Limits",
-                (parameters, replies) ->
+                Allowed.OWNER,
+                (caller, parameters, replies) ->
                         replies.last(
                                 Map.of(
                                         "line",
@@ -792,7 +818,8 @@ class GateTest {
     void waitsOnLaterAnswersByTheServicesFactor() {
         daemon.method(
                 "Limits",
-                (parameters, replies) ->
+                Allowed.OWNER,
+                (caller, parameters, replies) ->
                         replies.last(
                                 Map.of(
                                         "line",
@@ -805,7 +832,7 @@ class GateTest {
                                         1.0,
                                         "retries",
                                         1.0)));
-        daemon.method("Projects", (parameters, replies) -> {});
+        daemon.method("Projects", Allowed.OWNER, (caller, parameters, replies) -> {});
 
         try (Gate gate = new Gate(daemon.socketPath())) {
             gate.limits();
@@ -827,13 +854,15 @@ class GateTest {
         final Duration late = Duration.ofSeconds(31);
         daemon.method(
                 "Projects",
-                (parameters, replies) -> {
+                Allowed.OWNER,
+                (caller, parameters, replies) -> {
                     pause(late);
                     replies.last(Map.of("projects", List.of()));
                 });
         daemon.method(
                 "Approve",
-                (parameters, replies) -> {
+                Allowed.OWNER,
+                (caller, parameters, replies) -> {
                     pause(late);
                     replies.last(Map.of("forwarded", COMMIT, "branch", "main"));
                 });
@@ -855,7 +884,7 @@ class GateTest {
     @DisplayName(
             "A connection opened with a machine's last factors waits on its first answer by them")
     void waitsOnTheFirstAnswerByTheFactorsGiven() {
-        daemon.method("Projects", (parameters, replies) -> {});
+        daemon.method("Projects", Allowed.OWNER, (caller, parameters, replies) -> {});
 
         try (Gate gate = new Gate(daemon.socketPath(), LimitFactors.parse("services=0.1"))) {
             assertThatThrownBy(gate::projects)
@@ -869,8 +898,8 @@ class GateTest {
     @DisplayName(
             "An approval or rejection the client's own deadline ends is said in the gate's words, as a read the gate's deadline ends")
     void theClientsDeadlineIsSaidInTheGatesWords() {
-        daemon.method("Approve", (parameters, replies) -> {});
-        daemon.method("Reject", (parameters, replies) -> {});
+        daemon.method("Approve", Allowed.OWNER, (caller, parameters, replies) -> {});
+        daemon.method("Reject", Allowed.OWNER, (caller, parameters, replies) -> {});
 
         // An approval and a rejection wait only on the client's deadline, here 3 s.
         try (Gate gate =
@@ -894,7 +923,8 @@ class GateTest {
     void refusesABrokenLimitsLine() {
         daemon.method(
                 "Limits",
-                (parameters, replies) ->
+                Allowed.OWNER,
+                (caller, parameters, replies) ->
                         replies.last(
                                 Map.of(
                                         "line",
@@ -919,7 +949,10 @@ class GateTest {
     @Test
     @DisplayName("A daemon that answers no limits line is refused")
     void refusesAnAnswerWithoutTheLine() {
-        daemon.method("Limits", (parameters, replies) -> replies.last(Map.of("services", 1.0)));
+        daemon.method(
+                "Limits",
+                Allowed.OWNER,
+                (caller, parameters, replies) -> replies.last(Map.of("services", 1.0)));
 
         try (Gate gate = new Gate(daemon.socketPath())) {
             assertThatThrownBy(gate::limits)
@@ -933,10 +966,14 @@ class GateTest {
     @DisplayName(
             "A limits line that leaves a factor out is refused: porelod writes all four, and one left out would be read as 1.0")
     void refusesALimitsLineWithoutAllFour() {
+        final AtomicReference<String> answer = new AtomicReference<>("");
+        daemon.method(
+                "Limits",
+                Allowed.OWNER,
+                (caller, parameters, replies) -> replies.last(Map.of("line", answer.get())));
         for (final String line :
                 List.of("", "services=2.0", "services=1.0,machines=1.0,polling=1.0")) {
-            daemon.method("Limits", (parameters, replies) -> replies.last(Map.of("line", line)));
-
+            answer.set(line);
             try (Gate gate = new Gate(daemon.socketPath())) {
                 assertThatThrownBy(gate::limits)
                         .as("the line '" + line + "'")
@@ -999,10 +1036,14 @@ class GateTest {
             "A review whose files come in pages is read to its last file, each page asked for the commit listed")
     void readsEveryPageOfAReviewsFiles() {
         final List<Map<String, Object>> pages = new java.util.ArrayList<>();
-        daemon.method("Review", (parameters, replies) -> replies.last(pagedReview(3, 1)));
+        daemon.method(
+                "Review",
+                Allowed.OWNER,
+                (caller, parameters, replies) -> replies.last(pagedReview(3, 1)));
         daemon.method(
                 "ReviewPage",
-                (parameters, replies) -> {
+                Allowed.OWNER,
+                (caller, parameters, replies) -> {
                     pages.add(parameters);
                     final int from = ((Number) parameters.get("from")).intValue();
                     replies.last(
@@ -1034,10 +1075,14 @@ class GateTest {
     @Test
     @DisplayName("Pages that leave a file out are refused, never shown as the whole review")
     void refusesPagesThatLeaveAFileOut() {
-        daemon.method("Review", (parameters, replies) -> replies.last(pagedReview(3, 1)));
+        daemon.method(
+                "Review",
+                Allowed.OWNER,
+                (caller, parameters, replies) -> replies.last(pagedReview(3, 1)));
         daemon.method(
                 "ReviewPage",
-                (parameters, replies) -> replies.last(Map.of("files", List.of(file("b")))));
+                Allowed.OWNER,
+                (caller, parameters, replies) -> replies.last(Map.of("files", List.of(file("b")))));
 
         try (Gate gate = new Gate(daemon.socketPath())) {
             assertThatThrownBy(() -> gate.review("porelo", "core", "app", COMMIT))
@@ -1052,10 +1097,14 @@ class GateTest {
     void refusesAPageWithoutAFile() {
         final java.util.concurrent.atomic.AtomicInteger pages =
                 new java.util.concurrent.atomic.AtomicInteger();
-        daemon.method("Review", (parameters, replies) -> replies.last(pagedReview(3, 1)));
+        daemon.method(
+                "Review",
+                Allowed.OWNER,
+                (caller, parameters, replies) -> replies.last(pagedReview(3, 1)));
         daemon.method(
                 "ReviewPage",
-                (parameters, replies) ->
+                Allowed.OWNER,
+                (caller, parameters, replies) ->
                         // After a hundred empty pages it ends, so a loop shows as a wrong answer.
                         replies.last(
                                 pages.incrementAndGet() < 100
@@ -1077,7 +1126,8 @@ class GateTest {
     void refusesAReviewThatSaysItHasMoreFilesThanItSent() {
         daemon.method(
                 "Review",
-                (parameters, replies) ->
+                Allowed.OWNER,
+                (caller, parameters, replies) ->
                         replies.last(
                                 Map.of(
                                         "diff",
@@ -1112,10 +1162,14 @@ class GateTest {
     @Test
     @DisplayName("A page that starts elsewhere than where the files read so far end is refused")
     void refusesAPageThatDoesNotFollowOn() {
-        daemon.method("Review", (parameters, replies) -> replies.last(pagedReview(3, 1)));
+        daemon.method(
+                "Review",
+                Allowed.OWNER,
+                (caller, parameters, replies) -> replies.last(pagedReview(3, 1)));
         daemon.method(
                 "ReviewPage",
-                (parameters, replies) ->
+                Allowed.OWNER,
+                (caller, parameters, replies) ->
                         replies.last(Map.of("files", List.of(file("b")), "next", 1)));
 
         try (Gate gate = new Gate(daemon.socketPath())) {
@@ -1130,10 +1184,14 @@ class GateTest {
     @DisplayName(
             "A push that moved while its pages were read is refused as moved, naming the commit now")
     void refusesAReviewWhosePushMovedBetweenPages() {
-        daemon.method("Review", (parameters, replies) -> replies.last(pagedReview(2, 1)));
+        daemon.method(
+                "Review",
+                Allowed.OWNER,
+                (caller, parameters, replies) -> replies.last(pagedReview(2, 1)));
         daemon.method(
                 "ReviewPage",
-                (parameters, replies) -> {
+                Allowed.OWNER,
+                (caller, parameters, replies) -> {
                     throw new VarlinkException(
                             Gate.INTERFACE + ".MovedSinceReview",
                             Map.of(
@@ -1164,11 +1222,13 @@ class GateTest {
                 new java.util.concurrent.atomic.AtomicInteger();
         daemon.method(
                 "Review",
-                (parameters, replies) ->
+                Allowed.OWNER,
+                (caller, parameters, replies) ->
                         replies.last(Map.of("diff", "", "log", "", "files", List.of(file("a")))));
         daemon.method(
                 "ReviewPage",
-                (parameters, replies) -> {
+                Allowed.OWNER,
+                (caller, parameters, replies) -> {
                     pages.incrementAndGet();
                     replies.last(Map.of("files", List.of()));
                 });
