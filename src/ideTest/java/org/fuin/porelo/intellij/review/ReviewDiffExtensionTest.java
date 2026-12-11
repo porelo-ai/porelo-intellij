@@ -32,6 +32,7 @@ import java.util.List;
 import java.util.function.BooleanSupplier;
 import javax.swing.JComponent;
 import javax.swing.text.JTextComponent;
+import org.fuin.porelo.intellij.ui.UiNames;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -303,7 +304,7 @@ class ReviewDiffExtensionTest {
                     ((CodeReviewComponentInlayRenderer) inlay.getRenderer()).getComponent();
             for (final JTextComponent text :
                     UIUtil.findComponentsOfType(view, JTextComponent.class)) {
-                if (ThreadView.TEXT.equals(text.getName())) {
+                if (UiNames.THREAD_TEXT.id().equals(text.getName())) {
                     texts.add(text.getText());
                 }
             }

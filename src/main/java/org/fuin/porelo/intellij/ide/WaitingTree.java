@@ -8,8 +8,6 @@ import com.intellij.openapi.actionSystem.ActionUpdateThread;
 import com.intellij.openapi.actionSystem.AnActionEvent;
 import com.intellij.openapi.actionSystem.DefaultActionGroup;
 import com.intellij.openapi.application.ApplicationManager;
-import com.intellij.openapi.project.DumbAwareAction;
-import com.intellij.openapi.project.DumbAwareToggleAction;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.ui.SimpleToolWindowPanel;
 import com.intellij.ui.ColoredTreeCellRenderer;
@@ -32,6 +30,8 @@ import javax.swing.tree.DefaultTreeModel;
 import javax.swing.tree.TreePath;
 import javax.swing.tree.TreeSelectionModel;
 import org.fuin.porelo.intellij.gate.Waiting;
+import org.fuin.porelo.intellij.ui.NamedButtons;
+import org.fuin.porelo.intellij.ui.UiNames;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -63,6 +63,11 @@ final class WaitingTree extends SimpleToolWindowPanel {
     WaitingTree(Project project, Disposable parent) {
         super(true, true);
         this.project = project;
+        UiNames.WAITING.on(this);
+        UiNames.WAITING_TREE.on(tree);
+        tree.getAccessibleContext().setAccessibleName("Waiting pushes");
+        UiNames.WAITING_STATE.on(state);
+        state.getAccessibleContext().setAccessibleName("Machines that did not answer");
         tree.setRootVisible(false);
         tree.setShowsRootHandles(true);
         tree.getSelectionModel().setSelectionMode(TreeSelectionModel.SINGLE_TREE_SELECTION);
@@ -100,7 +105,8 @@ final class WaitingTree extends SimpleToolWindowPanel {
     private JComponent toolbar() {
         final DefaultActionGroup actions = new DefaultActionGroup();
         actions.add(
-                new DumbAwareAction(
+                new NamedButtons.Action(
+                        UiNames.WAITING_READ_AGAIN,
                         "Read Again",
                         "Ask every machine again what waits",
                         AllIcons.Actions.Refresh) {
@@ -115,7 +121,8 @@ final class WaitingTree extends SimpleToolWindowPanel {
                     }
                 });
         actions.add(
-                new DumbAwareToggleAction(
+                new NamedButtons.Toggle(
+                        UiNames.WAITING_BY_MACHINE,
                         "Group by Machine",
                         "Show what waits under the machine it waits on",
                         AllIcons.Actions.GroupBy) {

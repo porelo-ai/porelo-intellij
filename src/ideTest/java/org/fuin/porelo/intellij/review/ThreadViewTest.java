@@ -11,6 +11,7 @@ import java.util.List;
 import javax.swing.JComponent;
 import javax.swing.plaf.basic.BasicHTML;
 import javax.swing.text.JTextComponent;
+import org.fuin.porelo.intellij.ui.UiNames;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -46,7 +47,7 @@ class ThreadViewTest {
                                 .as("whether the person can type into a thread")
                                 .isFalse();
                     }
-                    assertThat(texts(view, ThreadView.TEXT))
+                    assertThat(texts(view, UiNames.THREAD_TEXT.id()))
                             .as("the text drawn")
                             .containsExactly(text);
                 });
@@ -74,10 +75,10 @@ class ThreadViewTest {
                                                     new CommentThread.Said(
                                                             "task t", null, forged))));
 
-                    assertThat(texts(view, ThreadView.WHO))
+                    assertThat(texts(view, UiNames.THREAD_WHO.id()))
                             .as("the writer lines, the plugin's words alone")
                             .containsExactly("owner account", "task t");
-                    assertThat(texts(view, ThreadView.TEXT))
+                    assertThat(texts(view, UiNames.THREAD_TEXT.id()))
                             .as("each note's text, in an area of its own")
                             .containsExactly("Please rename this.", forged);
                 });
@@ -104,15 +105,15 @@ class ThreadViewTest {
                                             .toList())
                             .as("the areas, in order")
                             .containsExactly(
-                                    ThreadView.WHO,
-                                    ThreadView.MARK,
-                                    ThreadView.TEXT,
-                                    ThreadView.WHO,
-                                    ThreadView.TEXT);
-                    assertThat(texts(view, ThreadView.MARK))
+                                    UiNames.THREAD_WHO.id(),
+                                    UiNames.THREAD_MARK.id(),
+                                    UiNames.THREAD_TEXT.id(),
+                                    UiNames.THREAD_WHO.id(),
+                                    UiNames.THREAD_TEXT.id());
+                    assertThat(texts(view, UiNames.THREAD_MARK.id()))
                             .as("the mark, in the plugin's words alone")
                             .containsExactly("Unsigned.");
-                    assertThat(texts(view, ThreadView.TEXT))
+                    assertThat(texts(view, UiNames.THREAD_TEXT.id()))
                             .as("each note's text, in an area of its own")
                             .containsExactly(text, "y");
                     for (final JTextComponent area :

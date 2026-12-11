@@ -6,18 +6,10 @@ import java.awt.Font;
 import javax.swing.BoxLayout;
 import javax.swing.JComponent;
 import javax.swing.JPanel;
+import org.fuin.porelo.intellij.ui.UiNames;
 
 /** How a thread is drawn after its lines. */
 public final class ThreadView {
-
-    /** The name of the area that says who wrote a note. */
-    public static final String WHO = "porelo.thread.who";
-
-    /** The name of the area that says what Porelo marks about a note. */
-    public static final String MARK = "porelo.thread.mark";
-
-    /** The name of the area that holds what a note says. */
-    public static final String TEXT = "porelo.thread.text";
 
     private ThreadView() {}
 
@@ -47,16 +39,16 @@ public final class ThreadView {
         view.setOpaque(false);
         for (final CommentThread.Said said : notes) {
             final JBTextArea who = area(said.who());
-            who.setName(WHO);
+            UiNames.THREAD_WHO.on(who);
             who.setFont(who.getFont().deriveFont(Font.BOLD));
             final JBTextArea text = area(said.text());
-            text.setName(TEXT);
+            UiNames.THREAD_TEXT.on(text);
             text.setBorder(JBUI.Borders.emptyLeft(16));
             view.add(who);
             final String marked = said.mark();
             if (marked != null) {
                 final JBTextArea mark = area(marked);
-                mark.setName(MARK);
+                UiNames.THREAD_MARK.on(mark);
                 view.add(mark);
             }
             view.add(text);

@@ -7,7 +7,6 @@ import com.intellij.openapi.progress.ProgressIndicator;
 import com.intellij.openapi.progress.ProgressManager;
 import com.intellij.openapi.progress.Task;
 import com.intellij.openapi.project.Project;
-import com.intellij.openapi.ui.Messages;
 import org.fuin.porelo.intellij.gate.Rejected;
 import org.fuin.porelo.intellij.gate.Waiting;
 import org.fuin.porelo.intellij.usecase.Decide;
@@ -33,9 +32,7 @@ final class Decisions {
 
     private static void approve(
             Project project, Waiting.Entry entry, Runnable done, String why, String offered) {
-        final String branch =
-                Messages.showInputDialog(
-                        project, approveQuestion(why, entry), "Approve", null, offered, null);
+        final @Nullable String branch = Ask.branch(project, approveQuestion(why, entry), offered);
         if (branch == null || branch.isBlank()) {
             return;
         }
@@ -71,9 +68,10 @@ final class Decisions {
     }
 
     /**
-     * Returns the Approve dialog's question. A dialog renders its text as markup when it starts
-     * with {@code <html>}, so it always starts with words of the plugin's own; the daemon's words
-     * and the agent's subject are shown as they are.
+     * Returns the Approve dialog's question. A dialog that renders its text as markup when it
+     * starts with {@code <html>} would read it so, so it always starts with words of the plugin's
+     * own, beside the dialog showing it as plain text; the daemon's words and the agent's subject
+     * are shown as they are.
      *
      * @param why The daemon's words why the branch offered before was not taken, or empty.
      * @param entry The push.
@@ -113,8 +111,7 @@ final class Decisions {
      * @param done Runs on the UI thread once the push was dropped.
      */
     static void reject(Project project, Waiting.Entry entry, Runnable done) {
-        final String reason =
-                Messages.showInputDialog(project, rejectQuestion(entry), "Reject", null);
+        final @Nullable String reason = Ask.reason(project, rejectQuestion(entry));
         if (reason == null || reason.isBlank()) {
             return;
         }

@@ -61,3 +61,70 @@ machine's daemon answers them once per connection.
   asks. A fetch into your own repository, which comes from no one machine, waits by their largest `services`
   factor.
 - **A daemon that answers no limits line** naming all four factors is not read.
+
+## Names for end-to-end tests
+
+Every control an end-to-end test acts on or reads carries a fixed name, so a test drives the plugin through
+JetBrains' IDE Starter and its Driver without searching for visible words. The names below and the two action ids
+are a contract with porelo-journeys: either side changes them only after both agreed.
+
+- **The name is the Swing component's name** (`Component.getName()`), which the Driver's XPath reads as `@name`:
+  `//div[@name='porelo.held.tree']`. The accessible name stays words, which screen readers read.
+- **Each name is `porelo.<view>.<control>`**, in lower camel case after the prefix. It never follows the visible
+  text, the IDE's language or the layout.
+- **A name marked as repeating stands once for each item**: a held item's decision buttons, one fetch button per
+  open project, and each note of a thread. Every other name stands once in its view.
+- **A tab is chosen by an action**, `Porelo.ShowWaiting` or `Porelo.ShowHeld`, which opens the tool window at the
+  tab that holds that panel, never by the tab's title. Only the selected tab's controls are in the Swing tree.
+- **A tree's rows are data, not controls**: a test finds a push or a held item by the texts it made itself (a push's
+  name, an item's text) among the tree's texts.
+- **The decision buttons of a held item** exist only while the item is chosen, and only the decisions its direction
+  offers: release and refuse for an outgoing item, pass and dismiss for an incoming one.
+
+| View | Name | What it is | Repeats |
+|---|---|---|---|
+| Waiting tab | `porelo.waiting` | the tab's panel | |
+| | `porelo.waiting.tree` | the tree of waiting pushes | |
+| | `porelo.waiting.state` | the line that says which machines did not answer | |
+| | `porelo.waiting.readAgain` | the toolbar button Read Again | |
+| | `porelo.waiting.byMachine` | the toolbar button Group by Machine | |
+| Held tab | `porelo.held` | the tab's panel | |
+| | `porelo.held.tree` | the tree of held items | |
+| | `porelo.held.facts` | the chosen item's facts, or the hint to choose one | |
+| | `porelo.held.text` | the chosen item's exact text | |
+| | `porelo.held.replaces` | what the proposed replacement replaces | |
+| | `porelo.held.suggestion` | the proposed replacement | |
+| | `porelo.held.state` | what the last decision came to, and which machines did not answer | |
+| | `porelo.held.readAgain` | the toolbar button Read Again | |
+| | `porelo.held.release` | the button Release | yes |
+| | `porelo.held.refuse` | the button Refuse | yes |
+| | `porelo.held.pass` | the button Pass | yes |
+| | `porelo.held.dismiss` | the button Dismiss | yes |
+| Review | `porelo.review` | the review's editor | |
+| | `porelo.review.files` | the tree of changed files | |
+| | `porelo.review.diff` | the diff of the chosen file | |
+| | `porelo.review.header` | what the push is, and what its task was asked | |
+| | `porelo.review.moved` | the warning that the push moved to another commit, hidden until it did | |
+| | `porelo.review.movedReadAgain` | that warning's link Read Again | |
+| | `porelo.review.gone` | the warning that the push was decided elsewhere, hidden until it was | |
+| | `porelo.review.goneClose` | that warning's link Close | |
+| | `porelo.review.unread` | the warning that the threads could not be read, shown only then | |
+| | `porelo.review.unplaced` | the threads that stand at no line, shown only when there are some | |
+| | `porelo.review.approve` | the toolbar button Approve | |
+| | `porelo.review.reject` | the toolbar button Reject | |
+| | `porelo.review.readAgain` | the toolbar button Read Again | |
+| | `porelo.review.fetchInto` | the toolbar button that fetches the push into an open project | yes |
+| Thread | `porelo.thread.who` | who wrote a note | yes |
+| | `porelo.thread.mark` | what Porelo marks about a note | yes |
+| | `porelo.thread.text` | what a note says | yes |
+| Approve dialog | `porelo.approve.question` | the question | |
+| | `porelo.approve.branch` | the branch to forward onto | |
+| | `porelo.approve.ok` | the button OK | |
+| | `porelo.approve.cancel` | the button Cancel | |
+| Reject dialog | `porelo.reject.question` | the question | |
+| | `porelo.reject.reason` | the reason the task is told | |
+| | `porelo.reject.ok` | the button OK | |
+| | `porelo.reject.cancel` | the button Cancel | |
+| Approving unread threads | `porelo.approveUnread.question` | the question before approving a push whose threads could not be read | |
+| | `porelo.approveUnread.yes` | the button Yes | |
+| | `porelo.approveUnread.no` | the button No | |

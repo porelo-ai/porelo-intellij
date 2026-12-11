@@ -8,17 +8,13 @@ import com.intellij.openapi.actionSystem.AnActionEvent;
 import com.intellij.openapi.actionSystem.DefaultActionGroup;
 import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.application.ModalityState;
-import com.intellij.openapi.project.DumbAwareAction;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.ui.SimpleToolWindowPanel;
-import com.intellij.openapi.wm.ToolWindow;
-import com.intellij.openapi.wm.ToolWindowManager;
 import com.intellij.ui.ColoredTreeCellRenderer;
 import com.intellij.ui.JBSplitter;
 import com.intellij.ui.SimpleTextAttributes;
 import com.intellij.ui.components.JBScrollPane;
 import com.intellij.ui.components.JBTextArea;
-import com.intellij.ui.content.Content;
 import com.intellij.ui.treeStructure.Tree;
 import com.intellij.util.ui.JBUI;
 import com.intellij.util.ui.tree.TreeUtil;
@@ -36,6 +32,8 @@ import javax.swing.tree.DefaultTreeModel;
 import javax.swing.tree.TreePath;
 import javax.swing.tree.TreeSelectionModel;
 import org.fuin.porelo.intellij.gate.HeldItem;
+import org.fuin.porelo.intellij.ui.NamedButtons;
+import org.fuin.porelo.intellij.ui.UiNames;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -48,7 +46,7 @@ final class HeldPanel extends SimpleToolWindowPanel {
 
     private static final long serialVersionUID = 1L;
 
-    /** The tab's name, by which a notification selects it. */
+    /** The tab's title. */
     static final String TAB = "Held";
 
     private final DefaultMutableTreeNode root = new DefaultMutableTreeNode();
@@ -108,6 +106,19 @@ final class HeldPanel extends SimpleToolWindowPanel {
 
     HeldPanel(Disposable parent) {
         super(true, true);
+        UiNames.HELD.on(this);
+        UiNames.HELD_TREE.on(tree).getAccessibleContext().setAccessibleName("Held items");
+        UiNames.HELD_FACTS.on(facts).getAccessibleContext().setAccessibleName("Held item facts");
+        UiNames.HELD_TEXT.on(text).getAccessibleContext().setAccessibleName("Held item text");
+        UiNames.HELD_REPLACES
+                .on(replaces)
+                .getAccessibleContext()
+                .setAccessibleName("What the proposed text replaces");
+        UiNames.HELD_SUGGESTION
+                .on(suggestion)
+                .getAccessibleContext()
+                .setAccessibleName("Proposed text");
+        UiNames.HELD_STATE.on(state).getAccessibleContext().setAccessibleName("Held items state");
         tree.setRootVisible(false);
         tree.setShowsRootHandles(true);
         tree.getSelectionModel().setSelectionMode(TreeSelectionModel.SINGLE_TREE_SELECTION);
@@ -160,24 +171,14 @@ final class HeldPanel extends SimpleToolWindowPanel {
      * @param project The project whose window shows it.
      */
     static void show(Project project) {
-        final @Nullable ToolWindow window =
-                ToolWindowManager.getInstance(project).getToolWindow("Porelo");
-        if (window == null) {
-            return;
-        }
-        window.activate(
-                () -> {
-                    final @Nullable Content tab = window.getContentManager().findContent(TAB);
-                    if (tab != null) {
-                        window.getContentManager().setSelectedContent(tab);
-                    }
-                });
+        PoreloTabs.show(project, HeldPanel.class);
     }
 
     private JComponent toolbar() {
         final DefaultActionGroup actions = new DefaultActionGroup();
         actions.add(
-                new DumbAwareAction(
+                new NamedButtons.Action(
+                        UiNames.HELD_READ_AGAIN,
                         "Read Again",
                         "Ask every machine again what its tasks hold",
                         AllIcons.Actions.Refresh) {
@@ -197,7 +198,8 @@ final class HeldPanel extends SimpleToolWindowPanel {
         return bar.getComponent();
     }
 
-    private void show(Held held) {
+    // Package-private for the test that builds the tab with an item shown.
+    void show(Held held) {
         final @Nullable Chosen before = chosen;
         rebuilding = true;
         root.removeAllChildren();
@@ -308,7 +310,7 @@ final class HeldPanel extends SimpleToolWindowPanel {
             suggestion.setText(replacement == null ? "" : replacement);
             suggestion.setCaretPosition(0);
             for (final HeldItem.Decision decision : one.item().decisions()) {
-                final JButton button = new JButton(decision.label());
+                final JButton button = name(decision).on(new JButton(decision.label()));
                 button.setEnabled(!deciding);
                 button.addActionListener(event -> decide(one, decision));
                 buttons.add(button);
@@ -349,6 +351,15 @@ final class HeldPanel extends SimpleToolWindowPanel {
                                             },
                                             ModalityState.any());
                         });
+    }
+
+    private static UiNames name(HeldItem.Decision decision) {
+        return switch (decision) {
+            case RELEASE -> UiNames.HELD_RELEASE;
+            case REFUSE -> UiNames.HELD_REFUSE;
+            case PASS -> UiNames.HELD_PASS;
+            case DISMISS -> UiNames.HELD_DISMISS;
+        };
     }
 
     private static String done(HeldItem.Decision decision) {

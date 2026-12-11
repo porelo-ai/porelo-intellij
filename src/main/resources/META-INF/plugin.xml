@@ -21,6 +21,14 @@
         <diff.DiffExtension implementation="org.fuin.porelo.intellij.review.ReviewDiffExtension"/>
     </extensions>
 
+    <actions>
+        <!-- Open the tool window at a tab chosen by its panel, never by its title; an end-to-end test uses these ids. -->
+        <action id="Porelo.ShowWaiting" class="org.fuin.porelo.intellij.ide.PoreloTabs$ShowWaiting"
+                text="Show Porelo Waiting Pushes" description="Open the Porelo tool window at the pushes that wait"/>
+        <action id="Porelo.ShowHeld" class="org.fuin.porelo.intellij.ide.PoreloTabs$ShowHeld"
+                text="Show Porelo Held Items" description="Open the Porelo tool window at the items held for your decision"/>
+    </actions>
+
     <applicationListeners>
         <listener class="org.fuin.porelo.intellij.ide.PoreloStartup" topic="com.intellij.ide.AppLifecycleListener"/>
     </applicationListeners>

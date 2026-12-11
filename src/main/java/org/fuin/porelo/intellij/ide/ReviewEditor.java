@@ -17,9 +17,7 @@ import com.intellij.openapi.fileEditor.FileEditor;
 import com.intellij.openapi.fileEditor.FileEditorManager;
 import com.intellij.openapi.fileEditor.FileEditorState;
 import com.intellij.openapi.fileTypes.FileTypeManager;
-import com.intellij.openapi.project.DumbAwareAction;
 import com.intellij.openapi.project.Project;
-import com.intellij.openapi.ui.Messages;
 import com.intellij.openapi.util.UserDataHolderBase;
 import com.intellij.openapi.vcs.FilePath;
 import com.intellij.openapi.vcs.changes.ByteBackedContentRevision;
@@ -51,6 +49,8 @@ import org.fuin.porelo.intellij.gate.Waiting;
 import org.fuin.porelo.intellij.review.ReviewContext;
 import org.fuin.porelo.intellij.review.ThreadView;
 import org.fuin.porelo.intellij.review.Threads;
+import org.fuin.porelo.intellij.ui.NamedButtons;
+import org.fuin.porelo.intellij.ui.UiNames;
 import org.fuin.porelo.intellij.usecase.ReadReview;
 import org.jspecify.annotations.Nullable;
 
@@ -116,19 +116,28 @@ final class ReviewEditor extends UserDataHolderBase implements FileEditor {
                 first = change;
             }
         }
+        UiNames.REVIEW.on(component);
+        UiNames.REVIEW_MOVED.on(moved);
+        UiNames.REVIEW_GONE.on(gone);
         tree = new SimpleAsyncChangesBrowser(project, false, false);
+        UiNames.REVIEW_FILES
+                .on(tree.getViewer())
+                .getAccessibleContext()
+                .setAccessibleName("Changed files");
         tree.setChangeNodeDecorator(new FarReaching());
         tree.setChangesToDisplay(changes);
         diff = DiffManager.getInstance().createRequestPanel(project, this, null);
+        UiNames.REVIEW_DIFF.on(diff.getComponent());
         tree.getViewer().addSelectionListener(this::showSelected, this);
         final JBSplitter split = new JBSplitter(false, "porelo.review.split", 0.3f);
         split.setFirstComponent(tree);
         split.setSecondComponent(diff.getComponent());
-        moved.createActionLabel("Read Again", this::readAgain);
+        UiNames.REVIEW_MOVED_READ_AGAIN.on(moved.createActionLabel("Read Again", this::readAgain));
         moved.setVisible(false);
         // Nothing of it is left to read.
         gone.setText("This push no longer waits: it was decided elsewhere.");
-        gone.createActionLabel("Close", () -> closeEvery(project, entry));
+        UiNames.REVIEW_GONE_CLOSE.on(
+                gone.createActionLabel("Close", () -> closeEvery(project, entry)));
         gone.setVisible(false);
         final JPanel lines = new JPanel(new BorderLayout());
         lines.add(moved, BorderLayout.NORTH);
@@ -209,6 +218,7 @@ final class ReviewEditor extends UserDataHolderBase implements FileEditor {
         final DefaultActionGroup actions = new DefaultActionGroup();
         actions.add(
                 decision(
+                        UiNames.REVIEW_APPROVE,
                         "Approve",
                         "Forward exactly " + shortId(entry.push().commit()) + ", the commit shown",
                         AllIcons.Actions.Checked,
@@ -219,6 +229,7 @@ final class ReviewEditor extends UserDataHolderBase implements FileEditor {
                         }));
         actions.add(
                 decision(
+                        UiNames.REVIEW_REJECT,
                         "Reject",
                         "Drop this push and tell its task why",
                         AllIcons.Actions.Cancel,
@@ -226,6 +237,7 @@ final class ReviewEditor extends UserDataHolderBase implements FileEditor {
         for (final IntoProjects.Target target : file.into()) {
             actions.add(
                     new Act(
+                            UiNames.REVIEW_FETCH_INTO,
                             target.label(),
                             "Fetch this push into "
                                     + target.project().getName()
@@ -237,6 +249,7 @@ final class ReviewEditor extends UserDataHolderBase implements FileEditor {
         }
         actions.add(
                 new Act(
+                        UiNames.REVIEW_READ_AGAIN,
                         "Read Again",
                         "Read this push again from its machine",
                         AllIcons.Actions.Refresh,
@@ -271,6 +284,7 @@ final class ReviewEditor extends UserDataHolderBase implements FileEditor {
                                                 ? ""
                                                 : "<br>Asked: " + Notices.escaped(asked))
                                 + "</html>");
+        UiNames.REVIEW_HEADER.on(what);
         what.setBorder(JBUI.Borders.empty(4, 8));
         final JPanel header = new JPanel(new BorderLayout());
         header.add(bar.getComponent(), BorderLayout.WEST);
@@ -288,14 +302,7 @@ final class ReviewEditor extends UserDataHolderBase implements FileEditor {
      * unseen; one whose threads were read is approved without asking.
      */
     private boolean approvesUnread(ReadReview.Read read) {
-        return read.unread() == null
-                || Messages.showYesNoDialog(
-                                project,
-                                "The threads of this push could not be read, so a comment on it"
-                                        + " may stand unseen. Approve it anyway?",
-                                "Approve Unread Threads",
-                                Messages.getWarningIcon())
-                        == Messages.YES;
+        return read.unread() == null || Ask.approveUnread(project);
     }
 
     /**
@@ -318,18 +325,22 @@ final class ReviewEditor extends UserDataHolderBase implements FileEditor {
                                     + " stand unseen: "
                                     + unread);
             said.setForeground(com.intellij.ui.JBColor.RED);
-            list.add(said);
+            list.add(UiNames.REVIEW_UNREAD.on(said));
         }
         if (!panel.isEmpty()) {
+            final JPanel unplaced = UiNames.REVIEW_UNPLACED.on(new JPanel());
+            unplaced.setLayout(new javax.swing.BoxLayout(unplaced, javax.swing.BoxLayout.Y_AXIS));
+            unplaced.setOpaque(false);
             final var title = ThreadView.area("Threads not at a line: " + panel.size());
             title.setFont(title.getFont().deriveFont(java.awt.Font.BOLD));
-            list.add(title);
+            unplaced.add(title);
             for (final ReadReview.Discussion discussion : panel) {
-                list.add(ThreadView.area(String.valueOf(discussion.unplaced())));
+                unplaced.add(ThreadView.area(String.valueOf(discussion.unplaced())));
                 final JComponent notes = ThreadView.of(ReviewThreads.said(discussion.notes()));
                 notes.setBorder(JBUI.Borders.emptyLeft(16));
-                list.add(notes);
+                unplaced.add(notes);
             }
+            list.add(unplaced);
         }
         list.setBorder(JBUI.Borders.empty(4, 8));
         final var scroll = new com.intellij.ui.components.JBScrollPane(list);
@@ -552,30 +563,32 @@ final class ReviewEditor extends UserDataHolderBase implements FileEditor {
      * Makes one of the two decisions: read beside its icon, where the other actions keep theirs as
      * tooltips, and enabled only while what is shown still waits.
      */
-    private Act decision(String text, String description, javax.swing.Icon icon, Runnable run) {
-        final Act act = new Act(text, description, icon, run, () -> decidable);
+    private Act decision(
+            UiNames name, String text, String description, javax.swing.Icon icon, Runnable run) {
+        final Act act = new Act(name, text, description, icon, run, () -> decidable);
         act.getTemplatePresentation().putClientProperty(ActionUtil.SHOW_TEXT_IN_TOOLBAR, true);
         return act;
     }
 
     /** One toolbar button of the review. */
-    private static final class Act extends DumbAwareAction {
+    private static final class Act extends NamedButtons.Action {
 
         private final Runnable run;
 
         private final BooleanSupplier enabled;
 
-        Act(String text, String description, javax.swing.Icon icon, Runnable run) {
-            this(text, description, icon, run, () -> true);
+        Act(UiNames name, String text, String description, javax.swing.Icon icon, Runnable run) {
+            this(name, text, description, icon, run, () -> true);
         }
 
         Act(
+                UiNames name,
                 String text,
                 String description,
                 javax.swing.Icon icon,
                 Runnable run,
                 BooleanSupplier enabled) {
-            super(text, description, icon);
+            super(name, text, description, icon);
             this.run = run;
             this.enabled = enabled;
         }
