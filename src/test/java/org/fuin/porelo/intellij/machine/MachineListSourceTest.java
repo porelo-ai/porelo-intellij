@@ -1,13 +1,7 @@
 package org.fuin.porelo.intellij.machine;
 
-import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
-import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.tngtech.archunit.core.domain.JavaClass;
-import com.tngtech.archunit.core.domain.JavaClasses;
-import com.tngtech.archunit.core.importer.ClassFileImporter;
-import com.tngtech.archunit.core.importer.ImportOption;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -27,26 +21,6 @@ import org.junit.jupiter.api.io.TempDir;
 class MachineListSourceTest {
 
     @TempDir Path dir;
-
-    private static final JavaClasses MAIN =
-            new ClassFileImporter()
-                    .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
-                    .importPackages("org.fuin.porelo.intellij");
-
-    @Test
-    @DisplayName("No class of the plugin reads the machine list through porelo-wire")
-    void noClassUsesPoreloWiresMachineList() {
-        // A guard that reads no class passes forever: assert that it reads the one that lists.
-        assertThat(MAIN.stream().map(JavaClass::getSimpleName))
-                .as("the classes read")
-                .contains("Machines");
-
-        noClasses()
-                .should()
-                .dependOnClassesThat(resideInAPackage("org.fuin.porelo.wire.machines.."))
-                .because("the machine list is porelo-connections', not porelo's")
-                .check(MAIN);
-    }
 
     @Test
     @DisplayName("A machine kept only in the window's old frontend.json is not listed")

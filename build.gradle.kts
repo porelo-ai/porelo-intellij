@@ -363,6 +363,9 @@ tasks.test {
     inputs.files(tasks.named<Zip>("buildPlugin").flatMap { it.archiveFile }).withPropertyName("pluginZip")
     systemProperty("porelo.updatePlugins", updatePluginsXml.get().outputs.files.singleFile.absolutePath)
     systemProperty("porelo.version", version.toString())
+    // The Porelo modules the plugin is built and shipped with, which the test of its relations holds its rule to.
+    systemProperty("porelo.modules", listOf(configurations.implementation, configurations.compileOnly, configurations.runtimeOnly)
+        .flatMap { it.get().dependencies }.filter { it.group == "org.fuin.porelo" }.joinToString(",") { it.name })
     systemProperty("porelo.zip", tasks.named<Zip>("buildPlugin").get().archiveFile.get().asFile.absolutePath)
 }
 
