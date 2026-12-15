@@ -38,6 +38,15 @@ class PackageRelationsTest {
                     "porelo-wire", "org.fuin.porelo.wire..",
                     "porelo-connections", "org.fuin.porelo.connections..");
 
+    /**
+     * Main code alone: the platform's Gradle plugin instruments the test classes into a folder that
+     * ArchUnit's own option takes for main code.
+     */
+    private static final ImportOption MAIN_CODE =
+            location ->
+                    ImportOption.Predefined.DO_NOT_INCLUDE_TESTS.includes(location)
+                            && !location.contains("/instrumentTestCode/");
+
     @Test
     void usesOnlyThePackagesOfWhatItsBuildDeclares() {
         rule().check(imported());
@@ -81,15 +90,6 @@ class PackageRelationsTest {
                 .because(
                         "a module uses only the Porelo packages of the modules its build declares");
     }
-
-    /**
-     * Main code alone: the platform's Gradle plugin instruments the test classes into a folder that
-     * ArchUnit's own option takes for main code.
-     */
-    private static final ImportOption MAIN_CODE =
-            location ->
-                    ImportOption.Predefined.DO_NOT_INCLUDE_TESTS.includes(location)
-                            && !location.contains("/instrumentTestCode/");
 
     /** The main classes, and the planted test classes named. */
     private static JavaClasses imported(final Class<?>... planted) {
