@@ -242,7 +242,7 @@ class ReadReviewTest {
     @DisabledOnOs(
             value = OS.WINDOWS,
             disabledReason =
-                    "its stand-in daemon, porelo-wire's VarlinkServer, makes its socket owner-only with POSIX permissions, which Windows has not")
+                    "its stand-in daemon, porelo-wire-varlink's VarlinkServer, makes its socket owner-only with POSIX permissions, which Windows has not")
     void aRefusedPageLeavesEveryThreadOut() throws Exception {
         final ReadReview.Comments comments =
                 readPages(
@@ -266,7 +266,7 @@ class ReadReviewTest {
     @DisabledOnOs(
             value = OS.WINDOWS,
             disabledReason =
-                    "its stand-in daemon, porelo-wire's VarlinkServer, makes its socket owner-only with POSIX permissions, which Windows has not")
+                    "its stand-in daemon, porelo-wire-varlink's VarlinkServer, makes its socket owner-only with POSIX permissions, which Windows has not")
     void anIncompleteReadIsLeftOutAndSaid() throws Exception {
         final ReadReview.Comments cut =
                 readPages(
@@ -299,7 +299,7 @@ class ReadReviewTest {
     @DisabledOnOs(
             value = OS.WINDOWS,
             disabledReason =
-                    "its stand-in daemon, porelo-wire's VarlinkServer, makes its socket owner-only with POSIX permissions, which Windows has not")
+                    "its stand-in daemon, porelo-wire-varlink's VarlinkServer, makes its socket owner-only with POSIX permissions, which Windows has not")
     void anItemSentTwiceIsRefused() throws Exception {
         final ReadReview.Comments comments =
                 readPages(
@@ -343,7 +343,7 @@ class ReadReviewTest {
     @DisabledOnOs(
             value = OS.WINDOWS,
             disabledReason =
-                    "its stand-in daemon, porelo-wire's VarlinkServer, makes its socket owner-only with POSIX permissions, which Windows has not")
+                    "its stand-in daemon, porelo-wire-varlink's VarlinkServer, makes its socket owner-only with POSIX permissions, which Windows has not")
     void aPushWithoutRunsReadsItsThreads() throws Exception {
         final java.util.List<Map<String, Object>> calls =
                 java.util.Collections.synchronizedList(new java.util.ArrayList<>());
@@ -385,7 +385,7 @@ class ReadReviewTest {
     @DisabledOnOs(
             value = OS.WINDOWS,
             disabledReason =
-                    "its stand-in daemon, porelo-wire's VarlinkServer, makes its socket owner-only with POSIX permissions, which Windows has not")
+                    "its stand-in daemon, porelo-wire-varlink's VarlinkServer, makes its socket owner-only with POSIX permissions, which Windows has not")
     void aPushWithTwoRunsReadsItsThreadsOnce() throws Exception {
         try (VarlinkServer daemon = new VarlinkServer(dir.resolve("d.sock"), Gate.INTERFACE)) {
             // As the daemon does: the push's threads, whatever else the call names.
@@ -445,7 +445,7 @@ class ReadReviewTest {
     @DisabledOnOs(
             value = OS.WINDOWS,
             disabledReason =
-                    "its stand-in daemon, porelo-wire's VarlinkServer, makes its socket owner-only with POSIX permissions, which Windows has not")
+                    "its stand-in daemon, porelo-wire-varlink's VarlinkServer, makes its socket owner-only with POSIX permissions, which Windows has not")
     @DisplayName(
             "A review is read whole: the daemon's ranking, both sides of each file from the cache in the daemon's order, and why its threads were not read")
     void readsAReviewWhole() throws Exception {
@@ -500,7 +500,7 @@ class ReadReviewTest {
     @DisabledOnOs(
             value = OS.WINDOWS,
             disabledReason =
-                    "its stand-in daemon, porelo-wire's VarlinkServer, makes its socket owner-only with POSIX permissions, which Windows has not")
+                    "its stand-in daemon, porelo-wire-varlink's VarlinkServer, makes its socket owner-only with POSIX permissions, which Windows has not")
     @DisplayName(
             "A review page in the daemon's SARIF is read and each thread placed on its side, or in the panel when the file has no such lines")
     void placesTheThreadsOfARealPage() throws Exception {
@@ -578,7 +578,7 @@ class ReadReviewTest {
     @DisabledOnOs(
             value = OS.WINDOWS,
             disabledReason =
-                    "its stand-in daemon, porelo-wire's VarlinkServer, makes its socket owner-only with POSIX permissions, which Windows has not")
+                    "its stand-in daemon, porelo-wire-varlink's VarlinkServer, makes its socket owner-only with POSIX permissions, which Windows has not")
     @DisplayName(
             "A push that moved while its review was read is said as Moved, naming what it holds now, and nothing is fetched")
     void aPushThatMovedIsSaid() throws Exception {
@@ -616,7 +616,7 @@ class ReadReviewTest {
     @DisabledOnOs(
             value = OS.WINDOWS,
             disabledReason =
-                    "its stand-in daemon, porelo-wire's VarlinkServer, makes its socket owner-only with POSIX permissions, which Windows has not")
+                    "its stand-in daemon, porelo-wire-varlink's VarlinkServer, makes its socket owner-only with POSIX permissions, which Windows has not")
     @DisplayName(
             "A read of the threads that is cancelled ends the read, never a review whose threads read as unread")
     void aCancelledReadOfTheThreadsEndsTheRead() {

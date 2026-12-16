@@ -31,7 +31,7 @@ import org.junit.jupiter.api.io.TempDir;
 @DisabledOnOs(
         value = OS.WINDOWS,
         disabledReason =
-                "its stand-in daemon, porelo-wire's VarlinkServer, makes its socket owner-only with POSIX permissions, which Windows has not")
+                "its stand-in daemon, porelo-wire-varlink's VarlinkServer, makes its socket owner-only with POSIX permissions, which Windows has not")
 class RelayTest {
 
     private static final Path CONFIG = Path.of("/home/dev/.config/porelo/ssh/build1.conf");

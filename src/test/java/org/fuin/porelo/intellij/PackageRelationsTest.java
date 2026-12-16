@@ -35,7 +35,8 @@ class PackageRelationsTest {
     /** Each Porelo artifact the build declares outside test scope, with its packages. */
     private static final Map<String, String> ALLOWED =
             Map.of(
-                    "porelo-wire", "org.fuin.porelo.wire..",
+                    "porelo-wire", "org.fuin.porelo.wire",
+                    "porelo-wire-varlink", "org.fuin.porelo.wire.varlink..",
                     "porelo-connections", "org.fuin.porelo.connections..");
 
     /**

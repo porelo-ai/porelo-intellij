@@ -106,8 +106,10 @@ dependencies {
         testFramework(TestFrameworkType.Platform, configurationName = ideTest.implementationConfigurationName)
         testFramework(TestFrameworkType.JUnit5, configurationName = ideTest.implementationConfigurationName)
     }
-    // The daemon's contract is spoken with the client that defines it, bundled with the plugin.
+    // The daemon's contract is spoken with Porelo's own Varlink client, bundled with the plugin with the
+    // porelo-wire it builds on, whose records the plugin reads too.
     implementation(libs.porelo.wire)
+    implementation(libs.porelo.wire.varlink)
     // The person's machine list is porelo-connections', read with its own reader, bundled likewise.
     implementation(libs.porelo.connections)
     compileOnly(libs.jspecify)
@@ -124,8 +126,8 @@ dependencies {
     "ideTestRuntimeOnly"(libs.junit4)
 }
 
-// The zip ships no third-party jar, so none travels without its license: jspecify comes with porelo-wire and porelo-connections, and the IDE
-// carries it itself; compiling and the tests keep it.
+// The zip ships no third-party jar, so none travels without its license: jspecify comes with porelo-wire,
+// porelo-wire-varlink and porelo-connections, and the IDE carries it itself; compiling and the tests keep it.
 configurations.runtimeClasspath {
     exclude(group = "org.jspecify", module = "jspecify")
 }

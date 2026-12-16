@@ -10,7 +10,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * One connection to a machine's daemon, for its gate.
  *
- * <p>Speaks {@code org.fuin.porelo.Tasks1} with {@code porelo-wire}, the client that defines it.
+ * <p>Speaks {@code org.fuin.porelo.Tasks1} with {@code porelo-wire-varlink}, Porelo's own client.
  * Every answer is checked for the fields this plugin reads, and one that lacks them is refused
  * rather than read as empty.
  */
