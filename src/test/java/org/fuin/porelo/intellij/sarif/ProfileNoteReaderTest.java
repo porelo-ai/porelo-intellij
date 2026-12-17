@@ -480,12 +480,11 @@ class ProfileNoteReaderTest {
     @Test
     @DisplayName("A lone surrogate in a text refuses the page")
     void refusesALoneSurrogateInAText() {
-        // Written as its escape, as the daemon sends it: no UTF-8 holds an unpaired surrogate, so
-        // only the escape reaches the reader with the surrogate still in it.
-        final String sarif =
-                changed(page -> text(page, 0, MARK + "\uD800x")).replace("\uD800", "\\uD800");
+        // porelo-wire writes it as its escape, as the daemon sends it: no UTF-8 holds an unpaired
+        // surrogate, so only the escape reaches the reader with the surrogate still in it.
+        final String sarif = changed(page -> text(page, 0, MARK + "\uD800x"));
 
-        assertThat(sarif).as("the page with the escaped surrogate").contains(MARK + "\\uD800x");
+        assertThat(sarif).as("the page with the escaped surrogate").contains(MARK + "\\ud800x");
         refused(sarif, MARK, "text", TEXT_0);
     }
 
