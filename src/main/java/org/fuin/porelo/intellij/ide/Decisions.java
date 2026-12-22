@@ -115,15 +115,38 @@ final class Decisions {
         if (reason == null || reason.isBlank()) {
             return;
         }
+        final String title = "Rejecting " + entry.push().name();
         run(
                 project,
-                "Rejecting " + entry.push().name(),
-                () -> {
-                    final Rejected rejected = decide().reject(entry, reason);
-                    IntoProjects.decided(project, entry, false);
-                    return rejected(rejected);
-                },
+                title,
+                () ->
+                        rejectNow(
+                                decide(),
+                                entry,
+                                reason,
+                                title,
+                                () -> IntoProjects.decided(project, entry, false)),
                 done);
+    }
+
+    /**
+     * Rejects at the gate and updates the person's projects only once the push was dropped: a push
+     * that moved was not, and its review is read again.
+     *
+     * @param decide Decides at the gate.
+     * @param entry The push.
+     * @param reason Why, as the person wrote it.
+     * @param title The task's title, which a failure names.
+     * @param dropped Runs once the push was dropped.
+     * @return The outcome.
+     */
+    static Outcome rejectNow(
+            Decide decide, Waiting.Entry entry, String reason, String title, Runnable dropped) {
+        final Decide.Rejection rejection = decide.reject(entry, reason);
+        if (rejection instanceof Decide.Dropped) {
+            dropped.run();
+        }
+        return rejected(title, rejection);
     }
 
     private interface Call {
@@ -163,29 +186,40 @@ final class Decisions {
                                 forwarded.endUnkept());
                 yield new Outcome(said.text(), said.type(), true);
             }
-            case Decide.Moved moved ->
-                    new Outcome(
-                            Notices.escaped(title + " failed: " + moved.words()),
-                            NotificationType.ERROR,
-                            true);
+            case Decide.Moved moved -> moved(title, moved);
             case Decide.BranchTaken taken -> new Outcome(null, NotificationType.INFORMATION, false);
         };
     }
 
     /**
-     * Returns what a rejection comes to: it is said, and the review closes.
+     * Returns what a rejection comes to: a dropped push is said and closes, and a moved one is an
+     * error that closes since what it holds now has to be read.
      *
-     * @param rejected What the daemon answered.
+     * @param title The task's title, which a failure names.
+     * @param rejection What the daemon answered.
      * @return The outcome.
      */
-    static Outcome rejected(Rejected rejected) {
-        final Said said =
-                new Said(
-                        rejected.told()
-                                ? "Rejected; its task was told"
-                                : "Rejected; its task is gone from the machine and was not told",
-                        rejected.endUnkept());
-        return new Outcome(said.text(), said.type(), true);
+    static Outcome rejected(String title, Decide.Rejection rejection) {
+        return switch (rejection) {
+            case Decide.Dropped dropped -> {
+                final Rejected rejected = dropped.rejected();
+                final Said said =
+                        new Said(
+                                rejected.told()
+                                        ? "Rejected; its task was told"
+                                        : "Rejected; its task is gone from the machine and was"
+                                                + " not told",
+                                rejected.endUnkept());
+                yield new Outcome(said.text(), said.type(), true);
+            }
+            case Decide.Moved moved -> moved(title, moved);
+        };
+    }
+
+    // Nothing was decided, and the review closes, since what the push holds now has to be read.
+    private static Outcome moved(String title, Decide.Moved moved) {
+        return new Outcome(
+                Notices.escaped(title + " failed: " + moved.words()), NotificationType.ERROR, true);
     }
 
     /**

@@ -48,7 +48,7 @@ You want to accept the agent's work, or send it back.
   already holds other work, the plugin says so and offers the next free name.
 - **Reject**: the plugin asks why, and the task that pushed sees your reason.
 
-If the push moved since you read it, *Approve* is refused and the push is shown again.
+If the push moved since you read it, *Approve* and *Reject* are refused and the push is shown again.
 
 ## Decide what a reviewing task holds
 

@@ -171,11 +171,36 @@ class DecideTest {
 
         assertThat(decide().reject(entry(), " Tests are missing\n"))
                 .as("whether the task was told")
-                .isEqualTo(new Rejected(false, null));
+                .isEqualTo(new Decide.Dropped(new Rejected(false, null)));
         assertThat(asked.get())
                 .as("what the daemon was asked")
                 .containsEntry("name", "app")
+                .containsEntry("reviewed", COMMIT)
                 .containsEntry("reason", "Tests are missing");
+    }
+
+    @Test
+    @DisplayName(
+            "A rejection of a push that moved since it was shown drops nothing and names what waits now")
+    void aMovedPushIsNotDropped() {
+        daemon.method(
+                "Reject",
+                Allowed.OWNER,
+                (caller, parameters, replies) -> {
+                    throw new VarlinkException(
+                            Gate.INTERFACE + ".NewerPushWaits",
+                            Map.of("name", "app", "reviewed", COMMIT, "now", NOW));
+                });
+
+        assertThat(decide().reject(entry(), "why"))
+                .as("rejecting a push that moved")
+                .isEqualTo(
+                        new Decide.Moved(
+                                "app moved from "
+                                        + COMMIT
+                                        + " to "
+                                        + NOW
+                                        + " after it was shown; nothing was discarded"));
     }
 
     @Test
@@ -257,7 +282,7 @@ class DecideTest {
                 .isEqualTo(new Decide.Forwarded("app onto porelo/app", null, null));
         assertThat(failingClose.reject(entry(), "why"))
                 .as("the rejection")
-                .isEqualTo(new Rejected(true, null));
+                .isEqualTo(new Decide.Dropped(new Rejected(true, null)));
         assertThat(closed).as("the connections whose close failed").hasSize(2);
     }
 

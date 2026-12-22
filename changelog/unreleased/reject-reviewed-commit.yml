@@ -1,0 +1,2 @@
+title: Reject drops exactly the commit that was shown, and a push that moved since is refused and shown again to be read instead of being dropped
+type: security

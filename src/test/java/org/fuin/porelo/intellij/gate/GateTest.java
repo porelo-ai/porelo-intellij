@@ -357,7 +357,7 @@ class GateTest {
                     .isInstanceOf(GateException.class)
                     .hasMessageContaining("The push went, but")
                     .hasMessageContaining("blank 'endUnkept'");
-            assertThatThrownBy(() -> gate.reject("porelo", "core", "app", "No"))
+            assertThatThrownBy(() -> gate.reject("porelo", "core", "app", COMMIT, "No"))
                     .as("a reject with a blank endUnkept, which says the push was dropped")
                     .isInstanceOf(GateException.class)
                     .hasMessageContaining("Dropped app, but")
@@ -540,13 +540,85 @@ class GateTest {
                 });
 
         try (Gate gate = new Gate(daemon.socketPath())) {
-            assertThat(gate.reject("porelo", "core", "app", "Tests are missing"))
+            assertThat(gate.reject("porelo", "core", "app", COMMIT, "Tests are missing"))
                     .as("whether the task was told, with its end kept")
                     .isEqualTo(new Rejected(false, null));
         }
         assertThat(asked.get())
                 .as("what the daemon was asked")
+                .containsEntry("reviewed", COMMIT)
                 .containsEntry("reason", "Tests are missing");
+    }
+
+    @Test
+    @DisplayName(
+            "A reject of a push that moved after it was shown is refused as NewerPushWaits, naming both commits")
+    void aRejectOfAMovedPushIsRefused() {
+        daemon.method(
+                "Reject",
+                Allowed.OWNER,
+                (caller, parameters, replies) -> {
+                    throw new VarlinkException(
+                            Gate.INTERFACE + ".NewerPushWaits",
+                            Map.of(
+                                    "name",
+                                    "app",
+                                    "reviewed",
+                                    COMMIT,
+                                    "now",
+                                    "0123456789abcdef0123456789abcdef01234567"));
+                });
+
+        try (Gate gate = new Gate(daemon.socketPath())) {
+            assertThatThrownBy(() -> gate.reject("porelo", "core", "app", COMMIT, "No"))
+                    .as("rejecting a push that moved")
+                    .isInstanceOfSatisfying(
+                            NewerPushWaitsException.class,
+                            moved -> {
+                                assertThat(moved.reviewed()).as("what was shown").isEqualTo(COMMIT);
+                                assertThat(moved.now())
+                                        .as("what waits now")
+                                        .isEqualTo("0123456789abcdef0123456789abcdef01234567");
+                                assertThat(moved.getMessage())
+                                        .as("what the person reads")
+                                        .isEqualTo(
+                                                "app moved from "
+                                                        + COMMIT
+                                                        + " to 0123456789abcdef0123456789abcdef01234567"
+                                                        + " after it was shown; nothing was discarded");
+                            });
+        }
+    }
+
+    @Test
+    @DisplayName(
+            "A NewerPushWaits with nothing waiting any more says so, never a commit that is not there")
+    void aRejectWhenNothingWaitsIsRefused() {
+        daemon.method(
+                "Reject",
+                Allowed.OWNER,
+                (caller, parameters, replies) -> {
+                    throw new VarlinkException(
+                            Gate.INTERFACE + ".NewerPushWaits",
+                            Map.of("name", "app", "reviewed", COMMIT));
+                });
+
+        try (Gate gate = new Gate(daemon.socketPath())) {
+            assertThatThrownBy(() -> gate.reject("porelo", "core", "app", COMMIT, "No"))
+                    .as("rejecting a push that no longer waits")
+                    .isInstanceOfSatisfying(
+                            NewerPushWaitsException.class,
+                            moved -> {
+                                assertThat(moved.now()).as("what waits now").isNull();
+                                assertThat(moved.getMessage())
+                                        .as("what the person reads")
+                                        .isEqualTo(
+                                                "app no longer waits as "
+                                                        + COMMIT
+                                                        + ", and nothing waits under that name now;"
+                                                        + " nothing was discarded");
+                            });
+        }
     }
 
     @Test
@@ -586,7 +658,7 @@ class GateTest {
                                     "app onto main",
                                     "Approved, but its task's end could not be kept.",
                                     null));
-            assertThat(gate.reject("porelo", "core", "app", "No"))
+            assertThat(gate.reject("porelo", "core", "app", COMMIT, "No"))
                     .as("a reject whose end could not be kept")
                     .isEqualTo(
                             new Rejected(true, "Rejected, but its task's end could not be kept."));
@@ -613,7 +685,7 @@ class GateTest {
                     .as("an approve answering endUnkept with a flag")
                     .isInstanceOf(GateException.class)
                     .hasMessageContaining("'endUnkept' with no text");
-            assertThatThrownBy(() -> gate.reject("porelo", "core", "app", "No"))
+            assertThatThrownBy(() -> gate.reject("porelo", "core", "app", COMMIT, "No"))
                     .as("a reject answering endUnkept with a list")
                     .isInstanceOf(GateException.class)
                     .hasMessageContaining("'endUnkept' with no text");
@@ -911,7 +983,7 @@ class GateTest {
         }
         try (Gate gate =
                 new Gate(daemon.socketPath(), Duration.ofSeconds(30), Duration.ofSeconds(3))) {
-            assertThatThrownBy(() -> gate.reject("porelo", "core", "app", "why"))
+            assertThatThrownBy(() -> gate.reject("porelo", "core", "app", COMMIT, "why"))
                     .as("a rejection the daemon never answers")
                     .isInstanceOf(GateException.class)
                     .hasMessage("Reject did not answer within 3 s");

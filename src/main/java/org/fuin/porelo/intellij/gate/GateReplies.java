@@ -242,9 +242,11 @@ final class GateReplies {
         }
     }
 
-    Rejected reject(String project, String repository, String name, String reason) {
+    Rejected reject(
+            String project, String repository, String name, String reviewed, String reason) {
         final Map<String, Object> call = parameters(project, repository);
         call.put("name", name);
+        call.put("reviewed", reviewed);
         call.put("reason", reason);
         final Map<String, Object> reply = transport.forward("Reject", call);
         if (!(reply.get("told") instanceof Boolean told)) {

@@ -232,16 +232,21 @@ public final class Gate implements AutoCloseable {
     }
 
     /**
-     * Drops a pending push and tells the task that pushed it why.
+     * Drops a pending push and tells the task that pushed it why, exactly the commit that was
+     * shown.
      *
      * @param project The project's name.
      * @param repository The repository's name.
      * @param name The push's name.
+     * @param reviewed The full commit id the person reviewed.
      * @param reason The person's words, which reach the task.
      * @return Whether the task was told, and whether the push's end was kept.
+     * @throws NewerPushWaitsException If the push under the name is no longer the commit that was
+     *     shown; nothing was discarded or told.
      */
-    public Rejected reject(String project, String repository, String name, String reason) {
-        return replies.reject(project, repository, name, reason);
+    public Rejected reject(
+            String project, String repository, String name, String reviewed, String reason) {
+        return replies.reject(project, repository, name, reviewed, reason);
     }
 
     /**

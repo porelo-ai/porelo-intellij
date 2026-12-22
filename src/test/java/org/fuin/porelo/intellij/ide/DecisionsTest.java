@@ -118,13 +118,29 @@ class DecisionsTest {
     }
 
     @Test
+    @DisplayName(
+            "A rejection of a push that moved is an error in the daemon's words as text and closes its review, so what waits now is read")
+    void aMovedRejectionIsAnErrorAndCloses() {
+        assertThat(Decisions.rejected("Rejecting app", new Decide.Moved("app <b>moved</b>")))
+                .isEqualTo(
+                        new Decisions.Outcome(
+                                "Rejecting app failed: app &lt;b&gt;moved&lt;/b&gt;",
+                                NotificationType.ERROR,
+                                true));
+    }
+
+    @Test
     @DisplayName("A rejection is said, whether its task was told or not, and closes its review")
     void aRejectionIsSaidAndCloses() {
-        assertThat(Decisions.rejected(new Rejected(true, null)))
+        assertThat(
+                        Decisions.rejected(
+                                "Rejecting app", new Decide.Dropped(new Rejected(true, null))))
                 .isEqualTo(
                         new Decisions.Outcome(
                                 "Rejected; its task was told", NotificationType.INFORMATION, true));
-        assertThat(Decisions.rejected(new Rejected(false, null)))
+        assertThat(
+                        Decisions.rejected(
+                                "Rejecting app", new Decide.Dropped(new Rejected(false, null))))
                 .isEqualTo(
                         new Decisions.Outcome(
                                 "Rejected; its task is gone from the machine and was not told",

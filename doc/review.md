@@ -49,8 +49,10 @@ What you do with it is in [Using the plugin](using.md).
 
 - **Approve** forwards exactly the commit that was shown onto the branch named, `porelo/<push>` by default. A
   branch that already holds other work is never forced; the next free name is offered.
-- **A push that moved** since it was shown is refused and shown again to be read.
-- **Reject** asks why, and that reason reaches the task that pushed it.
+- **Reject** asks why, and that reason reaches the task that pushed it. It drops exactly the commit that was
+  shown.
+- **A push that moved** since it was shown is neither forwarded nor dropped: the approval or rejection is refused,
+  and the push is shown again to be read.
 - **Timing:** an approval or rejection waits longer than other answers, since the daemon then pushes to the forge
   (see [Time limits](technical.md#time-limits)).
 

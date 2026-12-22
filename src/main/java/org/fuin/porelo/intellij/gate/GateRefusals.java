@@ -46,6 +46,14 @@ final class GateRefusals {
                     ? new MovedSinceReviewException(name, reviewed, now, "nothing was stored")
                     : new MovedSinceReviewException(name, reviewed, now);
         }
+        if (error.equals(INTERFACE + ".NewerPushWaits")
+                && answer.get("name") instanceof String name
+                && answer.get("reviewed") instanceof String reviewed) {
+            final Object now = answer.get("now");
+            if (now == null || now instanceof String) {
+                return new NewerPushWaitsException(name, reviewed, (String) now);
+            }
+        }
         if (COMMENT_CALLS.contains(method) && error.startsWith(INTERFACE + ".")) {
             final @Nullable ReviewRefusedException refused =
                     commentRefusal(method, error.substring(INTERFACE.length() + 1), answer);
