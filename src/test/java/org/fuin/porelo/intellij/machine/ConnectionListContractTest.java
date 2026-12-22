@@ -14,7 +14,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Stream;
 import org.fuin.porelo.connections.ConnectionList;
-import org.fuin.porelo.wire.Json;
+import org.fuin.porelo.contracts.base.Json;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;

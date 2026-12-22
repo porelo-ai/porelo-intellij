@@ -4,8 +4,7 @@
 
 The Porelo plugin for IntelliJ IDEA: a developer sees an agent's waiting work, reads its diff in IntelliJ's own diff
 windows and approves or rejects it, without anything being checked out, built or run on their computer. It speaks
-the daemon's Varlink contract, `org.fuin.porelo.Tasks1`, through `porelo-wire-varlink`, the Java Varlink client
-`porelo` publishes.
+the daemon's contracts over HTTP through `porelo-contracts-daemon`, the Java clients generated from them.
 
 - **It is built with Gradle and the IntelliJ Platform Gradle Plugin, not Maven**, the one exception to the shared
   build-tool rule; why, and what follows from it, is in `intellij-build`.

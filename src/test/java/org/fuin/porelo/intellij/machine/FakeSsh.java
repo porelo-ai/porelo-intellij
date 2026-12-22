@@ -63,6 +63,11 @@ public final class FakeSsh {
         switch (args[0]) {
             case "forward" -> forward(given);
             case "connect" -> connect(given.getLast());
+            case "chatty" -> {
+                System.err.println("banner ".repeat(3000));
+                System.err.println("Host key verification failed.");
+                System.exit(255);
+            }
             case "refuse" -> {
                 System.err.println("Host key verification failed.");
                 System.exit(255);
@@ -87,7 +92,17 @@ public final class FakeSsh {
             }
             final Thread in =
                     Thread.ofPlatform()
-                            .start(() -> copy(System.in, Channels.newOutputStream(daemon)));
+                            .start(
+                                    () -> {
+                                        copy(System.in, Channels.newOutputStream(daemon));
+                                        try {
+                                            // As the real command: the daemon sees that no call
+                                            // follows, and ends the connection.
+                                            daemon.shutdownOutput();
+                                        } catch (IOException ex) {
+                                            // The daemon ended it first.
+                                        }
+                                    });
             copy(Channels.newInputStream(daemon), System.out);
             in.interrupt();
         }

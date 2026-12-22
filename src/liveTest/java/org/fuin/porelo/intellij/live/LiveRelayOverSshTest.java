@@ -1,10 +1,13 @@
 package org.fuin.porelo.intellij.live;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import org.fuin.porelo.intellij.gate.Gate;
+import org.fuin.porelo.intellij.gate.GateException;
 import org.fuin.porelo.intellij.gate.Project;
 import org.fuin.porelo.intellij.machine.Machine;
 import org.fuin.porelo.intellij.machine.Relay;
@@ -52,5 +55,34 @@ class LiveRelayOverSshTest {
                     .as("the projects read over ssh")
                     .contains(env("PORELO_LIVE_PROJECT"));
         }
+    }
+
+    @Test
+    @DisplayName(
+            "Two calls and a stream follow each other on one connection through the relay, and closing it ends the stream")
+    void severalCallsAndAStreamShareOneConnection() {
+        final Machine machine =
+                Machine.overSsh(
+                        "live",
+                        env("PORELO_LIVE_HOST"),
+                        env("PORELO_LIVE_SOCKET"),
+                        Path.of(env("PORELO_LIVE_SSH_CONFIG")));
+        final List<List<Project>> watched = new ArrayList<>();
+
+        try (Relay relay = Relay.overSsh(machine, runtime, List.of("ssh"), LimitFactors.DEFAULT);
+                Gate gate = new Gate(relay.socket())) {
+            gate.limits();
+            assertThat(gate.projects()).as("the projects after the limits").isNotEmpty();
+            assertThatThrownBy(
+                            () ->
+                                    gate.watch(
+                                            projects -> {
+                                                watched.add(projects);
+                                                gate.close();
+                                            }))
+                    .as("the stream closed at its first answer")
+                    .isInstanceOf(GateException.class);
+        }
+        assertThat(watched).as("the answers of the stream").hasSize(1);
     }
 }

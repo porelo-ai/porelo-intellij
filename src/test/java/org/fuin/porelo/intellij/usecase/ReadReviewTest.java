@@ -1,7 +1,6 @@
 package org.fuin.porelo.intellij.usecase;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.intellij.diff.util.LineRange;
@@ -11,12 +10,13 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import org.fuin.porelo.contracts.daemon.gate.Operation;
+import org.fuin.porelo.contracts.http.standin.HttpStandIn;
 import org.fuin.porelo.intellij.cache.Changes;
 import org.fuin.porelo.intellij.gate.Gate;
 import org.fuin.porelo.intellij.gate.GateException;
 import org.fuin.porelo.intellij.gate.PendingPush;
 import org.fuin.porelo.intellij.gate.Review;
-import org.fuin.porelo.intellij.gate.ReviewSummary;
 import org.fuin.porelo.intellij.gate.Waiting;
 import org.fuin.porelo.intellij.machine.Machine;
 import org.fuin.porelo.intellij.review.Lines;
@@ -24,9 +24,6 @@ import org.fuin.porelo.intellij.sarif.Note;
 import org.fuin.porelo.intellij.sarif.NoteReader;
 import org.fuin.porelo.intellij.sarif.Page;
 import org.fuin.porelo.intellij.sarif.SarifRefusedException;
-import org.fuin.porelo.wire.varlink.Allowed;
-import org.fuin.porelo.wire.varlink.VarlinkServer;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
@@ -199,26 +196,6 @@ class ReadReviewTest {
     }
 
     @Test
-    @DisplayName(
-            "A review the daemon diffed against another base than the cache is refused, naming both; one that names none is read")
-    void aReviewOfAnotherBaseIsRefused() {
-        final Changes changes = new Changes("main", BASE, COMMIT, List.of());
-
-        assertThatThrownBy(
-                        () -> ReadReview.based(new Review("", "", List.of(), "", COMMIT), changes))
-                .as("another base")
-                .isInstanceOf(GateException.class)
-                .hasMessageContaining(BASE)
-                .hasMessageContaining(COMMIT);
-        assertThatCode(() -> ReadReview.based(new Review("", "", List.of(), "", BASE), changes))
-                .as("the same base")
-                .doesNotThrowAnyException();
-        assertThatCode(() -> ReadReview.based(new Review("", "", List.of(), ""), changes))
-                .as("no base named")
-                .doesNotThrowAnyException();
-    }
-
-    @Test
     @DisplayName("A file's lines are counted as SARIF counts them")
     void countsLinesAsSarifDoes() {
         assertThat(ReadReview.lineCount(bytes(""))).as("an empty file").isZero();
@@ -242,7 +219,7 @@ class ReadReviewTest {
     @DisabledOnOs(
             value = OS.WINDOWS,
             disabledReason =
-                    "its stand-in daemon, porelo-wire-varlink's VarlinkServer, makes its socket owner-only with POSIX permissions, which Windows has not")
+                    "its stand-in daemon, porelo-contracts-http-stand-in's HttpStandIn, makes its socket owner-only with POSIX permissions, which Windows has not")
     void aRefusedPageLeavesEveryThreadOut() throws Exception {
         final ReadReview.Comments comments =
                 readPages(
@@ -266,7 +243,7 @@ class ReadReviewTest {
     @DisabledOnOs(
             value = OS.WINDOWS,
             disabledReason =
-                    "its stand-in daemon, porelo-wire-varlink's VarlinkServer, makes its socket owner-only with POSIX permissions, which Windows has not")
+                    "its stand-in daemon, porelo-contracts-http-stand-in's HttpStandIn, makes its socket owner-only with POSIX permissions, which Windows has not")
     void anIncompleteReadIsLeftOutAndSaid() throws Exception {
         final ReadReview.Comments cut =
                 readPages(
@@ -299,7 +276,7 @@ class ReadReviewTest {
     @DisabledOnOs(
             value = OS.WINDOWS,
             disabledReason =
-                    "its stand-in daemon, porelo-wire-varlink's VarlinkServer, makes its socket owner-only with POSIX permissions, which Windows has not")
+                    "its stand-in daemon, porelo-contracts-http-stand-in's HttpStandIn, makes its socket owner-only with POSIX permissions, which Windows has not")
     void anItemSentTwiceIsRefused() throws Exception {
         final ReadReview.Comments comments =
                 readPages(
@@ -343,24 +320,23 @@ class ReadReviewTest {
     @DisabledOnOs(
             value = OS.WINDOWS,
             disabledReason =
-                    "its stand-in daemon, porelo-wire-varlink's VarlinkServer, makes its socket owner-only with POSIX permissions, which Windows has not")
+                    "its stand-in daemon, porelo-contracts-http-stand-in's HttpStandIn, makes its socket owner-only with POSIX permissions, which Windows has not")
     void aPushWithoutRunsReadsItsThreads() throws Exception {
         final java.util.List<Map<String, Object>> calls =
                 java.util.Collections.synchronizedList(new java.util.ArrayList<>());
-        try (VarlinkServer daemon = new VarlinkServer(dir.resolve("d.sock"), Gate.INTERFACE)) {
-            daemon.method(
-                    "Comments",
-                    Allowed.OWNER,
-                    (caller, parameters, replies) -> {
-                        calls.add(parameters);
-                        replies.last(Map.of("sarif", "owner"));
+        try (HttpStandIn daemon = HttpStandIn.at(dir.resolve("d.sock"))) {
+            daemon.on(
+                    Operation.COMMENTS,
+                    (received, answering) -> {
+                        calls.add(received.document());
+                        answering.document(Map.of("sarif", "owner"));
                     });
             final ReadReview.Comments comments;
             try (Gate gate = startedGate(daemon)) {
                 comments =
                         ReadReview.comments(
                                 gate,
-                                entry(null),
+                                entry(),
                                 page ->
                                         new Page(
                                                 List.of(line("t-" + page, page, "new", 3, 3)),
@@ -379,54 +355,15 @@ class ReadReviewTest {
         }
     }
 
-    @Test
-    @DisplayName(
-            "A push with two review runs shows each thread once, since the daemon answers the push's threads whatever run is named")
-    @DisabledOnOs(
-            value = OS.WINDOWS,
-            disabledReason =
-                    "its stand-in daemon, porelo-wire-varlink's VarlinkServer, makes its socket owner-only with POSIX permissions, which Windows has not")
-    void aPushWithTwoRunsReadsItsThreadsOnce() throws Exception {
-        try (VarlinkServer daemon = new VarlinkServer(dir.resolve("d.sock"), Gate.INTERFACE)) {
-            // As the daemon does: the push's threads, whatever else the call names.
-            daemon.method(
-                    "Comments",
-                    Allowed.OWNER,
-                    (caller, parameters, replies) -> replies.last(Map.of("sarif", "t1")));
-            final ReviewSummary.Run one =
-                    new ReviewSummary.Run("r1", "task", "task", "complete", 1, 1);
-            final ReviewSummary.Run two =
-                    new ReviewSummary.Run("r2", "lint", "scanner", "complete", 1, 1);
-            final ReadReview.Comments comments;
-            try (Gate gate = startedGate(daemon)) {
-                comments =
-                        ReadReview.comments(
-                                gate,
-                                entry(new ReviewSummary(1, 2, 2, 0, 0, List.of(one, two))),
-                                page ->
-                                        new Page(
-                                                List.of(line("t-" + page, page, "new", 3, 3)),
-                                                "complete"));
-            }
-
-            assertThat(comments.notes())
-                    .extracting(Note::guid)
-                    .as("the thread, once")
-                    .containsExactly("t1");
-        }
-    }
-
     /** Reads a push whose daemon answers these pages, one per cursor, with a reader of them. */
     private ReadReview.Comments readPages(List<String> pages, NoteReader reader) throws Exception {
-        try (VarlinkServer daemon =
-                new VarlinkServer(dir.resolve("p" + System.nanoTime() + ".sock"), Gate.INTERFACE)) {
-            daemon.method(
-                    "Comments",
-                    Allowed.OWNER,
-                    (caller, parameters, replies) -> {
-                        final Object cursor = parameters.get("cursor");
+        try (HttpStandIn daemon = HttpStandIn.at(dir.resolve("p" + System.nanoTime() + ".sock"))) {
+            daemon.on(
+                    Operation.COMMENTS,
+                    (received, answering) -> {
+                        final Object cursor = received.document().get("cursor");
                         final int index = cursor == null ? 0 : Integer.parseInt((String) cursor);
-                        replies.last(
+                        answering.document(
                                 index == pages.size() - 1
                                         ? Map.of("sarif", pages.get(index))
                                         : Map.of(
@@ -436,7 +373,7 @@ class ReadReviewTest {
                                                 String.valueOf(index + 1)));
                     });
             try (Gate gate = startedGate(daemon)) {
-                return ReadReview.comments(gate, entry(null), reader);
+                return ReadReview.comments(gate, entry(), reader);
             }
         }
     }
@@ -445,18 +382,16 @@ class ReadReviewTest {
     @DisabledOnOs(
             value = OS.WINDOWS,
             disabledReason =
-                    "its stand-in daemon, porelo-wire-varlink's VarlinkServer, makes its socket owner-only with POSIX permissions, which Windows has not")
+                    "its stand-in daemon, porelo-contracts-http-stand-in's HttpStandIn, makes its socket owner-only with POSIX permissions, which Windows has not")
     @DisplayName(
             "A review is read whole: the daemon's ranking, both sides of each file from the cache in the daemon's order, and why its threads were not read")
     void readsAReviewWhole() throws Exception {
         final Mirror mirror = new Mirror(dir);
-        try (VarlinkServer daemon =
-                new VarlinkServer(dir.resolve("porelod.sock"), Gate.INTERFACE)) {
-            daemon.method(
-                    "Review",
-                    Allowed.OWNER,
-                    (caller, parameters, replies) ->
-                            replies.last(
+        try (HttpStandIn daemon = HttpStandIn.at(dir.resolve("porelod.sock"))) {
+            daemon.on(
+                    Operation.REVIEW,
+                    (received, answering) ->
+                            answering.document(
                                     Map.of(
                                             "diff",
                                             "",
@@ -468,10 +403,9 @@ class ReadReviewTest {
                                             List.of(
                                                     rankedFile("src/A.java", "A", "DANGEROUS"),
                                                     rankedFile("notes.txt", "M", "ORDINARY")))));
-            Thread.ofVirtual().start(daemon);
 
             final ReadReview.Read read =
-                    new ReadReview(machine -> new Gate(daemon.socketPath()), mirror.caches())
+                    new ReadReview(machine -> new Gate(daemon.socket()), mirror.caches())
                             .read(mirror.entry());
 
             assertThat(read.changes().base())
@@ -500,7 +434,7 @@ class ReadReviewTest {
     @DisabledOnOs(
             value = OS.WINDOWS,
             disabledReason =
-                    "its stand-in daemon, porelo-wire-varlink's VarlinkServer, makes its socket owner-only with POSIX permissions, which Windows has not")
+                    "its stand-in daemon, porelo-contracts-http-stand-in's HttpStandIn, makes its socket owner-only with POSIX permissions, which Windows has not")
     @DisplayName(
             "A review page in the daemon's SARIF is read and each thread placed on its side, or in the panel when the file has no such lines")
     void placesTheThreadsOfARealPage() throws Exception {
@@ -513,13 +447,11 @@ class ReadReviewTest {
                             .replace("PUSHED", mirror.pushed)
                             .replace("STARTED", mirror.started);
         }
-        try (VarlinkServer daemon =
-                new VarlinkServer(dir.resolve("porelod.sock"), Gate.INTERFACE)) {
-            daemon.method(
-                    "Review",
-                    Allowed.OWNER,
-                    (caller, parameters, replies) ->
-                            replies.last(
+        try (HttpStandIn daemon = HttpStandIn.at(dir.resolve("porelod.sock"))) {
+            daemon.on(
+                    Operation.REVIEW,
+                    (received, answering) ->
+                            answering.document(
                                     Map.of(
                                             "diff",
                                             "",
@@ -531,14 +463,12 @@ class ReadReviewTest {
                                             List.of(
                                                     rankedFile("src/A.java", "A", "ORDINARY"),
                                                     rankedFile("notes.txt", "M", "ORDINARY")))));
-            daemon.method(
-                    "Comments",
-                    Allowed.OWNER,
-                    (caller, parameters, replies) -> replies.last(Map.of("sarif", page)));
-            Thread.ofVirtual().start(daemon);
+            daemon.on(
+                    Operation.COMMENTS,
+                    (received, answering) -> answering.document(Map.of("sarif", page)));
 
             final ReadReview.Read read =
-                    new ReadReview(machine -> new Gate(daemon.socketPath()), mirror.caches())
+                    new ReadReview(machine -> new Gate(daemon.socket()), mirror.caches())
                             .read(mirror.entry());
 
             assertThat(read.unread()).as("why the threads were not read").isNull();
@@ -578,27 +508,25 @@ class ReadReviewTest {
     @DisabledOnOs(
             value = OS.WINDOWS,
             disabledReason =
-                    "its stand-in daemon, porelo-wire-varlink's VarlinkServer, makes its socket owner-only with POSIX permissions, which Windows has not")
+                    "its stand-in daemon, porelo-contracts-http-stand-in's HttpStandIn, makes its socket owner-only with POSIX permissions, which Windows has not")
     @DisplayName(
             "A push that moved while its review was read is said as Moved, naming what it holds now, and nothing is fetched")
     void aPushThatMovedIsSaid() throws Exception {
         final Mirror mirror = new Mirror(dir);
-        try (VarlinkServer daemon =
-                new VarlinkServer(dir.resolve("porelod.sock"), Gate.INTERFACE)) {
-            daemon.method(
-                    "Review",
-                    Allowed.OWNER,
-                    (caller, parameters, replies) -> {
-                        throw new org.fuin.porelo.wire.varlink.VarlinkException(
-                                Gate.INTERFACE + ".MovedSinceReview",
+        try (HttpStandIn daemon = HttpStandIn.at(dir.resolve("porelod.sock"))) {
+            daemon.on(
+                    Operation.REVIEW,
+                    (received, answering) -> {
+                        answering.error(
+                                "MovedSinceReview",
+                                409,
                                 Map.of("name", "app", "reviewed", mirror.pushed, "now", BASE));
                     });
-            Thread.ofVirtual().start(daemon);
 
             assertThatThrownBy(
                             () ->
                                     new ReadReview(
-                                                    machine -> new Gate(daemon.socketPath()),
+                                                    machine -> new Gate(daemon.socket()),
                                                     mirror.caches())
                                             .read(mirror.entry()))
                     .as("reading a push that moved")
@@ -616,16 +544,14 @@ class ReadReviewTest {
     @DisabledOnOs(
             value = OS.WINDOWS,
             disabledReason =
-                    "its stand-in daemon, porelo-wire-varlink's VarlinkServer, makes its socket owner-only with POSIX permissions, which Windows has not")
+                    "its stand-in daemon, porelo-contracts-http-stand-in's HttpStandIn, makes its socket owner-only with POSIX permissions, which Windows has not")
     @DisplayName(
             "A read of the threads that is cancelled ends the read, never a review whose threads read as unread")
-    void aCancelledReadOfTheThreadsEndsTheRead() {
-        try (VarlinkServer daemon =
-                new VarlinkServer(dir.resolve("porelod.sock"), Gate.INTERFACE)) {
-            daemon.method(
-                    "Comments",
-                    Allowed.OWNER,
-                    (caller, parameters, replies) -> replies.last(Map.of("sarif", "{}")));
+    void aCancelledReadOfTheThreadsEndsTheRead() throws Exception {
+        try (HttpStandIn daemon = HttpStandIn.at(dir.resolve("porelod.sock"))) {
+            daemon.on(
+                    Operation.COMMENTS,
+                    (received, answering) -> answering.document(Map.of("sarif", "{}")));
             try (Gate gate = startedGate(daemon)) {
                 Thread.currentThread().interrupt();
                 try {
@@ -633,7 +559,7 @@ class ReadReviewTest {
                                     () ->
                                             ReadReview.comments(
                                                     gate,
-                                                    entry(null),
+                                                    entry(),
                                                     page -> new Page(List.of(), "complete")))
                             .as("reading the threads of a cancelled read")
                             .isInstanceOf(GateException.class);
@@ -650,20 +576,18 @@ class ReadReviewTest {
                 "r");
     }
 
-    private static Gate startedGate(VarlinkServer daemon) {
-        Thread.ofVirtual().start(daemon);
-        return new Gate(daemon.socketPath());
+    private static Gate startedGate(HttpStandIn daemon) {
+        return new Gate(daemon.socket());
     }
 
-    private Waiting.Entry entry(@Nullable ReviewSummary review) {
+    private Waiting.Entry entry() {
         return new Waiting.Entry(
                 new Machine("m", dir.resolve("d.sock")),
                 "p",
                 "r",
                 "u",
                 "/m",
-                new PendingPush(
-                        "app", COMMIT, "s", "w", "at", "f", "I1", "", "C1", 1, null, review),
+                new PendingPush("app", COMMIT, "s", "w", "at", "f"),
                 0);
     }
 

@@ -3,22 +3,51 @@ package org.fuin.porelo.intellij.gate;
 import static org.fuin.porelo.intellij.gate.GateRefusals.shown;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Consumer;
 import java.util.regex.Pattern;
+import org.fuin.porelo.contracts.daemon.gate.ApproveAnswer;
+import org.fuin.porelo.contracts.daemon.gate.ApproveRequest;
+import org.fuin.porelo.contracts.daemon.gate.CommentsAnswer;
+import org.fuin.porelo.contracts.daemon.gate.CommentsRequest;
+import org.fuin.porelo.contracts.daemon.gate.DecideItemDecision;
+import org.fuin.porelo.contracts.daemon.gate.DecideItemRequest;
+import org.fuin.porelo.contracts.daemon.gate.HeldItemsAnswer;
+import org.fuin.porelo.contracts.daemon.gate.HeldItemsRequest;
+import org.fuin.porelo.contracts.daemon.gate.Operation;
+import org.fuin.porelo.contracts.daemon.gate.PendingAnswer;
+import org.fuin.porelo.contracts.daemon.gate.PendingRequest;
+import org.fuin.porelo.contracts.daemon.gate.RejectAnswer;
+import org.fuin.porelo.contracts.daemon.gate.RejectRequest;
+import org.fuin.porelo.contracts.daemon.gate.ResolveThreadAnswer;
+import org.fuin.porelo.contracts.daemon.gate.ResolveThreadRequest;
+import org.fuin.porelo.contracts.daemon.gate.ReviewAnswer;
+import org.fuin.porelo.contracts.daemon.gate.ReviewFile;
+import org.fuin.porelo.contracts.daemon.gate.ReviewPageAnswer;
+import org.fuin.porelo.contracts.daemon.gate.ReviewPageRequest;
+import org.fuin.porelo.contracts.daemon.gate.ReviewPaged;
+import org.fuin.porelo.contracts.daemon.gate.ReviewRequest;
+import org.fuin.porelo.contracts.daemon.machine.LimitsRequest;
+import org.fuin.porelo.contracts.daemon.projects.WatchProjectsAnswer;
+import org.fuin.porelo.contracts.daemon.projects.WatchProjectsRequest;
+import org.fuin.porelo.contracts.daemon.taskcontrol.ProjectsRequest;
+import org.fuin.porelo.contracts.daemon.taskcontrol.Task;
+import org.fuin.porelo.contracts.daemon.taskcontrol.WatchAnswer;
+import org.fuin.porelo.contracts.daemon.taskcontrol.WatchRequest;
 import org.fuin.porelo.intellij.gate.Gate.Pending;
-import org.fuin.porelo.intellij.gate.Gate.Stored;
+import org.fuin.porelo.intellij.gate.GateTransport.UnreadableAnswerException;
 import org.fuin.porelo.wire.LimitFactors;
 import org.jspecify.annotations.Nullable;
 
-/** Reads and validates daemon replies, including records, paged lists, and streamed answers. */
+/** Asks the daemon and checks what its records leave open: counts, marks, pages and cursors. */
 final class GateReplies {
 
-    /** What the daemon takes as a comment's id. */
-    private static final Pattern COMMENT_ID = Pattern.compile("[A-Za-z0-9._-]{1,64}");
-
-    // A mark is a name of the interface's enum; anything else could pose as the plugin's own words.
+    // A mark is a name of the contract's list; anything else could pose as the plugin's own words.
     private static final Pattern MARK = Pattern.compile("[A-Za-z][A-Za-z0-9_]{0,63}");
 
     private final GateTransport transport;
@@ -28,7 +57,12 @@ final class GateReplies {
     }
 
     LimitFactors limits() {
-        final String line = string(transport.read("Limits", Map.of()), "line");
+        final String line =
+                transport
+                        .read(
+                                org.fuin.porelo.contracts.daemon.machine.Operation.LIMITS,
+                                limits -> transport.machine().limits(new LimitsRequest(), limits))
+                        .line();
         if (line.isEmpty()) {
             throw new GateException("The daemon's limits line '' does not name all four factors");
         }
@@ -53,48 +87,67 @@ final class GateReplies {
     }
 
     List<Project> projects() {
-        return projectsOf(transport.read("Projects", Map.of()));
+        return projectsOf(
+                transport
+                        .read(
+                                org.fuin.porelo.contracts.daemon.taskcontrol.Operation.PROJECTS,
+                                limits -> transport.tasks().projects(new ProjectsRequest(), limits))
+                        .projects());
     }
 
-    void watch(java.util.function.Consumer<List<Project>> each) {
-        transport.watch("WatchProjects", reply -> each.accept(projectsOf(reply)));
+    void watch(Consumer<List<Project>> each) {
+        final @Nullable WatchProjectsAnswer last =
+                transport.watch(
+                        org.fuin.porelo.contracts.daemon.projects.Operation.WATCH_PROJECTS,
+                        limits ->
+                                transport
+                                        .projects()
+                                        .watchProjects(
+                                                new WatchProjectsRequest(),
+                                                limits,
+                                                answered -> {
+                                                    each.accept(
+                                                            projectsOf(
+                                                                    answered.value().projects()));
+                                                    return true;
+                                                }));
+        if (last != null) {
+            each.accept(projectsOf(last.projects()));
+        }
     }
 
     Pending pending(String project, String repository) {
-        final Map<String, Object> reply =
-                transport.read("Pending", parameters(project, repository));
+        final PendingRequest request =
+                PendingRequest.builder().project(project).repository(repository).build();
+        final PendingAnswer answer =
+                transport.read(
+                        Operation.PENDING, limits -> transport.gate().pending(request, limits));
         final List<PendingPush> pushes = new ArrayList<>();
-        for (final Map<String, Object> push : objects(reply, "pending")) {
+        for (final org.fuin.porelo.contracts.daemon.gate.PendingPush push : answer.pending()) {
             pushes.add(
                     new PendingPush(
-                            string(push, "name"),
-                            string(push, "commit"),
-                            string(push, "subject"),
-                            string(push, "waiting"),
-                            string(push, "at"),
-                            string(push, "fetch"),
-                            optionalString(push, "sourceLevel"),
-                            optionalString(push, "sourceWords"),
-                            optionalString(push, "riskClass"),
-                            approvalsNeeded(push),
-                            optionalString(push, "task"),
-                            push.get("review") == null ? null : summary(object(push, "review"))));
+                            push.name(),
+                            push.commit(),
+                            push.subject(),
+                            push.waiting(),
+                            push.at(),
+                            push.fetch()));
         }
         pushes.sort((one, other) -> other.at().compareTo(one.at()));
-        return new Pending(string(reply, "mirror"), pushes);
+        return new Pending(answer.mirror(), pushes);
     }
 
     Review review(String project, String repository, String name, String commit) {
-        final Map<String, Object> call = parameters(project, repository);
-        call.put("name", name);
-        final Map<String, Object> reply = transport.read("Review", call);
-        final List<Review.File> files = filesOf(objects(reply, "files"));
-        if (reply.get("paged") != null) {
-            final Map<String, Object> paged = object(reply, "paged");
-            final int whole = number(paged, "files");
-            // The base Review read against, never a default resolved again for a later page.
-            final String base = string(paged, "base");
-            @Nullable Integer next = optionalNumber(paged, "filesNext");
+        final ReviewRequest request =
+                ReviewRequest.builder().project(project).repository(repository).name(name).build();
+        final ReviewAnswer answer =
+                transport.read(
+                        Operation.REVIEW, limits -> transport.gate().review(request, limits));
+        final List<Review.File> files = filesOf(answer.files());
+        final @Nullable ReviewPaged paged = answer.paged();
+        if (paged != null) {
+            final int whole = count(paged.files(), "files");
+            @Nullable Integer next = optionalCount(paged.filesNext(), "filesNext");
             while (next != null) {
                 // A page starts where the files read so far end, so none is read twice or left out.
                 if (next != files.size() || files.size() >= whole) {
@@ -108,15 +161,24 @@ final class GateReplies {
                                     + " of "
                                     + whole);
                 }
-                final Map<String, Object> page = parameters(project, repository);
-                page.put("name", name);
-                page.put("commit", commit);
-                page.put("against", base);
-                page.put("ignoreLineEndings", false);
-                page.put("part", "files");
-                page.put("from", next);
-                final Map<String, Object> answer = transport.read("ReviewPage", page);
-                final List<Review.File> more = filesOf(objects(answer, "files"));
+                final ReviewPageRequest from =
+                        ReviewPageRequest.builder()
+                                .project(project)
+                                .repository(repository)
+                                .name(name)
+                                .commit(commit)
+                                // The base the review was read against, never a default resolved
+                                // again for a later page.
+                                .against(paged.base())
+                                .ignoreLineEndings(false)
+                                .part("files")
+                                .from(next)
+                                .build();
+                final ReviewPageAnswer page =
+                        transport.read(
+                                Operation.REVIEW_PAGE,
+                                limits -> transport.gate().reviewPage(from, limits));
+                final List<Review.File> more = filesOf(present(page.files(), "files"));
                 // Every page brings a file, so pages end within the count the daemon named.
                 if (more.isEmpty()) {
                     throw new GateException(
@@ -125,7 +187,7 @@ final class GateReplies {
                                     + " sent a page of files without a file");
                 }
                 files.addAll(more);
-                next = optionalNumber(answer, "next");
+                next = optionalCount(page.next(), "next");
             }
             if (files.size() != whole) {
                 throw new GateException(
@@ -137,54 +199,21 @@ final class GateReplies {
                                 + whole);
             }
         }
-        // Absent when the task is gone; anything but text is no answer to what it asked.
-        final Object asked = reply.get("asked");
-        if (asked != null && !(asked instanceof String)) {
-            throw new GateException("The daemon answered 'asked' with no text: " + shown(reply));
-        }
-        return new Review(
-                string(reply, "diff"),
-                string(reply, "log"),
-                files,
-                (String) asked,
-                optionalString(reply, "base"));
-    }
-
-    Stored comment(
-            String project,
-            String repository,
-            String name,
-            String sarif,
-            @Nullable String replyTo,
-            String id) {
-        if (!COMMENT_ID.matcher(id).matches()) {
-            throw new IllegalArgumentException(
-                    "A comment's id is 1 to 64 of A-Z, a-z, 0-9, '.', '_' and '-': '" + id + "'");
-        }
-        final Map<String, Object> call = parameters(project, repository);
-        call.put("name", name);
-        call.put("sarif", sarif);
-        if (replyTo != null) {
-            call.put("replyTo", replyTo);
-        }
-        call.put("id", id);
-        final Map<String, Object> reply = transport.read("Comment", call);
-        return new Stored(string(reply, "guid"), filled(reply, "thread"), string(reply, "sarif"));
+        return new Review(answer.diff(), answer.log(), files, answer.asked());
     }
 
     List<String> comments(String project, String repository, String name) {
         final List<String> pages = new ArrayList<>();
-        final java.util.Set<String> cursors = new java.util.HashSet<>();
+        final Set<String> cursors = new HashSet<>();
         @Nullable String cursor = null;
         do {
-            final Map<String, Object> call = parameters(project, repository);
-            call.put("name", name);
-            if (cursor != null) {
-                call.put("cursor", cursor);
-            }
-            final Map<String, Object> reply = transport.read("Comments", call);
-            pages.add(string(reply, "sarif"));
-            cursor = optionalString(reply, "cursor");
+            final CommentsRequest request = new CommentsRequest(project, repository, name, cursor);
+            final CommentsAnswer answer =
+                    transport.read(
+                            Operation.COMMENTS,
+                            limits -> transport.gate().comments(request, limits));
+            pages.add(answer.sarif());
+            cursor = answer.cursor();
             if (cursor != null && !cursors.add(cursor)) {
                 throw new GateException(
                         "The threads of "
@@ -203,98 +232,145 @@ final class GateReplies {
             // A blank answer would then pass the check below as the thread asked for.
             throw new IllegalArgumentException("A thread to resolve is never blank");
         }
-        final Map<String, Object> call = parameters(project, repository);
-        call.put("name", name);
-        call.put("thread", thread);
-        if (reopen) {
-            call.put("reopen", true);
-        }
-        final Map<String, Object> reply = transport.read("ResolveThread", call);
-        if (!thread.equals(string(reply, "thread"))) {
+        final ResolveThreadRequest request =
+                new ResolveThreadRequest(project, repository, name, thread, reopen ? true : null);
+        final ResolveThreadAnswer answer =
+                transport.read(
+                        Operation.RESOLVE_THREAD,
+                        limits -> transport.gate().resolveThread(request, limits));
+        if (!thread.equals(answer.thread())) {
             throw new GateException(
-                    "ResolveThread of " + thread + " answered for another thread: " + shown(reply));
+                    "The daemon resolved another thread than "
+                            + shown(thread)
+                            + ": "
+                            + shown(answer.thread()));
         }
-        return switch (string(reply, "state")) {
+        return switch (answer.state()) {
             case "resolved" -> true;
             case "open" -> false;
             default ->
                     throw new GateException(
-                            "ResolveThread answered a state that is neither open nor resolved: "
-                                    + shown(reply));
+                            "The daemon answered a thread's state that is neither open nor"
+                                    + " resolved: "
+                                    + shown(answer.state()));
         };
     }
 
     Approved approve(String project, String repository, String name, String branch, String commit) {
-        final Map<String, Object> call = parameters(project, repository);
-        call.put("name", name);
-        call.put("branch", branch);
-        call.put("commit", commit);
-        final Map<String, Object> reply = transport.forward("Approve", call);
+        final ApproveRequest request =
+                ApproveRequest.builder()
+                        .project(project)
+                        .repository(repository)
+                        .name(name)
+                        .branch(branch)
+                        .commit(commit)
+                        .build();
+        final ApproveAnswer answer;
+        try {
+            answer =
+                    transport.forward(
+                            Operation.APPROVE, limits -> transport.gate().approve(request, limits));
+        } catch (UnreadableAnswerException ex) {
+            throw went(ex);
+        }
         try {
             return new Approved(
-                    filled(reply, "forwarded") + " onto " + filled(reply, "branch"),
-                    optionalFilled(reply, "endUnkept"),
-                    optionalFilled(reply, "pullRequest"));
+                    filled(answer.forwarded(), "forwarded")
+                            + " onto "
+                            + filled(answer.branch(), "branch"),
+                    optionalFilled(answer.endUnkept(), "endUnkept"),
+                    optionalFilled(answer.pullRequest(), "pullRequest"));
         } catch (GateException ex) {
-            // The push went: the person must not take the refusal for nothing done. A blank name
-            // cannot name it, so the words say only that it went.
-            throw new GateException("The push went, but: " + ex.getMessage(), ex);
+            throw went(ex);
         }
+    }
+
+    // The push went: the person must not take the refusal for nothing done. A blank name cannot
+    // name it, so the words say only that it went.
+    private static GateException went(GateException ex) {
+        return new GateException("The push went, but: " + ex.getMessage(), ex);
     }
 
     Rejected reject(
             String project, String repository, String name, String reviewed, String reason) {
-        final Map<String, Object> call = parameters(project, repository);
-        call.put("name", name);
-        call.put("reviewed", reviewed);
-        call.put("reason", reason);
-        final Map<String, Object> reply = transport.forward("Reject", call);
-        if (!(reply.get("told") instanceof Boolean told)) {
-            throw new GateException("Reject answered without 'told': " + shown(reply));
+        final RejectRequest request =
+                RejectRequest.builder()
+                        .project(project)
+                        .repository(repository)
+                        .name(name)
+                        .reviewed(reviewed)
+                        .reason(reason)
+                        .build();
+        final RejectAnswer answer;
+        try {
+            answer =
+                    transport.forward(
+                            Operation.REJECT, limits -> transport.gate().reject(request, limits));
+        } catch (UnreadableAnswerException ex) {
+            throw dropped(name, ex);
         }
         try {
-            return new Rejected(told, optionalFilled(reply, "endUnkept"));
+            return new Rejected(answer.told(), optionalFilled(answer.endUnkept(), "endUnkept"));
         } catch (GateException ex) {
-            // The push was dropped: the person must not take the refusal for nothing done.
-            throw new GateException("Dropped " + name + ", but: " + ex.getMessage(), ex);
+            throw dropped(name, ex);
         }
     }
 
-    void watchHeld(java.util.function.Consumer<Map<String, @Nullable Integer>> each) {
-        transport.watch(
-                "Watch",
-                reply -> {
-                    final Map<String, @Nullable Integer> held = new LinkedHashMap<>();
-                    for (final Map<String, Object> task : objects(reply, "tasks")) {
-                        held.put(string(task, "name"), optionalNumber(task, "held"));
-                    }
-                    each.accept(held);
-                });
+    // The push was dropped: the person must not take the refusal for nothing done.
+    private static GateException dropped(String name, GateException ex) {
+        return new GateException("Dropped " + name + ", but: " + ex.getMessage(), ex);
+    }
+
+    void watchHeld(Consumer<Map<String, @Nullable Integer>> each) {
+        final @Nullable WatchAnswer last =
+                transport.watch(
+                        org.fuin.porelo.contracts.daemon.taskcontrol.Operation.WATCH,
+                        limits ->
+                                transport
+                                        .tasks()
+                                        .watch(
+                                                new WatchRequest(),
+                                                limits,
+                                                answered -> {
+                                                    each.accept(heldOf(answered.value()));
+                                                    return true;
+                                                }));
+        if (last != null) {
+            each.accept(heldOf(last));
+        }
+    }
+
+    private static Map<String, @Nullable Integer> heldOf(WatchAnswer answer) {
+        final Map<String, @Nullable Integer> held = new LinkedHashMap<>();
+        for (final Task task : answer.tasks()) {
+            held.put(task.name(), optionalCount(task.held(), "held"));
+        }
+        return held;
     }
 
     HeldList heldItems(@Nullable String task) {
         final List<HeldItem> items = new ArrayList<>();
         // A task may be named on every page; it is said once.
-        final java.util.Set<String> unreadable = new java.util.LinkedHashSet<>();
-        final java.util.Set<String> cursors = new java.util.HashSet<>();
+        final Set<String> unreadable = new LinkedHashSet<>();
+        final Set<String> cursors = new HashSet<>();
         @Nullable String cursor = null;
         do {
-            final Map<String, Object> call = new LinkedHashMap<>();
-            if (task != null) {
-                call.put("task", task);
-            }
-            if (cursor != null) {
-                call.put("cursor", cursor);
-            }
-            final Map<String, Object> reply = transport.read("HeldItems", call);
-            for (final Map<String, Object> item : objects(reply, "items")) {
+            final HeldItemsRequest request = new HeldItemsRequest(task, cursor);
+            final HeldItemsAnswer answer =
+                    transport.read(
+                            Operation.HELD_ITEMS,
+                            limits -> transport.gate().heldItems(request, limits));
+            for (final org.fuin.porelo.contracts.daemon.gate.HeldItem item : answer.items()) {
                 items.add(heldItem(item));
             }
-            unreadable.addAll(optionalStrings(reply, "unreadable"));
-            cursor = optionalString(reply, "cursor");
+            final @Nullable List<String> unread = answer.unreadable();
+            if (unread != null) {
+                unreadable.addAll(unread);
+            }
+            cursor = answer.cursor();
             if (cursor != null && !cursors.add(cursor)) {
                 throw new GateException(
-                        "HeldItems answered the cursor " + shown(cursor) + " again");
+                        "The held items answered the cursor " + shown(cursor) + " again");
             }
         } while (cursor != null);
         return new HeldList(items, List.copyOf(unreadable));
@@ -310,113 +386,62 @@ final class GateReplies {
                             + " item is not decided with "
                             + decision.wire());
         }
-        final Map<String, Object> call = new LinkedHashMap<>();
-        call.put("task", item.task());
-        call.put("id", item.id());
-        call.put("digest", item.digest());
-        call.put("decision", decision.wire());
-        transport.read("DecideItem", call);
+        final DecideItemRequest request =
+                new DecideItemRequest(
+                        item.task(),
+                        item.id(),
+                        item.digest(),
+                        switch (decision) {
+                            case RELEASE -> DecideItemDecision.RELEASE;
+                            case REFUSE -> DecideItemDecision.REFUSE;
+                            case PASS -> DecideItemDecision.PASS;
+                            case DISMISS -> DecideItemDecision.DISMISS;
+                        });
+        transport.read(
+                Operation.DECIDE_ITEM, limits -> transport.gate().decideItem(request, limits));
     }
 
-    private static List<Project> projectsOf(Map<String, Object> reply) {
+    private static List<Project> projectsOf(
+            List<org.fuin.porelo.contracts.daemon.common.Project> answered) {
         final List<Project> projects = new ArrayList<>();
-        for (final Map<String, Object> project : objects(reply, "projects")) {
+        for (final org.fuin.porelo.contracts.daemon.common.Project project : answered) {
             final List<Project.Repository> repositories = new ArrayList<>();
-            for (final Map<String, Object> repository : objects(project, "repositories")) {
+            for (final org.fuin.porelo.contracts.daemon.common.Repository repository :
+                    project.repositories()) {
                 repositories.add(
                         new Project.Repository(
-                                string(repository, "name"),
-                                flag(repository, "own"),
-                                string(repository, "upstream"),
-                                number(repository, "pending")));
+                                repository.name(),
+                                repository.own(),
+                                repository.upstream(),
+                                count(repository.pending(), "pending")));
             }
             projects.add(
-                    new Project(string(project, "name"), repositories, number(project, "pending")));
+                    new Project(project.name(), repositories, count(project.pending(), "pending")));
         }
         return projects;
     }
 
-    // Fewer than one would read as approval needing nobody.
-    private static @Nullable Integer approvalsNeeded(Map<String, Object> push) {
-        if (push.get("approvalsNeeded") == null) {
-            return null;
-        }
-        final int needed = number(push, "approvalsNeeded");
-        if (needed < 1) {
-            throw new GateException(
-                    "The daemon answered 'approvalsNeeded' with "
-                            + needed
-                            + ", which needs nobody");
-        }
-        return needed;
-    }
-
-    private static ReviewSummary summary(Map<String, Object> review) {
-        final List<ReviewSummary.Run> runs = new ArrayList<>();
-        for (final Map<String, Object> run : objects(review, "runs")) {
-            runs.add(
-                    new ReviewSummary.Run(
-                            string(run, "run"),
-                            string(run, "name"),
-                            string(run, "kind"),
-                            string(run, "state"),
-                            number(run, "findings"),
-                            number(run, "openFindings")));
-        }
-        return new ReviewSummary(
-                number(review, "round"),
-                number(review, "openFindings"),
-                number(review, "openThreads"),
-                number(review, "heldInbound"),
-                number(review, "waitingOutbound"),
-                runs);
-    }
-
-    // Absent is none; anything but a list of text is no answer to what it asked.
-    private static List<String> optionalStrings(Map<String, Object> reply, String field) {
-        final Object value = reply.get(field);
-        if (value == null) {
-            return List.of();
-        }
-        final List<String> texts = new ArrayList<>();
-        if (value instanceof List<?> list) {
-            for (final Object entry : list) {
-                if (!(entry instanceof String text)) {
-                    throw new GateException(
-                            "The daemon's '"
-                                    + field
-                                    + "' holds something that is not text: "
-                                    + shown(reply));
-                }
-                texts.add(text);
-            }
-            return texts;
-        }
-        throw new GateException(
-                "The daemon answered '" + field + "' with no list: " + shown(reply));
-    }
-
-    private static HeldItem heldItem(Map<String, Object> item) {
-        final String way = string(item, "direction");
+    private static HeldItem heldItem(org.fuin.porelo.contracts.daemon.gate.HeldItem item) {
         final HeldItem.Direction direction =
-                switch (way) {
+                switch (item.direction()) {
                     case "outgoing" -> HeldItem.Direction.OUTGOING;
                     case "incoming" -> HeldItem.Direction.INCOMING;
                     default ->
                             throw new GateException(
                                     "The daemon answered a held item going neither out nor in: "
-                                            + shown(item));
+                                            + shown(item.direction()));
                 };
         // An incoming item is shown by the forge account it came from; without it, who wrote it is
         // unknown.
         final @Nullable String from =
                 direction == HeldItem.Direction.INCOMING
-                        ? string(item, "from")
-                        : optionalString(item, "from");
-        final String operation = string(item, "operation");
+                        ? present(item.from(), "from")
+                        : item.from();
+        final String operation = item.operation();
         if (!MARK.matcher(operation).matches()) {
             throw new GateException(
-                    "The daemon answered a held item whose operation is no word: " + shown(item));
+                    "The daemon answered a held item whose operation is no word: "
+                            + shown(operation));
         }
         // What a release sends is shown whole: a comment without its lines, or a reply or resolve
         // without its thread, could not be shown as it would go out.
@@ -427,186 +452,119 @@ final class GateReplies {
             case "comment" -> {
                 anchor = anchor(item);
                 thread = null;
-                text = string(item, "text");
+                text = present(item.text(), "text");
             }
             case "reply" -> {
                 anchor = null;
-                thread = filled(item, "thread");
-                text = string(item, "text");
+                thread = filled(present(item.thread(), "thread"), "thread");
+                text = present(item.text(), "text");
             }
             case "resolve" -> {
                 anchor = null;
-                thread = filled(item, "thread");
+                thread = filled(present(item.thread(), "thread"), "thread");
                 // A resolve says nothing; one that came with text shows it, never drops it.
-                final @Nullable String said = optionalString(item, "text");
-                text = said == null ? "" : said;
+                text = item.text() == null ? "" : item.text();
             }
             default -> {
                 // Listed by its word so nothing held is hidden; HeldItem offers it no decision.
                 anchor = null;
-                thread = optionalString(item, "thread");
-                final @Nullable String said = optionalString(item, "text");
-                text = said == null ? "" : said;
+                thread = item.thread();
+                text = item.text() == null ? "" : item.text();
             }
         }
         return new HeldItem(
-                string(item, "id"),
-                string(item, "task"),
-                string(item, "place"),
+                item.id(),
+                item.task(),
+                item.place(),
                 direction,
-                string(item, "destination"),
+                item.destination(),
                 operation,
                 anchor,
                 thread,
-                optionalString(item, "suggestion"),
-                string(item, "commit"),
+                item.suggestion(),
+                item.commit(),
                 text,
-                string(item, "digest"),
+                item.digest(),
                 from,
-                string(item, "at"),
-                number(item, "run"),
-                mark(item));
+                item.at(),
+                count(item.run(), "run"),
+                mark(item.mark()));
     }
 
-    private static @Nullable String mark(Map<String, Object> item) {
-        final @Nullable String mark = optionalString(item, "mark");
+    private static @Nullable String mark(@Nullable String mark) {
         if (mark != null && !MARK.matcher(mark).matches()) {
             throw new GateException(
-                    "The daemon answered a held item whose mark is no word: " + shown(item));
+                    "The daemon answered a held item whose mark is no word: " + shown(mark));
         }
         return mark;
     }
 
-    private static HeldItem.Anchor anchor(Map<String, Object> item) {
-        final String side = string(item, "side");
-        final int start = number(item, "startLine");
-        final int end = number(item, "endLine");
+    private static HeldItem.Anchor anchor(org.fuin.porelo.contracts.daemon.gate.HeldItem item) {
+        final String side = present(item.side(), "side");
+        final int start = count(present(item.startLine(), "startLine"), "startLine");
+        final int end = count(present(item.endLine(), "endLine"), "endLine");
         if (!side.equals("old") && !side.equals("new")) {
             throw new GateException(
                     "The daemon answered a comment on neither the old nor the new side: "
-                            + shown(item));
+                            + shown(side));
         }
         if (start < 1 || end < start) {
             throw new GateException(
-                    "The daemon answered a comment on lines "
-                            + start
-                            + " to "
-                            + end
-                            + ": "
-                            + shown(item));
+                    "The daemon answered a comment on lines " + start + " to " + end);
         }
-        return new HeldItem.Anchor(string(item, "path"), side, start, end);
+        return new HeldItem.Anchor(present(item.path(), "path"), side, start, end);
     }
 
-    private static Map<String, Object> parameters(String project, String repository) {
-        final Map<String, Object> parameters = new LinkedHashMap<>();
-        parameters.put("project", project);
-        parameters.put("repository", repository);
-        return parameters;
-    }
-
-    @SuppressWarnings("unchecked")
-    private static List<Map<String, Object>> objects(Map<String, Object> reply, String field) {
-        if (!(reply.get(field) instanceof List<?> list)) {
-            throw new GateException("The daemon answered without '" + field + "': " + shown(reply));
-        }
-        final List<Map<String, Object>> objects = new ArrayList<>();
-        for (final Object entry : list) {
-            if (!(entry instanceof Map<?, ?> map)) {
-                throw new GateException(
-                        "The daemon's '"
-                                + field
-                                + "' holds something that is not an object: "
-                                + shown(entry));
-            }
-            objects.add((Map<String, Object>) map);
-        }
-        return objects;
-    }
-
-    @SuppressWarnings("unchecked")
-    private static Map<String, Object> object(Map<String, Object> reply, String field) {
-        if (!(reply.get(field) instanceof Map<?, ?> map)) {
-            throw new GateException(
-                    "The daemon answered '" + field + "' with no object: " + shown(reply));
-        }
-        return (Map<String, Object>) map;
-    }
-
-    // Absent is absent; anything but text is no answer to what it asked.
-    private static @Nullable String optionalString(Map<String, Object> reply, String field) {
-        final Object value = reply.get(field);
-        if (value == null) {
-            return null;
-        }
-        if (!(value instanceof String text)) {
-            throw new GateException(
-                    "The daemon answered '" + field + "' with no text: " + shown(reply));
-        }
-        return text;
-    }
-
-    // A field the contract gives as a name or a sentence; a blank one would show as nothing.
-    private static String filled(Map<String, Object> reply, String field) {
-        return notBlank(reply, field, string(reply, field));
-    }
-
-    private static @Nullable String optionalFilled(Map<String, Object> reply, String field) {
-        final @Nullable String text = optionalString(reply, field);
-        return text == null ? null : notBlank(reply, field, text);
-    }
-
-    private static String notBlank(Map<String, Object> reply, String field, String text) {
-        if (text.isBlank()) {
-            throw new GateException("The daemon answered a blank '" + field + "': " + shown(reply));
-        }
-        return text;
-    }
-
-    private static String string(Map<String, Object> reply, String field) {
-        if (!(reply.get(field) instanceof String value)) {
-            throw new GateException("The daemon answered without '" + field + "': " + shown(reply));
-        }
-        return value;
-    }
-
-    private static boolean flag(Map<String, Object> reply, String field) {
-        if (!(reply.get(field) instanceof Boolean value)) {
-            throw new GateException("The daemon answered without '" + field + "': " + shown(reply));
-        }
-        return value;
-    }
-
-    private static List<Review.File> filesOf(List<Map<String, Object>> answered) {
+    private static List<Review.File> filesOf(List<ReviewFile> answered) {
         final List<Review.File> files = new ArrayList<>();
-        for (final Map<String, Object> file : answered) {
+        for (final ReviewFile file : answered) {
             files.add(
                     new Review.File(
-                            string(file, "path"),
-                            string(file, "status"),
-                            number(file, "added"),
-                            number(file, "removed"),
-                            string(file, "rank"),
-                            string(file, "reason"),
-                            optionalString(file, "riskClass")));
+                            file.path(),
+                            file.status(),
+                            lines(file.added(), "added"),
+                            lines(file.removed(), "removed"),
+                            file.rank(),
+                            file.reason()));
         }
         return files;
     }
 
-    private static @Nullable Integer optionalNumber(Map<String, Object> reply, String field) {
-        return reply.get(field) == null ? null : number(reply, field);
+    // What the contract leaves out in some answers, and this one needs.
+    private static <T> T present(@Nullable T value, String field) {
+        if (value == null) {
+            throw new GateException("The daemon answered without '" + field + "'");
+        }
+        return value;
     }
 
-    // A count is whole and not negative, and one an int cannot hold is refused, never cut to fit.
-    private static int number(Map<String, Object> reply, String field) {
-        if (!(reply.get(field) instanceof Number value)) {
-            throw new GateException("The daemon answered without '" + field + "': " + shown(reply));
+    // A field the contract gives as a name or a sentence; a blank one would show as nothing.
+    private static String filled(String text, String field) {
+        if (text.isBlank()) {
+            throw new GateException("The daemon answered a blank '" + field + "'");
         }
-        final double count = value.doubleValue();
-        if (count != Math.rint(count) || count < 0 || count > Integer.MAX_VALUE) {
+        return text;
+    }
+
+    private static @Nullable String optionalFilled(@Nullable String text, String field) {
+        return text == null ? null : filled(text, field);
+    }
+
+    // A binary file has no lines to count, which the daemon says with -1.
+    private static int lines(long value, String field) {
+        return value == -1 ? -1 : count(value, field);
+    }
+
+    private static @Nullable Integer optionalCount(@Nullable Long value, String field) {
+        return value == null ? null : count(value, field);
+    }
+
+    // A count is not negative, and one an int cannot hold is refused, never cut to fit.
+    private static int count(long value, String field) {
+        if (value < 0 || value > Integer.MAX_VALUE) {
             throw new GateException(
                     "The daemon answered '" + field + "' with " + value + ", which is no count");
         }
-        return value.intValue();
+        return (int) value;
     }
 }

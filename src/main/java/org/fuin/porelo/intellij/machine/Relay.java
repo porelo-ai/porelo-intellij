@@ -22,7 +22,6 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import org.fuin.porelo.wire.LimitFactors;
-import org.jspecify.annotations.Nullable;
 
 /**
  * A socket of the plugin's own whose every connection starts a command that speaks to a daemon on
@@ -41,9 +40,6 @@ public final class Relay implements AutoCloseable {
     /** A remote socket neither a remote shell nor ssh's forward can read as more than a path. */
     static final java.util.regex.Pattern PLAIN_PATH =
             java.util.regex.Pattern.compile("/[A-Za-z0-9._/-]*");
-
-    private static final byte[] GET_INFO =
-            "{\"method\":\"org.varlink.service.GetInfo\"}\0".getBytes(StandardCharsets.UTF_8);
 
     private final Machine machine;
 
@@ -163,7 +159,7 @@ public final class Relay implements AutoCloseable {
             List<String> command,
             String through,
             Duration ready) {
-        answers(machine, command, through, ready);
+        answers(machine, runtimeDirectory, command, through, ready);
         final Path socket = Tunnel.socketFor(runtimeDirectory, machine);
         // A relay another IDE holds there is left alone; only a stale socket is removed.
         Tunnel.clear(machine, socket);
@@ -229,16 +225,15 @@ public final class Relay implements AutoCloseable {
     record Ran(int exit, byte[] out, String said) {}
 
     /**
-     * Runs a command to its end, or up to its first reply when it is given input.
+     * Runs a command to its end, with nothing to read.
      *
      * @param command The command.
-     * @param input What it reads, or {@code null} for nothing.
      * @param ready How long it may take to answer and to end.
      * @return Its exit code ({@code -1} if it would not end), what it printed and what it said on
      *     standard error.
      * @throws MachinesException If it cannot be started.
      */
-    static Ran run(List<String> command, byte @Nullable [] input, Duration ready) {
+    static Ran run(List<String> command, Duration ready) {
         final Process process;
         try {
             process = new ProcessBuilder(command).start();
@@ -248,14 +243,10 @@ public final class Relay implements AutoCloseable {
         }
         final ByteArrayOutputStream out = new ByteArrayOutputStream();
         final ByteArrayOutputStream err = new ByteArrayOutputStream();
-        final Thread reader =
-                Thread.ofVirtual().start(() -> copy(process.getInputStream(), out, input != null));
-        final Thread errors =
-                Thread.ofVirtual().start(() -> copy(process.getErrorStream(), err, false));
-        try (OutputStream stdin = process.getOutputStream()) {
-            if (input != null) {
-                stdin.write(input);
-            }
+        final Thread reader = Thread.ofVirtual().start(() -> copy(process.getInputStream(), out));
+        final Thread errors = Thread.ofVirtual().start(() -> copy(process.getErrorStream(), err));
+        try {
+            process.getOutputStream().close();
         } catch (IOException ex) {
             // The process ended before it read; what it said tells why.
         }
@@ -286,39 +277,55 @@ public final class Relay implements AutoCloseable {
     }
 
     private static void answers(
-            Machine machine, List<String> command, String through, Duration ready) {
-        final Ran ran = run(command, GET_INFO, ready);
-        final String answer = new String(ran.out(), StandardCharsets.UTF_8);
-        if (!answer.contains("\"interfaces\"")) {
+            Machine machine,
+            Path runtimeDirectory,
+            List<String> command,
+            String through,
+            Duration ready) {
+        final RelayProbe.Outcome outcome;
+        try {
+            outcome = RelayProbe.ask(command, runtimeDirectory, ready);
+        } catch (IOException ex) {
+            throw new MachinesException(
+                    "Cannot ask Porelo's daemon in '"
+                            + machine.name()
+                            + "' through a socket in "
+                            + runtimeDirectory
+                            + ": "
+                            + ex.getMessage(),
+                    ex);
+        }
+        if (outcome.wrong() != null) {
+            throw new MachinesException(
+                    "Porelo's daemon in '"
+                            + machine.name()
+                            + "' answers through "
+                            + through
+                            + ", but not what it is: "
+                            + outcome.wrong());
+        }
+        if (!outcome.answered()) {
             throw new MachinesException(
                     "Porelo's daemon in '"
                             + machine.name()
                             + "' does not answer through "
                             + through
                             + " (exit code "
-                            + ran.exit()
+                            + outcome.exit()
                             + "): "
-                            + ran.said());
+                            + outcome.said());
         }
     }
 
-    // Reads all, or with untilAnswer up to the first NUL: one Varlink reply is all a probe waits
-    // for.
-    private static void copy(InputStream from, ByteArrayOutputStream to, boolean untilAnswer) {
+    private static void copy(InputStream from, ByteArrayOutputStream to) {
         try {
-            int read;
-            while ((read = from.read()) >= 0) {
-                to.write(read);
-                if (untilAnswer && read == 0) {
-                    return;
-                }
-            }
+            from.transferTo(to);
         } catch (IOException ex) {
             // Ended; what was read stands.
         }
     }
 
-    private static void ownerOnly(Path socket) throws IOException {
+    static void ownerOnly(Path socket) throws IOException {
         // Windows has no POSIX permissions; there the socket lies under the person's own profile.
         if (Files.getFileAttributeView(socket, PosixFileAttributeView.class) != null) {
             final var ownerOnly = PosixFilePermissions.fromString("rw-------");
@@ -384,7 +391,7 @@ public final class Relay implements AutoCloseable {
         }
     }
 
-    private static void pump(InputStream from, OutputStream to) {
+    static void pump(InputStream from, OutputStream to) {
         try (from;
                 to) {
             final byte[] buffer = new byte[8192];

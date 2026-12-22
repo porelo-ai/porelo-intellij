@@ -131,7 +131,7 @@ public final class WslBridge implements AutoCloseable {
             Machine machine, String distribution, List<String> wsl, Duration ready) {
         final List<String> list = new ArrayList<>(wsl);
         list.addAll(List.of("-l", "-v"));
-        final Relay.Ran ran = Relay.run(list, null, ready);
+        final Relay.Ran ran = Relay.run(list, ready);
         if (ran.exit() != 0) {
             throw new MachinesException(
                     "wsl.exe -l -v ended with exit code "
@@ -187,7 +187,7 @@ public final class WslBridge implements AutoCloseable {
     private static boolean runningByName(String distribution, List<String> wsl, Duration ready) {
         final List<String> list = new ArrayList<>(wsl);
         list.addAll(List.of("-l", "--running", "-q"));
-        final Relay.Ran ran = Relay.run(list, null, ready);
+        final Relay.Ran ran = Relay.run(list, ready);
         final String printed =
                 new String(
                         ran.out(),

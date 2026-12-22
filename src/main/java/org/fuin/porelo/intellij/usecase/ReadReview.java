@@ -121,7 +121,6 @@ public final class ReadReview {
                         entry.machine().sshConfig(),
                         entry.push().name(),
                         entry.push().commit());
-        based(review, changes);
         final List<Ranked> ordered = ordered(review, changes);
         final List<String> paths = ordered.stream().map(one -> one.change().path()).toList();
         // One git per side, not two for every file.
@@ -175,26 +174,6 @@ public final class ReadReview {
         public boolean farReaching() {
             final Review.File file = ranked;
             return file != null && file.farReaching();
-        }
-    }
-
-    /**
-     * Refuses a review the daemon diffed against another base than the cache: its comments' old
-     * side would be placed on lines of a file it never saw.
-     *
-     * @param review What the daemon answered.
-     * @param changes What the cache read.
-     * @throws GateException If the daemon names another base.
-     */
-    static void based(Review review, Changes changes) {
-        final String base = review.base();
-        if (base != null && !base.equals(changes.base())) {
-            throw new GateException(
-                    "The daemon reviewed against "
-                            + base
-                            + ", the cache against "
-                            + changes.base()
-                            + "; read what waits again");
         }
     }
 

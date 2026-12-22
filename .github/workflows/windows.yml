@@ -118,9 +118,9 @@ jobs:
                   New-Item -ItemType Directory -Force -Path $bin | Out-Null
                   $java = "$env:JAVA_HOME\bin\java.exe" -replace '\\', '/'
                   $source = "$env:GITHUB_WORKSPACE\src\test\java\org\fuin\porelo\intellij\machine\FakePorelo.java" -replace '\\', '/'
-                  # A flag file beside it makes the stand-in drop the daemon's NUL bytes, as the red run of the test needs:
+                  # A flag file beside it makes the stand-in change the line ends it sends, as the red run of the test needs:
                   # the server's session does not take the test's environment.
-                  [IO.File]::WriteAllText("$bin\porelo", "#!/bin/bash`n[ -e /c/porelo-stand-in/drop-nul ] && export PORELO_FAKE_DROP_NUL=1`nexec '$java' '$source' `"`$@`"`n")
+                  [IO.File]::WriteAllText("$bin\porelo", "#!/bin/bash`n[ -e /c/porelo-stand-in/as-text ] && export PORELO_FAKE_TEXT=1`nexec '$java' '$source' `"`$@`"`n")
                   [Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'Machine') + ";$bin", 'Machine')
 
                   Set-Service sshd -StartupType Manual

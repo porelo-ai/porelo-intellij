@@ -89,7 +89,7 @@ final class Mirror {
                 "r",
                 "u",
                 mirror.toString(),
-                new PendingPush("app", pushed, "s", "w", "at", "f", "I1", "", "C1", 1, null, null),
+                new PendingPush("app", pushed, "s", "w", "at", "f"),
                 0);
     }
 

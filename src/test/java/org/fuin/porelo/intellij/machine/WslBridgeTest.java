@@ -9,11 +9,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import org.fuin.porelo.contracts.daemon.taskcontrol.Operation;
+import org.fuin.porelo.contracts.http.standin.HttpStandIn;
+import org.fuin.porelo.intellij.DaemonDocuments;
 import org.fuin.porelo.intellij.gate.Gate;
 import org.fuin.porelo.intellij.gate.Project;
 import org.fuin.porelo.wire.LimitFactors;
-import org.fuin.porelo.wire.varlink.Allowed;
-import org.fuin.porelo.wire.varlink.VarlinkServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -30,59 +31,61 @@ import org.junit.jupiter.api.io.TempDir;
 @DisabledOnOs(
         value = OS.WINDOWS,
         disabledReason =
-                "its stand-in daemon, porelo-wire-varlink's VarlinkServer, makes its socket owner-only with POSIX permissions, which Windows has not")
+                "its stand-in daemon, porelo-contracts-http-stand-in's HttpStandIn, makes its socket owner-only with POSIX permissions, which Windows has not")
 class WslBridgeTest {
 
     private static final Machine UBUNTU = Machine.wsl("Ubuntu on Windows", "Ubuntu");
 
     @TempDir Path dir;
 
-    private VarlinkServer daemon;
+    private HttpStandIn daemon;
 
     @BeforeEach
     void startTheDaemon() throws IOException {
-        daemon = new VarlinkServer(dir.resolve("porelod.sock"), Gate.INTERFACE);
-        daemon.method(
-                "Projects",
-                Allowed.OWNER,
-                (caller, parameters, replies) ->
-                        replies.last(
-                                Map.of(
-                                        "projects",
-                                        List.of(
-                                                Map.of(
-                                                        "name",
-                                                        "default",
-                                                        "securityClass",
-                                                        "guarded",
-                                                        "file",
-                                                        "/home/a/.local/state/porelo/default/project.yml",
-                                                        "mirror",
-                                                        "",
-                                                        "pending",
-                                                        1,
-                                                        "tasks",
-                                                        1,
-                                                        "running",
-                                                        1,
-                                                        "prepared",
-                                                        true,
-                                                        "preparedState",
-                                                        "READY",
-                                                        "repositories",
-                                                        List.of(
-                                                                Map.of(
-                                                                        "name",
-                                                                        "app",
-                                                                        "own",
-                                                                        true,
-                                                                        "upstream",
-                                                                        "/u/app",
-                                                                        "mirror",
-                                                                        "/m/app",
-                                                                        "pending",
-                                                                        1)))))));
-        Thread.ofVirtual().start(daemon);
+        daemon = HttpStandIn.at(dir.resolve("porelod.sock"));
+        daemon.on(
+                Operation.INFO,
+                (received, answering) -> answering.document(DaemonDocuments.info()));
+        daemon.on(
+                Operation.PROJECTS,
+                (received, answering) ->
+                        answering.document(
+                                DaemonDocuments.projects(
+                                        Map.of(
+                                                "projects",
+                                                List.of(
+                                                        Map.of(
+                                                                "name",
+                                                                "default",
+                                                                "securityClass",
+                                                                "guarded",
+                                                                "file",
+                                                                "/home/a/.local/state/porelo/default/project.yml",
+                                                                "mirror",
+                                                                "",
+                                                                "pending",
+                                                                1,
+                                                                "tasks",
+                                                                1,
+                                                                "running",
+                                                                1,
+                                                                "prepared",
+                                                                true,
+                                                                "preparedState",
+                                                                "READY",
+                                                                "repositories",
+                                                                List.of(
+                                                                        Map.of(
+                                                                                "name",
+                                                                                "app",
+                                                                                "own",
+                                                                                true,
+                                                                                "upstream",
+                                                                                "/u/app",
+                                                                                "mirror",
+                                                                                "/m/app",
+                                                                                "pending",
+                                                                                1))))))));
         Files.writeString(
                 dir.resolve("distributions"),
                 "* Ubuntu    Running         2\r\n"
@@ -113,8 +116,7 @@ class WslBridgeTest {
             "A running WSL 2 distribution's daemon is read through the bridge, with wsl.exe asked for no shell")
     void readsTheDaemonThroughWsl() throws IOException {
         try (WslBridge bridge =
-                        WslBridge.open(
-                                UBUNTU, dir, wsl(daemon.socketPath()), LimitFactors.DEFAULT);
+                        WslBridge.open(UBUNTU, dir, wsl(daemon.socket()), LimitFactors.DEFAULT);
                 Gate gate = new Gate(bridge.socket())) {
             assertThat(bridge.socket())
                     .as("the plugin's end")
@@ -141,7 +143,7 @@ class WslBridgeTest {
             "Closing the bridge ends every wsl.exe it started for a connection still open, within seconds")
     void closingEndsTheRelaysOfOpenConnections() throws IOException, InterruptedException {
         final WslBridge bridge =
-                WslBridge.open(UBUNTU, dir, wsl(daemon.socketPath()), LimitFactors.DEFAULT);
+                WslBridge.open(UBUNTU, dir, wsl(daemon.socket()), LimitFactors.DEFAULT);
         try (bridge;
                 Gate gate = new Gate(bridge.socket())) {
             gate.projects();
@@ -175,7 +177,7 @@ class WslBridgeTest {
                                 WslBridge.open(
                                         Machine.wsl("Debian here", "Debian"),
                                         dir,
-                                        wsl(daemon.socketPath()),
+                                        wsl(daemon.socket()),
                                         LimitFactors.DEFAULT))
                 .as("a stopped distribution")
                 .isInstanceOf(MachinesException.class)
@@ -195,7 +197,7 @@ class WslBridgeTest {
                                 WslBridge.open(
                                         Machine.wsl("old", "Old"),
                                         dir,
-                                        wsl(daemon.socketPath()),
+                                        wsl(daemon.socket()),
                                         LimitFactors.DEFAULT))
                 .as("a WSL 1 distribution")
                 .isInstanceOf(MachinesException.class)
@@ -205,7 +207,7 @@ class WslBridgeTest {
                                 WslBridge.open(
                                         Machine.wsl("gone", "Fedora"),
                                         dir,
-                                        wsl(daemon.socketPath()),
+                                        wsl(daemon.socket()),
                                         LimitFactors.DEFAULT))
                 .as("a distribution that is not there")
                 .isInstanceOf(MachinesException.class)
@@ -255,13 +257,13 @@ class WslBridgeTest {
             "A second bridge to a machine whose bridge is open is refused, so it never cuts the first one off")
     void aSecondBridgeLeavesTheFirstAlone() throws IOException {
         try (WslBridge first =
-                WslBridge.open(UBUNTU, dir, wsl(daemon.socketPath()), LimitFactors.DEFAULT)) {
+                WslBridge.open(UBUNTU, dir, wsl(daemon.socket()), LimitFactors.DEFAULT)) {
             assertThatThrownBy(
                             () ->
                                     WslBridge.open(
                                             UBUNTU,
                                             dir,
-                                            wsl(daemon.socketPath()),
+                                            wsl(daemon.socket()),
                                             LimitFactors.DEFAULT))
                     .as("a second bridge on the first one's socket")
                     .isInstanceOf(MachinesException.class)
@@ -285,8 +287,7 @@ class WslBridgeTest {
                 StandardCharsets.UTF_8);
 
         try (WslBridge bridge =
-                        WslBridge.open(
-                                UBUNTU, dir, wsl(daemon.socketPath()), LimitFactors.DEFAULT);
+                        WslBridge.open(UBUNTU, dir, wsl(daemon.socket()), LimitFactors.DEFAULT);
                 Gate gate = new Gate(bridge.socket())) {
             assertThat(gate.projects())
                     .extracting(Project::name)
@@ -298,7 +299,7 @@ class WslBridgeTest {
                                 WslBridge.open(
                                         Machine.wsl("Debian here", "Debian"),
                                         dir,
-                                        wsl(daemon.socketPath()),
+                                        wsl(daemon.socket()),
                                         LimitFactors.DEFAULT))
                 .as("a distribution that is not running, in that language")
                 .isInstanceOf(MachinesException.class)

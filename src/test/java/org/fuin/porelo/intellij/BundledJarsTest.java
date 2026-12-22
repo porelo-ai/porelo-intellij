@@ -8,7 +8,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -33,205 +35,152 @@ class BundledJarsTest {
             "the jars in the zip's lib/, each of which ships to whoever installs it";
     private static final String PLUGIN_VERSION = "1.2.0";
     private static final String PLUGIN_JAR = "porelo-intellij-" + PLUGIN_VERSION + ".jar";
-    private static final String WIRE_SNAPSHOT = "0.5.1-SNAPSHOT";
-    private static final String TIMESTAMPED_WIRE = "porelo-wire-0.5.1-20261205.162322-1.jar";
-    private static final String VARLINK = "porelo-wire-varlink-0.5.1-20261205.162322-1.jar";
-    private static final String RELEASE = "0.5.1";
-    private static final String RELEASED_WIRE = "porelo-wire-0.5.1.jar";
-    private static final String RELEASED_VARLINK = "porelo-wire-varlink-0.5.1.jar";
-    private static final String CONNECTIONS_SNAPSHOT = "0.1.0-SNAPSHOT";
-    private static final String CONNECTIONS = "porelo-connections-0.1.0-20261207.085446-1.jar";
+
+    /** Each Porelo library the zip ships, with its version's name in the catalog. */
+    private static final Map<String, String> LIBRARIES =
+            Map.of(
+                    "porelo-wire", "porelo-wire",
+                    "porelo-contracts-base", "porelo-contracts",
+                    "porelo-contracts-http", "porelo-contracts",
+                    "porelo-contracts-daemon", "porelo-contracts",
+                    "porelo-connections", "porelo-connections");
 
     @Test
     @DisplayName(
-            "the plugin's zip bundles the plugin's own jar, porelo-wire, porelo-wire-varlink and"
-                    + " porelo-connections, and no third-party jar")
+            "the plugin's zip bundles the plugin's own jar and each Porelo library it runs on, and"
+                    + " no other jar")
     void theZipBundlesOnlyPorelosOwnJars() throws IOException {
-        final String version = System.getProperty("porelo.version");
-        final Path zip = Path.of(System.getProperty("porelo.zip"));
+        final Map<String, String> versions = new HashMap<>();
+        for (final Map.Entry<String, String> library : LIBRARIES.entrySet()) {
+            versions.put(library.getKey(), catalogVersion(library.getValue()));
+        }
 
         assertBundlesOnly(
-                jarsIn(zip),
-                version,
-                catalogVersion("porelo-wire"),
-                catalogVersion("porelo-connections"));
+                jarsIn(Path.of(System.getProperty("porelo.zip"))),
+                System.getProperty("porelo.version"),
+                versions);
     }
 
-    @ParameterizedTest(name = "{0} and {1} with porelo-wire {2}")
+    @ParameterizedTest(name = "{0} for {1}")
     @CsvSource({
-        "porelo-wire-0.5.1-SNAPSHOT.jar, porelo-wire-varlink-0.5.1-SNAPSHOT.jar, 0.5.1-SNAPSHOT",
-        "porelo-wire-0.5.1-20261205.162322-1.jar, porelo-wire-varlink-0.5.1-20261205.162322-1.jar,"
-                + " 0.5.1-SNAPSHOT",
-        "porelo-wire-0.5.1.jar, porelo-wire-varlink-0.5.1.jar, 0.5.1"
+        "0.5.1-SNAPSHOT, 0.5.1-SNAPSHOT",
+        "0.5.1-20261205.162322-1, 0.5.1-SNAPSHOT",
+        "0.5.1, 0.5.1"
     })
     @DisplayName(
-            "porelo-wire and porelo-wire-varlink pass as Gradle caches a snapshot, as a repository"
-                    + " names it, and as a release")
-    void poreloWirePassesUnderItsNames(String wire, String varlink, String wireVersion) {
-        assertBundlesOnly(
-                List.of(PLUGIN_JAR, wire, varlink, CONNECTIONS),
-                PLUGIN_VERSION,
-                wireVersion,
-                CONNECTIONS_SNAPSHOT);
+            "a library passes as Gradle caches a snapshot, as a repository names it, and as a"
+                    + " release")
+    void aLibraryPassesUnderItsNames(String named, String version) {
+        assertBundlesOnly(jars(named), PLUGIN_VERSION, all(version));
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("refusedJars")
     @DisplayName(
-            "any jar but the plugin's own and one porelo-wire, one porelo-wire-varlink and one"
-                    + " porelo-connections of the catalog's versions is refused")
-    void otherJarsAreRefused(String what, List<String> jars, String wireVersion) {
-        assertThatThrownBy(
-                        () ->
-                                assertBundlesOnly(
-                                        jars, PLUGIN_VERSION, wireVersion, CONNECTIONS_SNAPSHOT))
+            "any jar but the plugin's own and one of each library, of the catalog's versions, is"
+                    + " refused")
+    void otherJarsAreRefused(String what, List<String> jars, String version) {
+        assertThatThrownBy(() -> assertBundlesOnly(jars, PLUGIN_VERSION, all(version)))
                 .isInstanceOf(AssertionError.class)
                 .hasMessageContaining(DESCRIPTION);
     }
 
     static Stream<Arguments> refusedJars() {
-        return Stream.of(
+        final String snapshot = "0.5.1-SNAPSHOT";
+        final Stream.Builder<Arguments> refused = Stream.builder();
+        refused.add(
                 Arguments.of(
                         "a third-party jar beside them",
-                        List.of(
-                                PLUGIN_JAR,
-                                CONNECTIONS,
-                                TIMESTAMPED_WIRE,
-                                VARLINK,
-                                "commons-lang3-3.17.0.jar"),
-                        WIRE_SNAPSHOT),
+                        with(jars(snapshot), "commons-lang3-3.17.0.jar"),
+                        snapshot));
+        refused.add(
                 Arguments.of(
-                        "the Tasks1 contract beside them",
-                        List.of(
-                                PLUGIN_JAR,
-                                CONNECTIONS,
-                                TIMESTAMPED_WIRE,
-                                VARLINK,
-                                "porelo-tasks-contract-0.5.1-20261205.162322-1.jar"),
-                        WIRE_SNAPSHOT),
-                Arguments.of(
-                        "two porelo-wire jars",
-                        List.of(
-                                PLUGIN_JAR,
-                                CONNECTIONS,
-                                TIMESTAMPED_WIRE,
-                                VARLINK,
-                                "porelo-wire-0.5.1-SNAPSHOT.jar"),
-                        WIRE_SNAPSHOT),
-                Arguments.of(
-                        "no porelo-wire", List.of(PLUGIN_JAR, CONNECTIONS, VARLINK), WIRE_SNAPSHOT),
-                Arguments.of(
-                        "two porelo-wire-varlink jars",
-                        List.of(
-                                PLUGIN_JAR,
-                                CONNECTIONS,
-                                TIMESTAMPED_WIRE,
-                                VARLINK,
-                                "porelo-wire-varlink-0.5.1-SNAPSHOT.jar"),
-                        WIRE_SNAPSHOT),
-                Arguments.of(
-                        "no porelo-wire-varlink",
-                        List.of(PLUGIN_JAR, CONNECTIONS, TIMESTAMPED_WIRE),
-                        WIRE_SNAPSHOT),
+                        "the varlink client beside them",
+                        with(jars(snapshot), "porelo-wire-varlink-0.5.1-SNAPSHOT.jar"),
+                        snapshot));
+        refused.add(
                 Arguments.of(
                         "another plugin version",
-                        List.of(
-                                "porelo-intellij-1.2.1.jar",
-                                CONNECTIONS,
-                                TIMESTAMPED_WIRE,
-                                VARLINK),
-                        WIRE_SNAPSHOT),
-                Arguments.of(
-                        "porelo-wire of another version",
-                        List.of(
-                                PLUGIN_JAR,
-                                CONNECTIONS,
-                                "porelo-wire-0.5.2-20261205.162322-1.jar",
-                                VARLINK),
-                        WIRE_SNAPSHOT),
-                Arguments.of(
-                        "porelo-wire-varlink of another version",
-                        List.of(
-                                PLUGIN_JAR,
-                                CONNECTIONS,
-                                TIMESTAMPED_WIRE,
-                                "porelo-wire-varlink-0.5.2-20261205.162322-1.jar"),
-                        WIRE_SNAPSHOT),
-                Arguments.of(
-                        "a malformed timestamp",
-                        List.of(PLUGIN_JAR, CONNECTIONS, "porelo-wire-0.5.1-2026.jar", VARLINK),
-                        WIRE_SNAPSHOT),
-                Arguments.of(
-                        "a timestamped porelo-wire for a release",
-                        List.of(PLUGIN_JAR, CONNECTIONS, TIMESTAMPED_WIRE, RELEASED_VARLINK),
-                        RELEASE),
-                Arguments.of(
-                        "a snapshot porelo-wire for a release",
-                        List.of(
-                                PLUGIN_JAR,
-                                CONNECTIONS,
-                                "porelo-wire-0.5.1-SNAPSHOT.jar",
-                                RELEASED_VARLINK),
-                        RELEASE),
-                Arguments.of(
-                        "a timestamped porelo-wire-varlink for a release",
-                        List.of(PLUGIN_JAR, CONNECTIONS, RELEASED_WIRE, VARLINK),
-                        RELEASE),
-                Arguments.of(
-                        "a snapshot porelo-wire-varlink for a release",
-                        List.of(
-                                PLUGIN_JAR,
-                                CONNECTIONS,
-                                RELEASED_WIRE,
-                                "porelo-wire-varlink-0.5.1-SNAPSHOT.jar"),
-                        RELEASE),
-                Arguments.of(
-                        "no porelo-connections",
-                        List.of(PLUGIN_JAR, TIMESTAMPED_WIRE, VARLINK),
-                        WIRE_SNAPSHOT),
-                Arguments.of(
-                        "two porelo-connections jars",
-                        List.of(
-                                PLUGIN_JAR,
-                                TIMESTAMPED_WIRE,
-                                VARLINK,
-                                CONNECTIONS,
-                                "porelo-connections-0.1.0-SNAPSHOT.jar"),
-                        WIRE_SNAPSHOT),
-                Arguments.of(
-                        "porelo-connections of another version",
-                        List.of(
-                                PLUGIN_JAR,
-                                TIMESTAMPED_WIRE,
-                                VARLINK,
-                                "porelo-connections-0.2.0-20261207.085446-1.jar"),
-                        WIRE_SNAPSHOT));
+                        without(jars(snapshot), PLUGIN_JAR, "porelo-intellij-1.2.1.jar"),
+                        snapshot));
+        for (final String library : LIBRARIES.keySet()) {
+            final String jar = library + "-" + snapshot + ".jar";
+            refused.add(
+                    Arguments.of("no " + library, without(jars(snapshot), jar, null), snapshot));
+            refused.add(
+                    Arguments.of(
+                            "two " + library + " jars",
+                            with(jars(snapshot), library + "-0.5.1-20261205.162322-1.jar"),
+                            snapshot));
+            for (final String wrong : List.of("0.5.2-20261205.162322-1", "0.5.1-2026")) {
+                refused.add(
+                        Arguments.of(
+                                library + " as " + wrong,
+                                without(jars(snapshot), jar, library + "-" + wrong + ".jar"),
+                                snapshot));
+            }
+            for (final String wrong : List.of("0.5.1-20261205.162322-1", snapshot)) {
+                refused.add(
+                        Arguments.of(
+                                library + " as " + wrong + " for a release",
+                                without(
+                                        jars("0.5.1"),
+                                        library + "-0.5.1.jar",
+                                        library + "-" + wrong + ".jar"),
+                                "0.5.1"));
+            }
+        }
+        return refused.build();
+    }
+
+    /** The plugin's jar and each library's, under the version given. */
+    private static List<String> jars(String named) {
+        final List<String> jars = new ArrayList<>(List.of(PLUGIN_JAR));
+        for (final String library : LIBRARIES.keySet()) {
+            jars.add(library + "-" + named + ".jar");
+        }
+        return jars;
+    }
+
+    private static List<String> with(List<String> jars, String more) {
+        jars.add(more);
+        return jars;
+    }
+
+    private static List<String> without(List<String> jars, String gone, String instead) {
+        assertThat(jars.remove(gone)).as("%s was there to take out", gone).isTrue();
+        if (instead != null) {
+            jars.add(instead);
+        }
+        return jars;
+    }
+
+    private static Map<String, String> all(String version) {
+        final Map<String, String> versions = new HashMap<>();
+        LIBRARIES.keySet().forEach(library -> versions.put(library, version));
+        return versions;
     }
 
     /**
-     * Passes when the jars are exactly the plugin's own, one porelo-wire and one
-     * porelo-wire-varlink of the given wire version, built together, and one porelo-connections of
-     * its version. A snapshot reaches the zip under either name: Gradle caches a published one as
-     * {@code -SNAPSHOT}, but takes a {@code file://} repository's jar in place, under its
-     * timestamped name.
+     * Passes when the jars are exactly the plugin's own and one of each library in its version. A
+     * snapshot reaches the zip under either name: Gradle caches a published one as {@code
+     * -SNAPSHOT}, but takes a {@code file://} repository's jar in place, under its timestamped
+     * name.
      */
     private static void assertBundlesOnly(
-            List<String> jars,
-            String pluginVersion,
-            String wireVersion,
-            String connectionsVersion) {
-        final Pattern wire = poreloJar("porelo-wire", wireVersion);
-        final Pattern varlink = poreloJar("porelo-wire-varlink", wireVersion);
-        final Pattern connections = poreloJar("porelo-connections", connectionsVersion);
-        assertThat(jars)
+            List<String> jars, String pluginVersion, Map<String, String> versions) {
+        final List<Pattern> expected = new ArrayList<>();
+        expected.add(poreloJar("porelo-intellij", pluginVersion));
+        versions.forEach((library, version) -> expected.add(poreloJar(library, version)));
+        assertThat(jars).as(DESCRIPTION).hasSameSizeAs(expected);
+        assertThat(expected)
                 .as(DESCRIPTION)
-                .satisfiesExactlyInAnyOrder(
-                        plugin ->
-                                assertThat(plugin)
-                                        .isEqualTo("porelo-intellij-" + pluginVersion + ".jar"),
-                        poreloWire -> assertThat(poreloWire).matches(wire),
-                        poreloVarlink -> assertThat(poreloVarlink).matches(varlink),
-                        poreloConnections -> assertThat(poreloConnections).matches(connections));
+                .allSatisfy(
+                        one ->
+                                assertThat(jars)
+                                        .filteredOn(jar -> one.matcher(jar).matches())
+                                        .as("jars that are %s", one)
+                                        .hasSize(1));
     }
 
     private static Pattern poreloJar(String artifact, String version) {

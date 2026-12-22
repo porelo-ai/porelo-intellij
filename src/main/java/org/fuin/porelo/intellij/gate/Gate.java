@@ -10,14 +10,10 @@ import org.jspecify.annotations.Nullable;
 /**
  * One connection to a machine's daemon, for its gate.
  *
- * <p>Speaks {@code org.fuin.porelo.Tasks1} with {@code porelo-wire-varlink}, Porelo's own client.
- * Every answer is checked for the fields this plugin reads, and one that lacks them is refused
- * rather than read as empty.
+ * <p>Speaks the daemon's contracts with their generated clients. Every answer is checked for the
+ * fields this plugin reads, and one that lacks them is refused rather than read as empty.
  */
 public final class Gate implements AutoCloseable {
-
-    /** The daemon's interface. */
-    public static final String INTERFACE = "org.fuin.porelo.Tasks1";
 
     private final GateTransport transport;
 
@@ -137,43 +133,6 @@ public final class Gate implements AutoCloseable {
     public Review review(String project, String repository, String name, String commit) {
         return replies.review(project, repository, name, commit);
     }
-
-    /**
-     * Stores one comment on a pending push, here only: it never goes to the forge.
-     *
-     * <p>Bounded like a read: without the forge the daemon only stores, and a retry with the same
-     * id answers the comment already stored, never a second one.
-     *
-     * @param project The project's name.
-     * @param repository The repository's name.
-     * @param name The push's name.
-     * @param sarif One SARIF document holding exactly one result, as a person's client sends it.
-     * @param replyTo The guid of the result it answers; {@code null} for a new thread.
-     * @param id The caller's id for this comment, {@code [A-Za-z0-9._-]{1,64}}, the same on every
-     *     retry of it.
-     * @return The result as the daemon stored it.
-     * @throws IllegalArgumentException If the id is outside that grammar; nothing was sent.
-     * @throws MovedSinceReviewException If the push moved after it was shown; nothing was stored.
-     * @throws ReviewRefusedException If the daemon refused the comment; nothing was stored.
-     */
-    public Stored comment(
-            String project,
-            String repository,
-            String name,
-            String sarif,
-            @Nullable String replyTo,
-            String id) {
-        return replies.comment(project, repository, name, sarif, replyTo, id);
-    }
-
-    /**
-     * A comment as the daemon stored it.
-     *
-     * @param guid The daemon's id of the stored result.
-     * @param thread The thread it is in.
-     * @param sarif The stored result as one SARIF document, as the daemon stamped it.
-     */
-    public record Stored(String guid, String thread, String sarif) {}
 
     /**
      * Reads every page of a pending push's comment threads: the owner account's and its tasks',

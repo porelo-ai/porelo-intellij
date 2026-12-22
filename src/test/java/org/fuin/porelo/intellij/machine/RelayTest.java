@@ -10,11 +10,12 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import org.fuin.porelo.contracts.daemon.taskcontrol.Operation;
+import org.fuin.porelo.contracts.http.standin.HttpStandIn;
+import org.fuin.porelo.intellij.DaemonDocuments;
 import org.fuin.porelo.intellij.gate.Gate;
 import org.fuin.porelo.intellij.gate.Project;
 import org.fuin.porelo.wire.LimitFactors;
-import org.fuin.porelo.wire.varlink.Allowed;
-import org.fuin.porelo.wire.varlink.VarlinkServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -31,51 +32,53 @@ import org.junit.jupiter.api.io.TempDir;
 @DisabledOnOs(
         value = OS.WINDOWS,
         disabledReason =
-                "its stand-in daemon, porelo-wire-varlink's VarlinkServer, makes its socket owner-only with POSIX permissions, which Windows has not")
+                "its stand-in daemon, porelo-contracts-http-stand-in's HttpStandIn, makes its socket owner-only with POSIX permissions, which Windows has not")
 class RelayTest {
 
     private static final Path CONFIG = Path.of("/home/dev/.config/porelo/ssh/build1.conf");
 
     @TempDir Path dir;
 
-    private VarlinkServer daemon;
+    private HttpStandIn daemon;
 
     private Path daemonSocket;
 
     @BeforeEach
     void startTheDaemon() throws IOException {
         daemonSocket = dir.resolve("porelod.sock");
-        daemon = new VarlinkServer(daemonSocket, Gate.INTERFACE);
-        daemon.method(
-                "Projects",
-                Allowed.OWNER,
-                (caller, parameters, replies) ->
-                        replies.last(
-                                Map.of(
-                                        "projects",
-                                        List.of(
-                                                Map.of(
-                                                        "name",
-                                                        "default",
-                                                        "securityClass",
-                                                        "guarded",
-                                                        "file",
-                                                        "/home/a/.local/state/porelo/default/project.yml",
-                                                        "mirror",
-                                                        "",
-                                                        "pending",
-                                                        0,
-                                                        "tasks",
-                                                        0,
-                                                        "running",
-                                                        0,
-                                                        "prepared",
-                                                        true,
-                                                        "preparedState",
-                                                        "READY",
-                                                        "repositories",
-                                                        List.of())))));
-        Thread.ofVirtual().start(daemon);
+        daemon = HttpStandIn.at(daemonSocket);
+        daemon.on(
+                Operation.INFO,
+                (received, answering) -> answering.document(DaemonDocuments.info()));
+        daemon.on(
+                Operation.PROJECTS,
+                (received, answering) ->
+                        answering.document(
+                                DaemonDocuments.projects(
+                                        Map.of(
+                                                "projects",
+                                                List.of(
+                                                        Map.of(
+                                                                "name",
+                                                                "default",
+                                                                "securityClass",
+                                                                "guarded",
+                                                                "file",
+                                                                "/home/a/.local/state/porelo/default/project.yml",
+                                                                "mirror",
+                                                                "",
+                                                                "pending",
+                                                                0,
+                                                                "tasks",
+                                                                0,
+                                                                "running",
+                                                                0,
+                                                                "prepared",
+                                                                true,
+                                                                "preparedState",
+                                                                "READY",
+                                                                "repositories",
+                                                                List.of()))))));
     }
 
     @AfterEach
@@ -150,9 +153,9 @@ class RelayTest {
                 .hasMessage(
                         "Porelo's daemon in 'build 1' does not answer through ssh to dev@build1"
                                 + " (exit code 255): Host key verification failed.");
-        assertThat(dir.resolve("porelo-intellij-build-1.sock"))
-                .as("the plugin's end")
-                .doesNotExist();
+        assertThat(dir.toFile().list())
+                .as("what is left beside the daemon's socket and ssh's arguments")
+                .containsExactlyInAnyOrder("porelod.sock", "args", "args.ended");
     }
 
     @Test
@@ -217,5 +220,35 @@ class RelayTest {
         assertThat(Duration.ofNanos(System.nanoTime() - started))
                 .as("how long the probe waited")
                 .isLessThan(Duration.ofSeconds(8));
+    }
+
+    @Test
+    @DisplayName(
+            "A daemon that refuses to say what it is counts as answering, and its refusal is said")
+    void saysWhatTheDaemonRefused() {
+        daemon.on(
+                Operation.INFO,
+                (received, answering) -> answering.error("MethodNotFound", 404, Map.of()));
+        final Machine build1 =
+                Machine.overSsh("build 1", "dev@build1", daemonSocket.toString(), CONFIG);
+
+        assertThatThrownBy(() -> Relay.overSsh(build1, dir, ssh("connect"), LimitFactors.DEFAULT))
+                .as("a daemon without the call")
+                .isInstanceOf(MachinesException.class)
+                .hasMessage(
+                        "Porelo's daemon in 'build 1' answers through ssh to dev@build1, but not"
+                                + " what it is: MethodNotFound");
+    }
+
+    @Test
+    @DisplayName("Of an ssh that says much, the end is kept, where it says why it failed")
+    void keepsTheEndOfWhatSshSaid() {
+        final Machine build1 =
+                Machine.overSsh("build 1", "dev@build1", daemonSocket.toString(), CONFIG);
+
+        assertThatThrownBy(() -> Relay.overSsh(build1, dir, ssh("chatty"), LimitFactors.DEFAULT))
+                .as("ssh that fails after a long banner")
+                .isInstanceOf(MachinesException.class)
+                .hasMessageEndingWith("Host key verification failed.");
     }
 }

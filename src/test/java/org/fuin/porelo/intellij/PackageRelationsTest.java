@@ -36,7 +36,9 @@ class PackageRelationsTest {
     private static final Map<String, String> ALLOWED =
             Map.of(
                     "porelo-wire", "org.fuin.porelo.wire",
-                    "porelo-wire-varlink", "org.fuin.porelo.wire.varlink..",
+                    "porelo-contracts-http", "org.fuin.porelo.contracts.http",
+                    "porelo-contracts-daemon", "org.fuin.porelo.contracts.daemon..",
+                    "porelo-contracts-base", "org.fuin.porelo.contracts.base",
                     "porelo-connections", "org.fuin.porelo.connections..");
 
     /**

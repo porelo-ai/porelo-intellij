@@ -1,0 +1,2 @@
+title: The plugin calls the daemon over HTTP through the clients generated from its contracts and bundles those instead of a varlink client, so it needs a daemon that serves them
+type: changed

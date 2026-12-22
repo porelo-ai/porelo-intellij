@@ -55,7 +55,7 @@ class WindowsSshRelayTest {
 
     @Test
     @DisplayName(
-            "A machine over ssh is read through Windows' own ssh.exe, the daemon's NUL bytes unchanged")
+            "A machine over ssh is read through Windows' own ssh.exe, the daemon's line ends unchanged")
     void readsTheDaemonThroughWindowsOwnSsh() throws IOException {
         final Machine machine =
                 Machine.overSsh(

@@ -1,201 +1,112 @@
 package org.fuin.porelo.intellij.gate;
 
-import static org.fuin.porelo.intellij.gate.Gate.INTERFACE;
-
-import java.util.Map;
-import org.fuin.porelo.wire.varlink.VarlinkException;
+import java.util.Set;
+import org.fuin.porelo.contracts.daemon.gate.AlreadyDecided;
+import org.fuin.porelo.contracts.daemon.gate.AnchorOutsideBlob;
+import org.fuin.porelo.contracts.daemon.gate.BranchExists;
+import org.fuin.porelo.contracts.daemon.gate.CursorRefused;
+import org.fuin.porelo.contracts.daemon.gate.DigestChanged;
+import org.fuin.porelo.contracts.daemon.gate.FixOutsideAnchor;
+import org.fuin.porelo.contracts.daemon.gate.IdReused;
+import org.fuin.porelo.contracts.daemon.gate.Lapsed;
+import org.fuin.porelo.contracts.daemon.gate.MovedSinceReview;
+import org.fuin.porelo.contracts.daemon.gate.NewerPushWaits;
+import org.fuin.porelo.contracts.daemon.gate.NoSuchItem;
+import org.fuin.porelo.contracts.daemon.gate.NoSuchPush;
+import org.fuin.porelo.contracts.daemon.gate.NoSuchThread;
+import org.fuin.porelo.contracts.daemon.gate.OldSideFix;
+import org.fuin.porelo.contracts.daemon.gate.Operation;
+import org.fuin.porelo.contracts.daemon.gate.TooLarge;
+import org.fuin.porelo.contracts.http.ContractException;
+import org.fuin.porelo.contracts.http.ContractOperation;
 import org.jspecify.annotations.Nullable;
 
 /** Maps daemon refusals to plugin exceptions and formats their messages. */
 final class GateRefusals {
 
     /** The calls whose refusals are a {@link ReviewRefusedException}. */
-    private static final java.util.Set<String> COMMENT_CALLS =
-            java.util.Set.of("Comment", "Comments", "ResolveThread");
-
-    /** The daemon's refusals of those calls, each said in words. */
-    private static final java.util.Set<String> COMMENT_REFUSALS =
-            java.util.Set.of(
-                    "NoSuchPush",
-                    "ProfileViolation",
-                    "ForbiddenField",
-                    "TooLarge",
-                    "UnsafeText",
-                    "AnchorOutsideBlob",
-                    "FixOutsideAnchor",
-                    "OldSideFix",
-                    "NoSuchResult",
-                    "NoSuchThread",
-                    "CursorRefused",
-                    "IdReused");
+    private static final Set<ContractOperation> THREAD_CALLS =
+            Set.of(Operation.COMMENTS, Operation.RESOLVE_THREAD);
 
     private GateRefusals() {}
 
-    static GateException refusal(String method, VarlinkException ex) {
-        final String error = ex.getErrorName();
-        if (error == null) {
-            return new GateException(method + " failed: " + causeOf(ex), ex);
+    static GateException refusal(ContractOperation operation, ContractException ex) {
+        final boolean threads = THREAD_CALLS.contains(operation);
+        if (ex instanceof MovedSinceReview moved) {
+            return threads
+                    ? new MovedSinceReviewException(
+                            moved.name(), moved.reviewed(), moved.now(), "nothing was stored")
+                    : new MovedSinceReviewException(moved.name(), moved.reviewed(), moved.now());
         }
-        final @Nullable Map<String, Object> parameters = ex.getParameters();
-        final Map<String, Object> answer = parameters == null ? Map.of() : parameters;
-        if (error.equals(INTERFACE + ".MovedSinceReview")
-                && answer.get("name") instanceof String name
-                && answer.get("reviewed") instanceof String reviewed
-                && answer.get("now") instanceof String now) {
-            return COMMENT_CALLS.contains(method)
-                    ? new MovedSinceReviewException(name, reviewed, now, "nothing was stored")
-                    : new MovedSinceReviewException(name, reviewed, now);
+        if (ex instanceof NewerPushWaits newer) {
+            return new NewerPushWaitsException(newer.name(), newer.reviewed(), newer.now());
         }
-        if (error.equals(INTERFACE + ".NewerPushWaits")
-                && answer.get("name") instanceof String name
-                && answer.get("reviewed") instanceof String reviewed) {
-            final Object now = answer.get("now");
-            if (now == null || now instanceof String) {
-                return new NewerPushWaitsException(name, reviewed, (String) now);
+        if (ex instanceof BranchExists taken) {
+            return new BranchExistsException(taken.branch(), taken.at());
+        }
+        if (threads) {
+            final @Nullable String words = threadRefusal(ex);
+            if (words != null) {
+                return new ReviewRefusedException(
+                        ex.error(), words + "; nothing was stored or changed");
             }
         }
-        if (COMMENT_CALLS.contains(method) && error.startsWith(INTERFACE + ".")) {
-            final @Nullable ReviewRefusedException refused =
-                    commentRefusal(method, error.substring(INTERFACE.length() + 1), answer);
+        if (operation == Operation.DECIDE_ITEM) {
+            final @Nullable ItemRefusedException refused = itemRefusal(ex);
             if (refused != null) {
                 return refused;
             }
         }
-        if (method.equals("DecideItem")
-                && error.startsWith(INTERFACE + ".")
-                && answer.get("id") instanceof String id) {
-            final @Nullable String words =
-                    itemRefusal(error.substring(INTERFACE.length() + 1), shown(id));
-            if (words != null) {
-                return new ItemRefusedException(error.substring(INTERFACE.length() + 1), id, words);
-            }
-        }
-        // Without its fields it cannot be said in words; then the daemon's own words below stand.
-        if (error.equals(INTERFACE + ".BranchExists")
-                && answer.get("branch") instanceof String branch
-                && answer.get("at") instanceof String at) {
-            return new BranchExistsException(branch, at);
-        }
+        // An error the plugin has no words for, or one that came without its fields.
         return new GateException(
-                method
+                operation.call()
                         + " was refused: "
-                        + error.substring(error.lastIndexOf('.') + 1)
-                        + (answer.isEmpty() ? "" : " " + shown(answer)),
+                        + shown(ex.error())
+                        + (ex.parameters().isEmpty() ? "" : " " + shown(ex.parameters())),
                 ex);
     }
 
     // Every one says nothing was decided, so a person knows the item still stands as it was.
-    private static @Nullable String itemRefusal(String reason, String id) {
-        return switch (reason) {
-            case "NoSuchItem" -> "Item " + id + " is not held; nothing was decided";
-            case "DigestChanged" ->
-                    "Item "
-                            + id
-                            + " changed since it was shown; nothing was decided, and it is shown"
-                            + " again as it stands";
-            case "AlreadyDecided" -> "Item " + id + " was already decided; nothing was decided now";
-            case "Lapsed" ->
-                    "Item "
-                            + id
-                            + " lapsed with the run that held it; nothing was decided, and it"
-                            + " never went further";
+    private static @Nullable ItemRefusedException itemRefusal(ContractException ex) {
+        return switch (ex) {
+            case NoSuchItem gone -> item(ex, gone.id(), " is not held; nothing was decided");
+            case DigestChanged changed ->
+                    item(
+                            ex,
+                            changed.id(),
+                            " changed since it was shown; nothing was decided, and it is shown"
+                                    + " again as it stands");
+            case AlreadyDecided decided ->
+                    item(ex, decided.id(), " was already decided; nothing was decided now");
+            case Lapsed lapsed ->
+                    item(
+                            ex,
+                            lapsed.id(),
+                            " lapsed with the run that held it; nothing was decided, and it"
+                                    + " never went further");
             default -> null;
         };
     }
 
-    // Each refusal in words where its fields are there; without them, the daemon's own words.
-    private static @Nullable ReviewRefusedException commentRefusal(
-            String method, String reason, Map<String, Object> answer) {
-        if (!COMMENT_REFUSALS.contains(reason)) {
-            return null;
-        }
-        final @Nullable String words =
-                switch (reason) {
-                    case "NoSuchPush" -> words(answer, "No push named %s waits", "name");
-                    case "ProfileViolation" ->
-                            words(
-                                    answer,
-                                    "The comment is outside Porelo's review profile at %s (%s): %s",
-                                    "path",
-                                    "rule",
-                                    "detail");
-                    case "ForbiddenField" ->
-                            words(
-                                    answer,
-                                    "The comment names %s, which only the daemon sets: %s",
-                                    "path",
-                                    "detail");
-                    case "TooLarge" ->
-                            words(
-                                    answer,
-                                    "The comment is over the limit of %s at %s: %s",
-                                    "limit",
-                                    "path",
-                                    "detail");
-                    case "UnsafeText" ->
-                            words(
-                                    answer,
-                                    "The comment holds a character that is not allowed at %s: %s",
-                                    "path",
-                                    "detail");
-                    case "AnchorOutsideBlob" ->
-                            words(
-                                    answer,
-                                    "Lines %s to %s are not in %s on that side of the diff",
-                                    "startLine",
-                                    "endLine",
-                                    "path");
-                    case "FixOutsideAnchor" ->
-                            words(
-                                    answer,
-                                    "The suggestion does not replace exactly the commented lines of %s: %s",
-                                    "path",
-                                    "detail");
-                    case "OldSideFix" ->
-                            words(
-                                    answer,
-                                    "A suggestion is made only on the new side, not in %s's old one: %s",
-                                    "path",
-                                    "detail");
-                    case "NoSuchResult" ->
-                            words(answer, "The comment answered, %s, is not on this push", "guid");
-                    case "NoSuchThread" ->
-                            words(answer, "The thread %s is not on this push", "thread");
-                    case "CursorRefused" ->
-                            words(
-                                    answer,
-                                    "The daemon refused the page cursor %s; read the comments again",
-                                    "cursor");
-                    case "IdReused" ->
-                            words(answer, "The comment id %s was used for another comment", "id");
-                    default -> null;
-                };
-        return new ReviewRefusedException(
-                reason,
-                words != null
-                        ? words + "; nothing was stored or changed"
-                        : method
-                                + " was refused: "
-                                + reason
-                                + (answer.isEmpty() ? "" : " " + shown(answer)));
+    private static ItemRefusedException item(ContractException ex, String id, String words) {
+        return new ItemRefusedException(ex.error(), id, "Item " + shown(id) + words);
     }
 
-    // A field may be text or a whole number; any other, or a missing one, gives no words.
-    private static @Nullable String words(
-            Map<String, Object> answer, String format, String... fields) {
-        final Object[] values = new Object[fields.length];
-        for (int i = 0; i < fields.length; i++) {
-            final Object value = answer.get(fields[i]);
-            if (value instanceof String text) {
-                values[i] = shown(text);
-            } else if (value instanceof Number number
-                    && number.doubleValue() == Math.rint(number.doubleValue())) {
-                values[i] = number.longValue();
-            } else {
-                return null;
-            }
-        }
-        return String.format(java.util.Locale.ROOT, format, values);
+    private static @Nullable String threadRefusal(ContractException ex) {
+        return switch (ex) {
+            case NoSuchPush gone -> "The push does not wait any more";
+            case TooLarge large -> "It is over the daemon's limit of " + shown(large.limit());
+            case AnchorOutsideBlob outside ->
+                    "The lines are not in the file on that side of the diff";
+            case FixOutsideAnchor outside ->
+                    "The suggestion does not replace exactly the commented lines";
+            case OldSideFix old -> "A suggestion is made only on the new side of the diff";
+            case NoSuchThread gone -> "The thread is not on this push";
+            case CursorRefused refused ->
+                    "The daemon refused the page cursor; read the comments again";
+            case IdReused reused -> "The comment's id was used for another comment";
+            default -> null;
+        };
     }
 
     // An answer can carry a whole diff; a message shows its start.

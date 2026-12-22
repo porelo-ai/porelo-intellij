@@ -3,20 +3,21 @@ package org.fuin.porelo.intellij.usecase;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
+import org.fuin.porelo.contracts.daemon.gate.Operation;
+import org.fuin.porelo.contracts.http.standin.HttpStandIn;
+import org.fuin.porelo.intellij.DaemonDocuments;
 import org.fuin.porelo.intellij.gate.Gate;
 import org.fuin.porelo.intellij.gate.GateException;
 import org.fuin.porelo.intellij.gate.PendingPush;
 import org.fuin.porelo.intellij.gate.Rejected;
 import org.fuin.porelo.intellij.gate.Waiting;
 import org.fuin.porelo.intellij.machine.Machine;
-import org.fuin.porelo.wire.varlink.Allowed;
-import org.fuin.porelo.wire.varlink.VarlinkException;
-import org.fuin.porelo.wire.varlink.VarlinkServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -29,7 +30,7 @@ import org.junit.jupiter.api.io.TempDir;
 @DisabledOnOs(
         value = OS.WINDOWS,
         disabledReason =
-                "its stand-in daemon, porelo-wire-varlink's VarlinkServer, makes its socket owner-only with POSIX permissions, which Windows has not")
+                "its stand-in daemon, porelo-contracts-http-stand-in's HttpStandIn, makes its socket owner-only with POSIX permissions, which Windows has not")
 class DecideTest {
 
     private static final String COMMIT = "9119cf0a6a99d1e2b3c4d5e6f708192a3b4c5d6e";
@@ -38,14 +39,13 @@ class DecideTest {
 
     @TempDir Path dir;
 
-    private VarlinkServer daemon;
+    private HttpStandIn daemon;
 
     private final AtomicReference<Map<String, Object>> asked = new AtomicReference<>();
 
     @BeforeEach
-    void startTheDaemon() {
-        daemon = new VarlinkServer(dir.resolve("porelod.sock"), Gate.INTERFACE);
-        Thread.ofVirtual().start(daemon);
+    void startTheDaemon() throws IOException {
+        daemon = HttpStandIn.at(dir.resolve("porelod.sock"));
     }
 
     @AfterEach
@@ -57,13 +57,11 @@ class DecideTest {
     @DisplayName(
             "A branch that holds earlier work forwards nothing and offers the next name, with the daemon's words")
     void aTakenBranchOffersTheNextName() {
-        daemon.method(
-                "Approve",
-                Allowed.OWNER,
-                (caller, parameters, replies) -> {
-                    throw new VarlinkException(
-                            Gate.INTERFACE + ".BranchExists",
-                            Map.of("branch", "porelo/app", "at", "4d2e9a1"));
+        daemon.on(
+                Operation.APPROVE,
+                (received, answering) -> {
+                    answering.error(
+                            "BranchExists", 409, Map.of("branch", "porelo/app", "at", "4d2e9a1"));
                 });
 
         assertThat(decide().approve(entry(), "porelo/app"))
@@ -79,12 +77,11 @@ class DecideTest {
     @DisplayName(
             "An approval forwards exactly the commit shown onto the branch named, and hands over an end not kept")
     void forwardsTheCommitShown() {
-        daemon.method(
-                "Approve",
-                Allowed.OWNER,
-                (caller, parameters, replies) -> {
-                    asked.set(parameters);
-                    replies.last(
+        daemon.on(
+                Operation.APPROVE,
+                (received, answering) -> {
+                    asked.set(received.document());
+                    answering.document(
                             Map.of(
                                     "forwarded",
                                     "app",
@@ -121,12 +118,12 @@ class DecideTest {
     @DisplayName(
             "A push that moved since it was shown forwards nothing and names what it holds now")
     void aMovedPushForwardsNothing() {
-        daemon.method(
-                "Approve",
-                Allowed.OWNER,
-                (caller, parameters, replies) -> {
-                    throw new VarlinkException(
-                            Gate.INTERFACE + ".MovedSinceReview",
+        daemon.on(
+                Operation.APPROVE,
+                (received, answering) -> {
+                    answering.error(
+                            "MovedSinceReview",
+                            409,
                             Map.of("name", "app", "reviewed", COMMIT, "now", NOW));
                 });
 
@@ -144,12 +141,10 @@ class DecideTest {
     @Test
     @DisplayName("Any other refusal of an approval stays a GateException, in the daemon's words")
     void anotherRefusalIsThrown() {
-        daemon.method(
-                "Approve",
-                Allowed.OWNER,
-                (caller, parameters, replies) -> {
-                    throw new VarlinkException(
-                            Gate.INTERFACE + ".SecondPersonNeeded", Map.of("name", "app"));
+        daemon.on(
+                Operation.APPROVE,
+                (received, answering) -> {
+                    answering.error("SecondPersonNeeded", 409, Map.of("name", "app"));
                 });
 
         assertThatThrownBy(() -> decide().approve(entry(), "main"))
@@ -161,12 +156,11 @@ class DecideTest {
     @Test
     @DisplayName("A rejection passes the reason, stripped, and says whether the task was told")
     void rejectsWithTheReason() {
-        daemon.method(
-                "Reject",
-                Allowed.OWNER,
-                (caller, parameters, replies) -> {
-                    asked.set(parameters);
-                    replies.last(Map.of("rejected", "app", "told", false));
+        daemon.on(
+                Operation.REJECT,
+                (received, answering) -> {
+                    asked.set(received.document());
+                    answering.document(Map.of("rejected", "app", "told", false));
                 });
 
         assertThat(decide().reject(entry(), " Tests are missing\n"))
@@ -183,12 +177,12 @@ class DecideTest {
     @DisplayName(
             "A rejection of a push that moved since it was shown drops nothing and names what waits now")
     void aMovedPushIsNotDropped() {
-        daemon.method(
-                "Reject",
-                Allowed.OWNER,
-                (caller, parameters, replies) -> {
-                    throw new VarlinkException(
-                            Gate.INTERFACE + ".NewerPushWaits",
+        daemon.on(
+                Operation.REJECT,
+                (received, answering) -> {
+                    answering.error(
+                            "NewerPushWaits",
+                            409,
                             Map.of("name", "app", "reviewed", COMMIT, "now", NOW));
                 });
 
@@ -216,28 +210,26 @@ class DecideTest {
     @Test
     @DisplayName("The gate is closed once a decision stood, whatever it came to")
     void closesTheGate() {
-        daemon.method(
-                "Approve",
-                Allowed.OWNER,
-                (caller, parameters, replies) -> {
-                    throw new VarlinkException(
-                            Gate.INTERFACE + ".BranchExists",
-                            Map.of("branch", "porelo/app", "at", "4d2e9a1"));
+        daemon.on(
+                Operation.APPROVE,
+                (received, answering) -> {
+                    answering.error(
+                            "BranchExists", 409, Map.of("branch", "porelo/app", "at", "4d2e9a1"));
                 });
-        daemon.method(
-                "Reject",
-                Allowed.OWNER,
-                (caller, parameters, replies) ->
-                        replies.last(Map.of("rejected", "app", "told", true)));
-        daemon.method(
-                "Projects",
-                Allowed.OWNER,
-                (caller, parameters, replies) -> replies.last(Map.of("projects", List.of())));
+        daemon.on(
+                Operation.REJECT,
+                (received, answering) ->
+                        answering.document(Map.of("rejected", "app", "told", true)));
+        daemon.on(
+                org.fuin.porelo.contracts.daemon.taskcontrol.Operation.PROJECTS,
+                (received, answering) ->
+                        answering.document(
+                                DaemonDocuments.projects(Map.of("projects", List.of()))));
         final List<Gate> opened = new java.util.ArrayList<>();
         final Decide decide =
                 new Decide(
                         machine -> {
-                            final Gate gate = new Gate(daemon.socketPath());
+                            final Gate gate = new Gate(daemon.socket());
                             opened.add(gate);
                             return gate;
                         });
@@ -257,20 +249,18 @@ class DecideTest {
     @DisplayName(
             "An approval and a rejection that stood are given even when closing the connection then fails, so the person does not decide twice")
     void aDecisionStandsWhenTheCloseFails() {
-        daemon.method(
-                "Approve",
-                Allowed.OWNER,
-                (caller, parameters, replies) ->
-                        replies.last(Map.of("forwarded", "app", "branch", "porelo/app")));
-        daemon.method(
-                "Reject",
-                Allowed.OWNER,
-                (caller, parameters, replies) ->
-                        replies.last(Map.of("rejected", "app", "told", true)));
+        daemon.on(
+                Operation.APPROVE,
+                (received, answering) ->
+                        answering.document(Map.of("forwarded", "app", "branch", "porelo/app")));
+        daemon.on(
+                Operation.REJECT,
+                (received, answering) ->
+                        answering.document(Map.of("rejected", "app", "told", true)));
         final List<Gate> closed = new CopyOnWriteArrayList<>();
         final Decide failingClose =
                 new Decide(
-                        machine -> new Gate(daemon.socketPath()),
+                        machine -> new Gate(daemon.socket()),
                         gate -> {
                             closed.add(gate);
                             gate.close();
@@ -287,7 +277,7 @@ class DecideTest {
     }
 
     private Decide decide() {
-        return new Decide(machine -> new Gate(daemon.socketPath()));
+        return new Decide(machine -> new Gate(daemon.socket()));
     }
 
     private Waiting.Entry entry() {
@@ -297,7 +287,7 @@ class DecideTest {
                 "r",
                 "u",
                 "/m",
-                new PendingPush("app", COMMIT, "s", "w", "at", "f", "I1", "", "C1", 1, null, null),
+                new PendingPush("app", COMMIT, "s", "w", "at", "f"),
                 0);
     }
 }
