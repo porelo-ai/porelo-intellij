@@ -1,12 +1,12 @@
-# The light check of a pull request that changes only workflows, Dependabot's action moves above all: every step pinned,
-# and every workflow a file GitHub can read. It builds nothing, rents nothing, publishes nothing and holds no secret, so
-# the operator can merge an action move on it alone. The Build leaves such a pull request to it.
+# The light check of every pull request: every step pinned, and every workflow a file GitHub can read. It builds nothing,
+# rents nothing, publishes nothing and holds no secret, so the operator can merge an action move on it alone. The Build
+# leaves a pull request of workflows alone to it.
 name: Workflow check
 
 on:
+    # No path filter: main requires this check, and one that never starts would hold its pull request back for good.
     pull_request:
         branches: ['**']
-        paths: ['.github/**']
 
 permissions:
     contents: read

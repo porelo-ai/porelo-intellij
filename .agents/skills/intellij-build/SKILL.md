@@ -25,9 +25,12 @@ description: porelo-intellij's Gradle build: why Gradle, the wrapper and build s
   IntelliJ IDEA the *Windows* job compiles against, `idea-<platformVersion>-win.zip`: its entry is added again by
   hand, with the SHA-256 JetBrains publishes beside the download, compared with the download itself.
 - **`gradle-wrapper.jar` is checked against `gradle/wrapper/gradle-wrapper.jar.sha256`**, which is moved with the
-  Wrapper, to the SHA-256 Gradle publishes for that jar. `packages/`'s lists are moved by hand when a run on a forge
-  names the pin and the version the archive serves. Every outside host is in `downloads.yml`, and `checkFetches` refuses
-  a fetch past the shared scripts.
+  Wrapper, to the SHA-256 Gradle publishes for that jar. Every outside host is in `downloads.yml`, and `checkFetches`
+  refuses a fetch past the shared scripts.
+- **`packages/ubuntu-26.04.list` is moved by the daily workflow `packages.yml`**, which resolves it from the root
+  packages in `packages/ubuntu-26.04.roots`; its pull request merges itself once the Workflow check is green, and a red
+  one is this repository's agent's. The workflow and `.github/scripts/package-list.sh` are porelo-buildtools' own,
+  copied byte for byte and never changed here.
 - **Two shared rules are written for Maven alone and hold nothing here:**
   - *Every Porelo Maven repository takes `porelo-parent` as its parent*: Gradle has no parent pom. The versions
     `porelo-parent` pins that this build uses (JUnit, AssertJ, `porelo-buildtools`) are named again in

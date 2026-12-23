@@ -44,10 +44,16 @@ hosts:
     mechanism: none
     reason: GitHub's cache holds what a build resolved; no second source exists.
 
-  # python3-yaml of the Workflow check, where the runner has none.
+  # python3-yaml of the Workflow check, where the runner has none, and the daily package job, which resolves its list.
   - host: archive.ubuntu.com
     kind: package
     mechanism: porelo-packages
+
+  # The fresh container the daily package job installs its list in.
+  - host: docker.io
+    kind: image
+    mechanism: none
+    reason: The image is pinned by digest, and a day without it moves no list.
 
   # The published plugin: the release probe, the uploads and the read-back.
   - host: fuinorg.jfrog.io
@@ -59,11 +65,11 @@ hosts:
     kind: api
     mechanism: pinned_retry
 
-  # The manual run deletion.
+  # The manual run deletion, and the daily package job's pull request.
   - host: api.github.com
     kind: api
     mechanism: none
-    reason: A person starts it and starts it again.
+    reason: A person starts the deletion again, and the next day's run the package job.
 
   # Windows' OpenSSH server capability.
   - host: windowsupdate.microsoft.com

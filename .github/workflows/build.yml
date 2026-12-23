@@ -10,8 +10,8 @@ on:
         # A change to documents alone is checked on the host before its hand-over, and by the Shared rules check once a day.
         # porelo.yml, the image a Porelo task builds this repository in, is no part of the Build either.
         # Workflows alone build nothing: an action's move is checked by its pull request, and the next push with
-        # content builds with it.
-        paths-ignore: ['**.md', 'doc/**', 'mkdocs.yml', 'porelo.yml', '.github/**']
+        # content builds with it. packages/ holds the Workflow check's pins, which the Build does not read.
+        paths-ignore: ['**.md', 'doc/**', 'mkdocs.yml', 'porelo.yml', '.github/**', 'packages/**']
     pull_request:
         paths-ignore: ['porelo.yml', '.github/**']
     workflow_dispatch:
