@@ -112,7 +112,14 @@ public final class DaemonDocuments {
         flags(task, "running", "noAgent", "certified", "screenUnproven", "sessionContinued");
         flags(task, "projectServices");
         for (final String list :
-                List.of("landed", "files", "builds", "rights", "readLanded", "sources")) {
+                List.of(
+                        "landed",
+                        "files",
+                        "builds",
+                        "rights",
+                        "toolGrants",
+                        "readLanded",
+                        "sources")) {
             task.putIfAbsent(list, List.of());
         }
         for (final String map : List.of("credentials", "grants", "parameters")) {
