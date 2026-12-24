@@ -324,7 +324,7 @@ class GateTest {
         try (Gate gate = new Gate(daemon.socket())) {
             assertThat(gate.approve("porelo", "core", "app", "main", COMMIT))
                     .as("what was forwarded, with its end kept")
-                    .isEqualTo(new Approved("app onto main", null, null));
+                    .isEqualTo(new Approved("app onto main", null, null, List.of(), List.of()));
         }
         assertThat(asked.get())
                 .as("what the daemon was asked")
@@ -482,6 +482,94 @@ class GateTest {
     }
 
     @Test
+    @DisplayName(
+            "An Approve of work that went to its sources alone hands over what each got and the files no repository got")
+    void approveHandsOverWhatTheSourcesGot() {
+        daemon.on(
+                Operation.APPROVE,
+                (received, answering) ->
+                        answering.document(
+                                Map.of(
+                                        "forwarded",
+                                        "",
+                                        "branch",
+                                        "",
+                                        "sources",
+                                        List.of(
+                                                source("api", "pushed", COMMIT),
+                                                source("web", "unchanged", "")),
+                                        "outsideSources",
+                                        List.of("README.md"))));
+
+        try (Gate gate = new Gate(daemon.socket())) {
+            assertThat(gate.approve("porelo", "core", "app", "porelo/app", COMMIT))
+                    .isEqualTo(
+                            new Approved(
+                                    null,
+                                    null,
+                                    null,
+                                    List.of(
+                                            new Approved.Source(
+                                                    "api",
+                                                    "https://forge.example/api.git",
+                                                    "porelo/app",
+                                                    true,
+                                                    ""),
+                                            new Approved.Source(
+                                                    "web",
+                                                    "https://forge.example/web.git",
+                                                    "porelo/app",
+                                                    false,
+                                                    "nothing <b>new</b>")),
+                                    List.of("README.md")));
+        }
+    }
+
+    @Test
+    @DisplayName(
+            "An Approve that names neither a branch nor what its sources got, or a source that did not get the work, fails loud and says the push went")
+    void refusesAnApproveThatNamesNoPlace() {
+        final List<Map<String, Object>> answers =
+                List.of(
+                        Map.of("forwarded", "", "branch", ""),
+                        Map.of(
+                                "forwarded",
+                                "",
+                                "branch",
+                                "",
+                                "sources",
+                                List.of(source("api", "refused", ""))));
+        for (final Map<String, Object> answer : answers) {
+            daemon.on(Operation.APPROVE, (received, answering) -> answering.document(answer));
+
+            try (Gate gate = new Gate(daemon.socket())) {
+                assertThatThrownBy(() -> gate.approve("porelo", "core", "app", "main", COMMIT))
+                        .as("an approve answered with " + answer)
+                        .isInstanceOf(GateException.class)
+                        .hasMessageContaining("The push went, but");
+            }
+        }
+    }
+
+    private static Map<String, Object> source(String directory, String state, String commit) {
+        return Map.of(
+                "directory",
+                directory,
+                "address",
+                "https://forge.example/" + directory + ".git",
+                "branch",
+                "porelo/app",
+                "state",
+                state,
+                "commit",
+                commit,
+                "at",
+                commit.isEmpty() ? "" : "2026-10-07T16:00:00Z",
+                "detail",
+                state.equals("unchanged") ? "nothing <b>new</b>" : "");
+    }
+
+    @Test
     @DisplayName("An Approve whose pullRequest is blank fails loud and says the push went")
     void refusesABlankPullRequest() {
         daemon.on(
@@ -520,7 +608,9 @@ class GateTest {
                             new Approved(
                                     "app onto porelo/app",
                                     null,
-                                    "https://forge.example/porelo/core/pulls/7"));
+                                    "https://forge.example/porelo/core/pulls/7",
+                                    List.of(),
+                                    List.of()));
         }
     }
 
@@ -740,7 +830,9 @@ class GateTest {
                             new Approved(
                                     "app onto main",
                                     "Approved, but its task's end could not be kept.",
-                                    null));
+                                    null,
+                                    List.of(),
+                                    List.of()));
             assertThat(gate.reject("porelo", "core", "app", COMMIT, "No"))
                     .as("a reject whose end could not be kept")
                     .isEqualTo(
@@ -1032,7 +1124,8 @@ class GateTest {
             assertThat(reading.projects()).as("projects answered after 31 s").isEmpty();
             assertThat(approved.get())
                     .as("an approval answered after 31 s")
-                    .isEqualTo(new Approved(COMMIT + " onto main", null, null));
+                    .isEqualTo(
+                            new Approved(COMMIT + " onto main", null, null, List.of(), List.of()));
         }
     }
 

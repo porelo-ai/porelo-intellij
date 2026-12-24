@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.intellij.notification.NotificationType;
 import java.nio.file.Path;
+import java.util.List;
 import javax.swing.plaf.basic.BasicHTML;
+import org.fuin.porelo.intellij.gate.Approved;
 import org.fuin.porelo.intellij.gate.PendingPush;
 import org.fuin.porelo.intellij.gate.Rejected;
 import org.fuin.porelo.intellij.gate.Waiting;
@@ -88,6 +90,59 @@ class DecisionsTest {
                 .isEqualTo(
                         new Decisions.Outcome(
                                 "Forwarded app; no pull request<br>End not kept.",
+                                NotificationType.WARNING,
+                                true));
+    }
+
+    @Test
+    @DisplayName(
+            "A push released to its sources names where each got it and what was left out, as text, and closes its review")
+    void aReleasedPushIsSaidAndCloses() {
+        final Approved.Source pushed =
+                new Approved.Source("api", "https://f.example/a?x=1&y=2", "porelo/app", true, "");
+        final Approved.Source unchanged =
+                new Approved.Source(
+                        "web", "https://f.example/w", "porelo/app", false, "no <b>change</b>");
+
+        assertThat(
+                        Decisions.approved(
+                                "Approving app",
+                                new Decide.Released(
+                                        "app", List.of(pushed, unchanged), List.of(), null)))
+                .as("one whose sources got all of it")
+                .isEqualTo(
+                        new Decisions.Outcome(
+                                "app released to its sources"
+                                        + "<br>api pushed to porelo/app at"
+                                        + " https://f.example/a?x=1&amp;y=2"
+                                        + "<br>web unchanged: no &lt;b&gt;change&lt;/b&gt;",
+                                NotificationType.INFORMATION,
+                                true));
+        assertThat(
+                        Decisions.approved(
+                                "Approving app",
+                                new Decide.Released(
+                                        "app", List.of(unchanged), List.of("<b>.md"), null)))
+                .as("one with a file no repository got")
+                .isEqualTo(
+                        new Decisions.Outcome(
+                                "app released to its sources"
+                                        + "<br>web unchanged: no &lt;b&gt;change&lt;/b&gt;"
+                                        + "<br>Left out &lt;b&gt;.md: it lies in no source&#39;s"
+                                        + " directory",
+                                NotificationType.WARNING,
+                                true));
+        assertThat(
+                        Decisions.approved(
+                                "Approving app",
+                                new Decide.Released(
+                                        "app", List.of(unchanged), List.of(), "End not kept.")))
+                .as("one whose end was not kept")
+                .isEqualTo(
+                        new Decisions.Outcome(
+                                "app released to its sources"
+                                        + "<br>web unchanged: no &lt;b&gt;change&lt;/b&gt;"
+                                        + "<br>End not kept.",
                                 NotificationType.WARNING,
                                 true));
     }

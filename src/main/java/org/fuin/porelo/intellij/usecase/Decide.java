@@ -1,5 +1,6 @@
 package org.fuin.porelo.intellij.usecase;
 
+import java.util.List;
 import java.util.function.Consumer;
 import org.fuin.porelo.intellij.gate.Approved;
 import org.fuin.porelo.intellij.gate.BranchExistsException;
@@ -62,6 +63,36 @@ public final class Decide {
             implements Approval {}
 
     /**
+     * The push went to its task's sources alone, as its checkout is one Porelo made.
+     *
+     * @param name The push's name.
+     * @param sources What each source got.
+     * @param outside The changed files that lie in no source's directory, which no repository got.
+     * @param endUnkept The daemon's sentence that the push's end could not be kept; {@code null}
+     *     when it was.
+     */
+    public record Released(
+            String name,
+            List<Approved.Source> sources,
+            List<String> outside,
+            @Nullable String endUnkept)
+            implements Approval {
+
+        /**
+         * Copies the lists.
+         *
+         * @param name The push's name.
+         * @param sources What each source got.
+         * @param outside The files no repository got.
+         * @param endUnkept Why the push's end was not kept, or {@code null}.
+         */
+        public Released {
+            sources = List.copyOf(sources);
+            outside = List.copyOf(outside);
+        }
+    }
+
+    /**
      * Nothing went: the branch already holds earlier work, and the person chooses again.
      *
      * @param words What the person reads, in Porelo's words.
@@ -96,8 +127,14 @@ public final class Decide {
                             entry.push().name(),
                             branch.strip(),
                             entry.push().commit());
-            return new Forwarded(
-                    approved.forwarded(), approved.endUnkept(), approved.pullRequest());
+            final @Nullable String forwarded = approved.forwarded();
+            return forwarded == null
+                    ? new Released(
+                            entry.push().name(),
+                            approved.sources(),
+                            approved.outside(),
+                            approved.endUnkept())
+                    : new Forwarded(forwarded, approved.endUnkept(), approved.pullRequest());
         } catch (MovedSinceReviewException ex) {
             return new Moved(String.valueOf(ex.getMessage()));
         } catch (BranchExistsException ex) {

@@ -49,6 +49,9 @@ What you do with it is in [Using the plugin](using.md).
 
 - **Approve** forwards exactly the commit that was shown onto the branch named, `porelo/<push>` by default. A
   branch that already holds other work is never forced; the next free name is offered.
+- **Work of a task started from several addresses** goes to those source repositories alone, since its checkout is one
+  Porelo made. The notice then names each source with its branch and address, or that nothing changed there, and the
+  files no repository got; it is a warning when files were left out.
 - **Reject** asks why, and that reason reaches the task that pushed it. It drops exactly the commit that was
   shown.
 - **A push that moved** since it was shown is neither forwarded nor dropped: the approval or rejection is refused,

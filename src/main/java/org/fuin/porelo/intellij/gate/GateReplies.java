@@ -11,6 +11,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
+import org.fuin.porelo.contracts.daemon.common.SourcePush;
+import org.fuin.porelo.contracts.daemon.common.SourcePushState;
 import org.fuin.porelo.contracts.daemon.gate.ApproveAnswer;
 import org.fuin.porelo.contracts.daemon.gate.ApproveRequest;
 import org.fuin.porelo.contracts.daemon.gate.CommentsAnswer;
@@ -274,15 +276,58 @@ final class GateReplies {
             throw went(ex);
         }
         try {
+            final @Nullable String endUnkept = optionalFilled(answer.endUnkept(), "endUnkept");
+            final @Nullable String pullRequest =
+                    optionalFilled(answer.pullRequest(), "pullRequest");
+            // Work from a checkout Porelo made goes to its task's sources alone; both empty say so,
+            // and nothing forwarded opens no pull request.
+            if (answer.forwarded().isEmpty() && answer.branch().isEmpty()) {
+                return new Approved(
+                        null,
+                        endUnkept,
+                        null,
+                        sources(answer.sources()),
+                        answer.outsideSources() == null ? List.of() : answer.outsideSources());
+            }
             return new Approved(
                     filled(answer.forwarded(), "forwarded")
                             + " onto "
                             + filled(answer.branch(), "branch"),
-                    optionalFilled(answer.endUnkept(), "endUnkept"),
-                    optionalFilled(answer.pullRequest(), "pullRequest"));
+                    endUnkept,
+                    pullRequest,
+                    List.of(),
+                    List.of());
         } catch (GateException ex) {
             throw went(ex);
         }
+    }
+
+    private static List<Approved.Source> sources(@Nullable List<SourcePush> sources) {
+        if (sources == null || sources.isEmpty()) {
+            throw new GateException("The daemon named neither a branch nor a source it went to");
+        }
+        return sources.stream().map(GateReplies::source).toList();
+    }
+
+    private static Approved.Source source(SourcePush source) {
+        final String directory = filled(source.directory(), "directory");
+        return switch (source.state()) {
+            case SourcePushState.PUSHED ->
+                    new Approved.Source(
+                            directory,
+                            filled(source.address(), "address"),
+                            filled(source.branch(), "branch"),
+                            true,
+                            source.detail());
+            case SourcePushState.UNCHANGED ->
+                    new Approved.Source(
+                            directory, source.address(), source.branch(), false, source.detail());
+            default ->
+                    throw new GateException(
+                            "The daemon answered a source's state that is neither pushed nor"
+                                    + " unchanged: "
+                                    + shown(source.state()));
+        };
     }
 
     // The push went: the person must not take the refusal for nothing done. A blank name cannot

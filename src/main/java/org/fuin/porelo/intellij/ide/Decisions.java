@@ -7,6 +7,10 @@ import com.intellij.openapi.progress.ProgressIndicator;
 import com.intellij.openapi.progress.ProgressManager;
 import com.intellij.openapi.progress.Task;
 import com.intellij.openapi.project.Project;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Collectors;
+import org.fuin.porelo.intellij.gate.Approved;
 import org.fuin.porelo.intellij.gate.Rejected;
 import org.fuin.porelo.intellij.gate.Waiting;
 import org.fuin.porelo.intellij.usecase.Decide;
@@ -45,6 +49,7 @@ final class Decisions {
                     switch (approval) {
                         case Decide.Forwarded forwarded ->
                                 IntoProjects.decided(project, entry, true);
+                        case Decide.Released released -> IntoProjects.decided(project, entry, true);
                         case Decide.BranchTaken taken ->
                                 // The person chooses again, with the next name offered; an
                                 // existing branch is never forced.
@@ -165,9 +170,9 @@ final class Decisions {
     record Outcome(@Nullable String text, NotificationType type, boolean closes) {}
 
     /**
-     * Returns what an approval comes to: a forwarded push is said and closes, a moved one is an
-     * error that closes since what it holds now has to be read, and a taken branch says nothing
-     * here, since the person is asked again.
+     * Returns what an approval comes to: a push forwarded, or released to its sources, is said and
+     * closes, a moved one is an error that closes since what it holds now has to be read, and a
+     * taken branch says nothing here, since the person is asked again.
      *
      * @param title The task's title, which a failure names.
      * @param approval What the daemon answered.
@@ -186,9 +191,38 @@ final class Decisions {
                                 forwarded.endUnkept());
                 yield new Outcome(said.text(), said.type(), true);
             }
+            case Decide.Released released -> released(released);
             case Decide.Moved moved -> moved(title, moved);
             case Decide.BranchTaken taken -> new Outcome(null, NotificationType.INFORMATION, false);
         };
+    }
+
+    // Files left out are a warning, since that part of the work went nowhere.
+    private static Outcome released(Decide.Released released) {
+        final List<String> lines = new ArrayList<>();
+        lines.add(released.name() + " released to its sources");
+        for (final Approved.Source source : released.sources()) {
+            lines.add(
+                    source.directory()
+                            + (source.pushed()
+                                    ? " pushed to " + source.branch() + " at " + source.address()
+                                    : " unchanged")
+                            + (source.detail().isBlank() ? "" : ": " + source.detail()));
+        }
+        released.outside()
+                .forEach(
+                        path ->
+                                lines.add(
+                                        "Left out " + path + ": it lies in no source's directory"));
+        if (released.endUnkept() != null) {
+            lines.add(released.endUnkept());
+        }
+        return new Outcome(
+                lines.stream().map(Notices::escaped).collect(Collectors.joining("<br>")),
+                released.outside().isEmpty() && released.endUnkept() == null
+                        ? NotificationType.INFORMATION
+                        : NotificationType.WARNING,
+                true);
     }
 
     /**

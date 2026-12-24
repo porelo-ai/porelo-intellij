@@ -1,0 +1,2 @@
+title: An approval whose work went to its task's sources alone is shown as done, naming each source and the files left out, instead of as an error
+type: fixed
