@@ -11,6 +11,10 @@ import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.util.CheckedDisposable;
 import com.intellij.openapi.util.Disposer;
+import com.intellij.openapi.vcs.changes.Change;
+import com.intellij.openapi.vcs.changes.ChangesUtil;
+import com.intellij.openapi.vcs.changes.ui.ChangesTree;
+import com.intellij.openapi.vcs.changes.ui.VcsTreeModelData;
 import com.intellij.testFramework.EdtTestUtil;
 import com.intellij.testFramework.PlatformTestUtil;
 import com.intellij.testFramework.common.ThreadLeakTracker;
@@ -24,6 +28,7 @@ import com.intellij.ui.treeStructure.Tree;
 import com.intellij.util.ui.JBUI;
 import java.awt.Component;
 import java.awt.Container;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -33,6 +38,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import javax.accessibility.AccessibleContext;
 import javax.swing.JButton;
 import javax.swing.JComponent;
@@ -186,7 +192,7 @@ class UiNamesInViewsTest {
                                     project,
                                     new ReviewFile(
                                             ENTRY,
-                                            read(),
+                                            read("A.txt"),
                                             List.of(
                                                     new IntoProjects.Target(
                                                             project,
@@ -217,6 +223,90 @@ class UiNamesInViewsTest {
                         Disposer.dispose(review);
                     }
                 });
+    }
+
+    @Test
+    @DisplayName("A review opens with its first file selected, however often one is opened")
+    void aReviewOpensWithItsFirstFileSelected() {
+        EdtTestUtil.runInEdtAndWait(
+                () -> {
+                    for (int opening = 1; opening <= 100; opening++) {
+                        final ReviewEditor review = review(read("A.txt"));
+                        try {
+                            final ChangesTree files =
+                                    named(
+                                            review.getComponent(),
+                                            UiNames.REVIEW_FILES,
+                                            ChangesTree.class);
+                            PlatformTestUtil.waitWithEventsDispatching(
+                                    "opening " + opening + ": the first file selected",
+                                    () -> selected(files).equals(List.of("A.txt")),
+                                    10);
+                            // A second build of the tree may still come and must not drop it.
+                            final long until = System.nanoTime() + 50_000_000;
+                            PlatformTestUtil.waitWithEventsDispatching(
+                                    "the builds of the tree done",
+                                    () -> System.nanoTime() > until,
+                                    10);
+                            assertThat(selected(files))
+                                    .as("opening " + opening + ": still selected")
+                                    .containsExactly("A.txt");
+                        } finally {
+                            Disposer.dispose(review);
+                        }
+                    }
+                });
+    }
+
+    @Test
+    @DisplayName("A file the person selected stays selected when the tree is built anew")
+    void aSelectedFileStaysSelected() {
+        EdtTestUtil.runInEdtAndWait(
+                () -> {
+                    final ReviewEditor review = review(read("A.txt", "B.txt"));
+                    try {
+                        final ChangesTree files =
+                                named(
+                                        review.getComponent(),
+                                        UiNames.REVIEW_FILES,
+                                        ChangesTree.class);
+                        PlatformTestUtil.waitWithEventsDispatching(
+                                "the first file selected",
+                                () -> selected(files).equals(List.of("A.txt")),
+                                10);
+                        files.setSelectedChanges(
+                                VcsTreeModelData.all(files).userObjects(Change.class).stream()
+                                        .filter(change -> name(change).equals("B.txt"))
+                                        .toList());
+                        final Object before = files.getModel();
+                        files.rebuildTree();
+                        PlatformTestUtil.waitWithEventsDispatching(
+                                "the tree built anew", () -> files.getModel() != before, 10);
+                        PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue();
+
+                        assertThat(selected(files))
+                                .as("the file selected once the tree was built anew")
+                                .containsExactly("B.txt");
+                    } finally {
+                        Disposer.dispose(review);
+                    }
+                });
+    }
+
+    private static ReviewEditor review(ReadReview.Read read) {
+        return new ReviewEditor(PROJECT.get(), new ReviewFile(ENTRY, read, List.of()));
+    }
+
+    private static List<String> selected(ChangesTree files) {
+        return files.isSelectionEmpty()
+                ? List.of()
+                : VcsTreeModelData.selected(files).userObjects(Change.class).stream()
+                        .map(UiNamesInViewsTest::name)
+                        .toList();
+    }
+
+    private static String name(Change change) {
+        return ChangesUtil.getFilePath(change).getName();
     }
 
     @Test
@@ -480,9 +570,12 @@ class UiNamesInViewsTest {
                 null);
     }
 
-    /** A push of one file whose threads could not all be read, with one thread at no line. */
-    private static ReadReview.Read read() {
-        final Changes.Change change = new Changes.Change("M", "A.txt", "100644", "100644");
+    /** A push whose threads could not all be read, with one thread at no line. */
+    private static ReadReview.Read read(String... paths) {
+        final List<Changes.Change> changes =
+                Stream.of(paths)
+                        .map(path -> new Changes.Change("M", path, "100644", "100644"))
+                        .toList();
         final Note note =
                 new Note(
                         "g",
@@ -496,13 +589,16 @@ class UiNamesInViewsTest {
                         null);
         return new ReadReview.Read(
                 new Review("", "", List.of(), "Fix the login"),
-                new Changes("main", "base0123456789", "0123456789abcdef", List.of(change)),
-                List.of(
-                        new ReadReview.Side(
-                                change,
-                                null,
-                                "one\n".getBytes(java.nio.charset.StandardCharsets.UTF_8),
-                                "two\n".getBytes(java.nio.charset.StandardCharsets.UTF_8))),
+                new Changes("main", "base0123456789", "0123456789abcdef", changes),
+                changes.stream()
+                        .map(
+                                change ->
+                                        new ReadReview.Side(
+                                                change,
+                                                null,
+                                                "one\n".getBytes(StandardCharsets.UTF_8),
+                                                "two\n".getBytes(StandardCharsets.UTF_8)))
+                        .toList(),
                 new ReadReview.Placed(
                         Map.of(),
                         List.of(

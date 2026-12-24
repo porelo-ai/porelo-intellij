@@ -24,7 +24,9 @@ import com.intellij.openapi.vcs.changes.ByteBackedContentRevision;
 import com.intellij.openapi.vcs.changes.Change;
 import com.intellij.openapi.vcs.changes.ui.ChangeNodeDecorator;
 import com.intellij.openapi.vcs.changes.ui.ChangesBrowserNodeRenderer;
+import com.intellij.openapi.vcs.changes.ui.ChangesTree;
 import com.intellij.openapi.vcs.changes.ui.SimpleAsyncChangesBrowser;
+import com.intellij.openapi.vcs.changes.ui.VcsTreeModelData;
 import com.intellij.openapi.vcs.history.VcsRevisionNumber;
 import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.ui.EditorNotificationPanel;
@@ -124,6 +126,9 @@ final class ReviewEditor extends UserDataHolderBase implements FileEditor {
                 .on(tree.getViewer())
                 .getAccessibleContext()
                 .setAccessibleName("Changed files");
+        if (first != null) {
+            tree.getViewer().setTreeStateStrategy(new SelectedOrFirst(first));
+        }
         tree.setChangeNodeDecorator(new FarReaching());
         tree.setChangesToDisplay(changes);
         diff = DiffManager.getInstance().createRequestPanel(project, this, null);
@@ -147,14 +152,6 @@ final class ReviewEditor extends UserDataHolderBase implements FileEditor {
         top.add(header(entry, read), BorderLayout.CENTER);
         component.add(top, BorderLayout.NORTH);
         component.add(split, BorderLayout.CENTER);
-        // The tree is built in the background; the first file - the most far-reaching - is selected
-        // once it is.
-        final Change selectFirst = first;
-        if (selectFirst != null) {
-            tree.getViewer()
-                    .invokeAfterRefresh(
-                            () -> tree.getViewer().setSelectedChanges(List.of(selectFirst)));
-        }
         showSelected();
         final Consumer<Snapshot> follow =
                 snapshot ->
@@ -499,6 +496,30 @@ final class ReviewEditor extends UserDataHolderBase implements FileEditor {
         disposed = true;
         // The diff panel and the tree's listener were registered with this editor, and go with it.
         tree.getViewer().shutdown();
+    }
+
+    /**
+     * Keeps the selected files when the tree, which is built in the background, is built anew, and
+     * selects the first file - the most far-reaching - while none is.
+     *
+     * <p>It goes with every build of the tree rather than waiting for one asked for: of two asked
+     * for right after each other the later can be dropped, and what waits for that one never runs.
+     *
+     * @param first The first file.
+     */
+    private record SelectedOrFirst(Change first)
+            implements ChangesTree.TreeStateStrategy<List<Change>> {
+
+        @Override
+        public List<Change> saveState(ChangesTree files) {
+            return VcsTreeModelData.selected(files).userObjects(Change.class);
+        }
+
+        @Override
+        public void restoreState(ChangesTree files, List<Change> selected, boolean scroll) {
+            files.resetTreeState();
+            files.setSelectedChanges(selected.isEmpty() ? List.of(first) : selected);
+        }
     }
 
     /** Marks a far-reaching file in the tree with why it reaches far. */
