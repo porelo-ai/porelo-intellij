@@ -1,8 +1,8 @@
 debconf=1.5.92
 gcc-16-base=16-20260322-1ubuntu1.1
 libbz2-1.0=1.0.8-6ubuntu0.1
-libc-gconv-modules-extra=2.43-2ubuntu2.8
-libc6=2.43-2ubuntu2.8
+libc-gconv-modules-extra=2.43-2ubuntu2.9
+libc6=2.43-2ubuntu2.9
 libdb5.3t64=5.3.28+dfsg2-10ubuntu1
 libexpat1=2.7.4-1ubuntu0.5
 libffi8=3.5.2-4
