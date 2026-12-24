@@ -82,7 +82,7 @@ public final class PoreloWatch implements Disposable {
     private final HeldWatch heldWatch = new HeldWatch(this, streaming);
 
     /** What has been announced, kept across a read in which its machine did not answer. */
-    private Waiting seen = new Waiting(List.of(), List.of());
+    private Waiting seen = Waiting.NONE;
 
     private @Nullable ScheduledFuture<?> schedule;
 

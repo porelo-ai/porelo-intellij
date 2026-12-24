@@ -2,8 +2,11 @@ package org.fuin.porelo.intellij.gate;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.fuin.porelo.intellij.gate.Waiting.Entry;
 import org.fuin.porelo.intellij.gate.Waiting.Silent;
 import org.fuin.porelo.intellij.machine.Machine;
@@ -24,7 +27,7 @@ public final class WaitingReader {
      * @return What waits, and who did not answer or is not reached.
      */
     public static Waiting read(Machines.Listed listed, Function<Machine, Gate> connect) {
-        return read(listed, connect, new Waiting(List.of(), List.of()));
+        return read(listed, connect, Waiting.NONE);
     }
 
     /**
@@ -41,8 +44,14 @@ public final class WaitingReader {
             Machines.Listed listed, Function<Machine, Gate> connect, Waiting before) {
         final Waiting read = read(listed.machines(), connect, before);
         final List<Silent> silent = new ArrayList<>(read.silent());
-        listed.unreachable().forEach(entry -> silent.add(new Silent(entry.name(), entry.why())));
-        return new Waiting(read.pushes(), silent);
+        final Set<String> asked = new HashSet<>(read.asked());
+        listed.unreachable()
+                .forEach(
+                        entry -> {
+                            silent.add(new Silent(entry.name(), entry.why()));
+                            asked.add(entry.name());
+                        });
+        return new Waiting(read.pushes(), silent, asked);
     }
 
     /**
@@ -58,7 +67,7 @@ public final class WaitingReader {
      * @return What waits, and who did not answer.
      */
     public static Waiting read(List<Machine> machines, Function<Machine, Gate> connect) {
-        return read(machines, connect, new Waiting(List.of(), List.of()));
+        return read(machines, connect, Waiting.NONE);
     }
 
     /**
@@ -97,7 +106,8 @@ public final class WaitingReader {
             pushes.addAll(read);
         }
         pushes.sort(Comparator.comparing((Entry entry) -> entry.push().at()).reversed());
-        return new Waiting(pushes, silent);
+        return new Waiting(
+                pushes, silent, machines.stream().map(Machine::name).collect(Collectors.toSet()));
     }
 
     // A machine read in full stays read, even if closing its connection then fails.

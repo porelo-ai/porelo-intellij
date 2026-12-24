@@ -1,7 +1,6 @@
 package org.fuin.porelo.intellij.ide;
 
 import java.time.Instant;
-import java.util.List;
 import java.util.function.Supplier;
 import org.fuin.porelo.intellij.gate.Waiting;
 import org.jspecify.annotations.Nullable;
@@ -16,7 +15,7 @@ import org.jspecify.annotations.Nullable;
 public record Snapshot(Waiting waiting, @Nullable String unreadable, @Nullable Instant at) {
 
     /** Nothing read yet. */
-    public static final Snapshot NONE = new Snapshot(new Waiting(List.of(), List.of()), null, null);
+    public static final Snapshot NONE = new Snapshot(Waiting.NONE, null, null);
 
     /**
      * Says what the push an open review shows is now, as {@link Waiting#now} does, and unknown when

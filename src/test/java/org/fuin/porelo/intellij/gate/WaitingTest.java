@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.fuin.porelo.contracts.daemon.gate.Operation;
 import org.fuin.porelo.contracts.http.standin.HttpStandIn;
 import org.fuin.porelo.contracts.http.standin.Script;
@@ -317,12 +318,12 @@ class WaitingTest {
         final Machine machine = new Machine("m", dir.resolve("m.sock"));
         final Waiting.Entry kept = entry(machine, "kept", COMMIT);
         final Waiting.Entry moved = entry(machine, "moved", COMMIT);
-        final Waiting before = new Waiting(List.of(kept, moved), List.of());
+        final Waiting before = new Waiting(List.of(kept, moved), List.of(), Set.of("m"));
         final Waiting.Entry movedOn =
                 entry(machine, "moved", "0123456789abcdef0123456789abcdef01234567");
         final Waiting.Entry arrived = entry(machine, "arrived", COMMIT);
 
-        final Waiting now = new Waiting(List.of(arrived, movedOn, kept), List.of());
+        final Waiting now = new Waiting(List.of(arrived, movedOn, kept), List.of(), Set.of("m"));
 
         assertThat(now.newSince(before)).as("what is new").containsExactly(arrived, movedOn);
         assertThat(now.newSince(now)).as("what is new against itself").isEmpty();
@@ -347,21 +348,71 @@ class WaitingTest {
         final Waiting.Entry shown = entry(machine, "p", COMMIT);
         final Waiting.Entry moved = entry(machine, "p", "0123456789abcdef0123456789abcdef01234567");
 
-        assertThat(new Waiting(List.of(shown), List.of()).now(shown))
+        assertThat(new Waiting(List.of(shown), List.of(), Set.of("m")).now(shown))
                 .as("waiting as shown")
                 .isEqualTo(new Waiting.Now.Same());
-        assertThat(new Waiting(List.of(moved), List.of()).now(shown))
+        assertThat(new Waiting(List.of(moved), List.of(), Set.of("m")).now(shown))
                 .as("waiting at another commit")
                 .isEqualTo(new Waiting.Now.Moved(moved));
-        assertThat(new Waiting(List.of(), List.of()).now(shown))
+        assertThat(new Waiting(List.of(), List.of(), Set.of("m")).now(shown))
                 .as("decided elsewhere")
                 .isEqualTo(new Waiting.Now.Gone());
-        assertThat(new Waiting(List.of(), List.of(new Waiting.Silent("m", "why"))).now(shown))
+        assertThat(
+                        new Waiting(List.of(), List.of(new Waiting.Silent("m", "why")), Set.of("m"))
+                                .now(shown))
                 .as("its machine silent")
                 .isEqualTo(new Waiting.Now.Unknown());
-        assertThat(new Waiting(List.of(moved), List.of(new Waiting.Silent("o", "why"))).now(shown))
+        assertThat(
+                        new Waiting(
+                                        List.of(moved),
+                                        List.of(new Waiting.Silent("o", "why")),
+                                        Set.of("m", "o"))
+                                .now(shown))
                 .as("waiting at another commit, another machine silent")
                 .isEqualTo(new Waiting.Now.Moved(moved));
+    }
+
+    @Test
+    @DisplayName(
+            "A push of a machine a read did not ask is unknown, not decided, while one of a machine that was asked and no longer lists it is gone")
+    void aPushOfAMachineNotAskedIsUnknown() {
+        final Machine asked = machine("one", "2026-10-07T16:00:00Z");
+        final Machine removed = new Machine("removed", dir.resolve("removed.sock"));
+
+        final Waiting read =
+                WaitingReader.read(
+                        new Machines.Listed(List.of(asked), List.of()),
+                        machine -> new Gate(machine.socket()));
+
+        assertThat(read.now(entry(removed, "p", COMMIT)))
+                .as("a push of a machine taken out of the list")
+                .isEqualTo(new Waiting.Now.Unknown());
+        assertThat(read.now(entry(asked, "p", COMMIT)))
+                .as("a push the machine asked no longer lists")
+                .isEqualTo(new Waiting.Now.Gone());
+    }
+
+    @Test
+    @DisplayName(
+            "A push of a machine read again on its own after it was taken out of the list is unknown, not decided")
+    void aPushOfAMachineNoLongerListedIsUnknown() {
+        final Machine one = machine("one", "2026-10-07T16:00:00Z");
+        final Machine two = machine("two", "2026-10-07T15:00:00Z");
+        final Waiting before =
+                WaitingReader.read(List.of(one, two), machine -> new Gate(machine.socket()));
+
+        final Waiting after =
+                before.readOne(
+                        new Machines.Listed(List.of(two), List.of()),
+                        one,
+                        machine -> new Gate(machine.socket()));
+
+        assertThat(after.now(entry(one, "task-one", COMMIT)))
+                .as("a push of the machine taken out")
+                .isEqualTo(new Waiting.Now.Unknown());
+        assertThat(after.now(entry(two, "decided", COMMIT)))
+                .as("a push the other machine no longer lists")
+                .isEqualTo(new Waiting.Now.Gone());
     }
 
     @Test
@@ -393,10 +444,15 @@ class WaitingTest {
                                 0),
                         entry(machine, "another", elsewhere));
 
-        assertThat(new Waiting(others, List.of()).now(shown))
+        assertThat(new Waiting(others, List.of(), Set.of("m", "o")).now(shown))
                 .as("only others of that name wait")
                 .isEqualTo(new Waiting.Now.Gone());
-        assertThat(new Waiting(others, List.of(new Waiting.Silent("m", "why"))).now(shown))
+        assertThat(
+                        new Waiting(
+                                        others,
+                                        List.of(new Waiting.Silent("m", "why")),
+                                        Set.of("m", "o"))
+                                .now(shown))
                 .as("only others of that name wait, its machine silent")
                 .isEqualTo(new Waiting.Now.Unknown());
     }
@@ -449,13 +505,21 @@ class WaitingTest {
         final Waiting.Entry old = at(one, "old", "2026-10-07T15:00:00Z");
         final Waiting.Entry other = at(two, "other", "2026-10-07T16:00:00Z");
         final Waiting before =
-                new Waiting(List.of(old, other), List.of(new Waiting.Silent("three", "why")));
+                new Waiting(
+                        List.of(old, other),
+                        List.of(new Waiting.Silent("three", "why")),
+                        Set.of("one", "two", "three"));
         final Waiting.Entry arrived = at(one, "arrived", "2026-10-07T17:00:00Z");
 
-        final Waiting after = before.withMachine("one", new Waiting(List.of(arrived), List.of()));
+        final Waiting after =
+                before.withMachine("one", new Waiting(List.of(arrived), List.of(), Set.of("one")));
         final Waiting silent =
                 before.withMachine(
-                        "one", new Waiting(List.of(), List.of(new Waiting.Silent("one", "gone"))));
+                        "one",
+                        new Waiting(
+                                List.of(),
+                                List.of(new Waiting.Silent("one", "gone")),
+                                Set.of("one")));
 
         assertThat(after.pushes())
                 .as("what waits after one is read again, newest first")
@@ -480,7 +544,7 @@ class WaitingTest {
         final Waiting.Entry old = at(one, "old", "2026-10-07T15:00:00Z");
         final Waiting.Entry other = at(two, "other", "2026-10-07T16:00:00Z");
         final String why = "has no ssh configuration from its host card, /x/porelo/ssh/one.conf";
-        final Waiting before = new Waiting(List.of(old, other), List.of());
+        final Waiting before = new Waiting(List.of(old, other), List.of(), Set.of("one", "two"));
         final Machines.Listed listed =
                 new Machines.Listed(List.of(two), List.of(new Machines.Unreachable("one", why)));
         final List<String> connected = new ArrayList<>();
@@ -513,7 +577,10 @@ class WaitingTest {
         final Machine two = new Machine("two", dir.resolve("2.sock"));
         final Waiting.Entry other = at(two, "other", "2026-10-07T15:00:00Z");
         final Waiting before =
-                new Waiting(List.of(other), List.of(new Waiting.Silent("one", "did not answer")));
+                new Waiting(
+                        List.of(other),
+                        List.of(new Waiting.Silent("one", "did not answer")),
+                        Set.of("one", "two"));
         final Machines.Listed listed = new Machines.Listed(List.of(one, two), List.of());
 
         final Machine asTheStreamOpened = new Machine("one", dir.resolve("old.sock"));
@@ -562,7 +629,11 @@ class WaitingTest {
         final Waiting.Entry elsewhere = entry(two, "porelo", "core", "elsewhere");
 
         final List<Waiting.Group> groups =
-                new Waiting(List.of(newest, docs, older, elsewhere), List.of()).groups();
+                new Waiting(
+                                List.of(newest, docs, older, elsewhere),
+                                List.of(),
+                                Set.of("one", "two"))
+                        .groups();
 
         assertThat(groups)
                 .extracting(Waiting.Group::label)
@@ -655,7 +726,11 @@ class WaitingTest {
         final Waiting.Entry elsewhere = entry(one, "porelo", "core", "elsewhere");
 
         final List<Waiting.MachineGroup> machines =
-                new Waiting(List.of(newest, docs, older, elsewhere), List.of()).byMachine();
+                new Waiting(
+                                List.of(newest, docs, older, elsewhere),
+                                List.of(),
+                                Set.of("one", "two"))
+                        .byMachine();
 
         assertThat(machines)
                 .extracting(Waiting.MachineGroup::machine)

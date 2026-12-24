@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 import org.fuin.porelo.intellij.gate.PendingPush;
 import org.fuin.porelo.intellij.gate.Waiting;
 import org.fuin.porelo.intellij.machine.Machine;
@@ -20,7 +21,8 @@ class SnapshotTest {
     void aReadThatFailsIsSaid() {
         final Snapshot before =
                 new Snapshot(
-                        new Waiting(List.of(), List.of(new Waiting.Silent("m", "why"))),
+                        new Waiting(
+                                List.of(), List.of(new Waiting.Silent("m", "why")), Set.of("m")),
                         null,
                         null);
 
@@ -49,7 +51,7 @@ class SnapshotTest {
                         new PendingPush("push", "c", "s", "w", "at", "f"),
                         0);
         final Snapshot read =
-                Snapshot.after(Snapshot.NONE, () -> new Waiting(List.of(), List.of()));
+                Snapshot.after(Snapshot.NONE, () -> new Waiting(List.of(), List.of(), Set.of("m")));
         final Snapshot failed =
                 Snapshot.after(
                         read,

@@ -3,6 +3,7 @@ package org.fuin.porelo.intellij.gate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Function;
 import org.fuin.porelo.intellij.machine.Machine;
 import org.fuin.porelo.intellij.machine.Machines;
@@ -13,18 +14,25 @@ import org.fuin.porelo.intellij.machine.Machines;
  *
  * @param pushes What waits, newest first.
  * @param silent The machines that did not answer, each with why.
+ * @param asked The names of the machines that answered or were silent; of any other nothing is
+ *     known.
  */
-public record Waiting(List<Entry> pushes, List<Silent> silent) {
+public record Waiting(List<Entry> pushes, List<Silent> silent, Set<String> asked) {
+
+    /** Nothing read yet, so no machine asked. */
+    public static final Waiting NONE = new Waiting(List.of(), List.of(), Set.of());
 
     /**
      * Copies the lists.
      *
      * @param pushes What waits.
      * @param silent The machines that did not answer.
+     * @param asked The names of the machines that answered or were silent.
      */
     public Waiting {
         pushes = List.copyOf(pushes);
         silent = List.copyOf(silent);
+        asked = Set.copyOf(asked);
     }
 
     /**
@@ -58,7 +66,7 @@ public record Waiting(List<Entry> pushes, List<Silent> silent) {
         before.pushes().stream()
                 .filter(entry -> silentNow.contains(entry.machine().name()))
                 .forEach(seen::add);
-        return new Waiting(seen, silent);
+        return new Waiting(seen, silent, asked);
     }
 
     /**
@@ -104,7 +112,11 @@ public record Waiting(List<Entry> pushes, List<Silent> silent) {
         final List<Silent> quiet = new ArrayList<>();
         silent.stream().filter(one -> !one.machine().equals(machine)).forEach(quiet::add);
         quiet.addAll(read.silent());
-        return new Waiting(merged, quiet);
+        // A machine taken out of the list was not asked, so it is taken out here too.
+        final Set<String> machines = new java.util.HashSet<>(asked);
+        machines.remove(machine);
+        machines.addAll(read.asked());
+        return new Waiting(merged, quiet, machines);
     }
 
     /**
@@ -130,22 +142,22 @@ public record Waiting(List<Entry> pushes, List<Silent> silent) {
                         .filter(entry -> entry.name().equals(name))
                         .map(entry -> new Silent(entry.name(), entry.why()))
                         .toList();
-        return withMachine(name, new Waiting(List.of(), why));
+        return withMachine(
+                name, new Waiting(List.of(), why, why.isEmpty() ? Set.of() : Set.of(name)));
     }
 
     /**
      * Says what the push an open review shows is in this read: the same, moved to another commit,
-     * gone from a machine that answered, or unknown because its machine did not answer.
-     *
-     * <p>A machine that is not silent answered, even with nothing waiting: the read lists every
-     * machine the plugin reaches either by its pushes or among the silent.
+     * gone from a machine that answered, or unknown because its machine did not answer or was not
+     * asked, as one taken out of the list.
      *
      * @param shown The push as the review was opened with it.
      * @return What it is now.
      */
     public Now now(Entry shown) {
         final String machine = shown.machine().name();
-        if (silent.stream().anyMatch(one -> one.machine().equals(machine))) {
+        if (!asked.contains(machine)
+                || silent.stream().anyMatch(one -> one.machine().equals(machine))) {
             return new Now.Unknown();
         }
         for (final Entry entry : pushes) {
@@ -177,7 +189,7 @@ public record Waiting(List<Entry> pushes, List<Silent> silent) {
         /** Its machine answered, and it waits no more: decided elsewhere. */
         record Gone() implements Now {}
 
-        /** Its machine did not answer, or nothing was read: nothing is said. */
+        /** Its machine did not answer or was not asked, or nothing was read: nothing is said. */
         record Unknown() implements Now {}
     }
 
@@ -246,7 +258,11 @@ public record Waiting(List<Entry> pushes, List<Silent> silent) {
                         machine ->
                                 new MachineGroup(
                                         machine.getKey(),
-                                        new Waiting(machine.getValue(), List.of()).groups()))
+                                        new Waiting(
+                                                        machine.getValue(),
+                                                        List.of(),
+                                                        Set.of(machine.getKey()))
+                                                .groups()))
                 .toList();
     }
 
