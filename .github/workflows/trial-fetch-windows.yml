@@ -1,0 +1,63 @@
+# A trial on its own branch, never merged: the wrapper's Gradle fetched on Windows with nothing restored from a cache.
+name: Trial fetch on Windows
+
+on:
+    push:
+        branches: ['trial/fetch-windows']
+
+permissions:
+    contents: read
+
+jobs:
+    fetch:
+        name: Gradle through wrapper-dist.sh
+        runs-on: windows-2025
+        timeout-minutes: 20
+        steps:
+            - name: Files as they are committed
+              shell: bash
+              run: git config --global core.autocrlf false
+
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - name: No Gradle of the wrapper's is here yet
+              shell: bash
+              run: |
+                  set -euo pipefail
+                  if [ -e "$HOME/.gradle/wrapper/dists" ]; then
+                      ls -la "$HOME/.gradle/wrapper/dists"
+                      echo "::error::the runner brings a wrapper distribution, so this run would show nothing"
+                      exit 1
+                  fi
+
+            - name: wrapper-dist.sh fetches it
+              shell: bash
+              run: |
+                  set -euo pipefail
+                  sha256sum .github/actions/porelo-fetch/*.sh
+                  time bash .github/actions/porelo-fetch/wrapper-dist.sh gradle 2>&1 | tee "$RUNNER_TEMP/first.txt"
+                  if grep -q "the wrapper's Gradle is in place" "$RUNNER_TEMP/first.txt"; then
+                      echo "::error::nothing was fetched"
+                      exit 1
+                  fi
+
+            - name: A second call finds it in place
+              shell: bash
+              run: |
+                  set -euo pipefail
+                  bash .github/actions/porelo-fetch/wrapper-dist.sh gradle 2>&1 | tee "$RUNNER_TEMP/second.txt"
+                  grep -q "the wrapper's Gradle is in place" "$RUNNER_TEMP/second.txt"
+
+            - name: The wrapper takes it and downloads nothing itself
+              shell: bash
+              run: |
+                  set -euo pipefail
+                  export JAVA_HOME="$JAVA_HOME_25_X64"
+                  ./gradlew.bat --no-daemon --version 2>&1 | tee "$RUNNER_TEMP/version.txt"
+                  grep -q '^Gradle 9\.8\.1' "$RUNNER_TEMP/version.txt"
+                  if grep -qi 'downloading' "$RUNNER_TEMP/version.txt"; then
+                      echo "::error::the wrapper fetched Gradle itself"
+                      exit 1
+                  fi
