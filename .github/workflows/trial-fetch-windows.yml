@@ -32,39 +32,6 @@ jobs:
                       exit 1
                   fi
 
-            - name: What can unpack a zip here
-              shell: bash
-              run: |
-                  set -uo pipefail
-                  for tool in unzip tar bsdtar 7z jar md5sum sha256sum find perl; do
-                      echo "$tool: $(command -v "$tool" || echo none)"
-                  done
-                  . .github/actions/porelo-fetch/wrapper-dist.sh
-                  set +e
-                  wrapper_pin gradle/wrapper/gradle-wrapper.properties
-                  work=$(mktemp -d "$HOME/probe.XXXXXX")
-                  pinned_fetch "$url" "$sha256" "$work/gradle.zip"
-                  wintar="$(cygpath -u "$SYSTEMROOT")/System32/tar.exe"
-                  "$wintar" --version
-                  zip=$(cygpath -m "$work/gradle.zip")
-                  echo "names:"; "$wintar" -tf "$zip" | head -n 3 | od -c | head -n 12
-                  echo "entries: $("$wintar" -tf "$zip" | wc -l)"
-                  echo "long:"; "$wintar" -tvf "$zip" | head -n 3
-                  mkdir "$work/out"
-                  "$wintar" -xf "$zip" -C "$(cygpath -m "$work/out")"; echo "unpacked, exit $?"
-                  ls -la "$work/out" "$work/out"/*/bin
-                  # A zip that holds a link and one that leaves its folder, to see how they are listed.
-                  python - "$(cygpath -m "$work")" <<'PY'
-                  import sys, zipfile
-                  link = zipfile.ZipInfo("top/link"); link.create_system = 3; link.external_attr = 0o120777 << 16
-                  with zipfile.ZipFile(sys.argv[1] + "/bad.zip", "w") as z:
-                      z.writestr(link, "target"); z.writestr("../leaves", "marker"); z.writestr("top/plain", "marker")
-                  PY
-                  echo "bad names:"; "$wintar" -tf "$(cygpath -m "$work/bad.zip")"
-                  echo "bad long:"; "$wintar" -tvf "$(cygpath -m "$work/bad.zip")"
-                  mkdir "$work/a"; mv -T -- "$work/a" "$work/b"; echo "mv -T, exit $?"
-                  exit 0
-
             - name: wrapper-dist.sh fetches it
               shell: bash
               run: |
