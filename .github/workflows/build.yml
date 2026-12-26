@@ -43,6 +43,9 @@ jobs:
         if: always() && (needs.windows.result == 'success' || needs.windows.result == 'skipped')
         runs-on: ubuntu-26.04
         timeout-minutes: 45
+        outputs:
+            # 'success' only where this run publishes.
+            handover: ${{ steps.handover.outcome }}
         # Where Porelo's snapshots come from: only this forge's own values differ, and the pinned-JDK action checks them.
         env:
             MAVEN_SNAPSHOTS_URL: ${{ vars.MAVEN_SNAPSHOTS_URL }}
@@ -150,58 +153,124 @@ jobs:
                   ./gradlew --no-daemon verifyPlugin ${STAMP:+-PsnapshotStamp=$STAMP}
                   df -h /
 
-            # The zip goes where updatePlugins.xml says it is, so the address is the build's alone; that descriptor goes
-            # beside it and as the channel's latest, which a person adds in the IDE once.
-            - name: Publish the plugin
-              # Longer than the 15 min for which a failing upload is tried again.
-              timeout-minutes: 20
+            # The publishing job's own copy, so a release whose upload broke off is finished by "Re-run failed jobs" with the
+            # very files of the first run; GitHub offers that for 30 days.
+            - name: The plugin for the publishing job
+              id: handover
               if: >-
                   vars.PORELO_PUBLISH != 'false' && (env.PUBLISH_ONLY == 'true' || (github.event_name == 'push'
                   && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))))
-              env:
-                  JF_ACCESS_TOKEN: ${{ secrets.JF_ACCESS_TOKEN }}
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: plugin
+                  path: |
+                      build/distributions/*.zip
+                      build/distributions/updatePlugins.xml
+                  retention-days: ${{ startsWith(github.ref, 'refs/tags/v') && 30 || 1 }}
+                  if-no-files-found: error
+                  # A second attempt of the whole run builds them again.
+                  overwrite: true
+
+    publish:
+        needs: build
+        # The Windows tests a push to main skips would skip this job too, unless it judges the build alone.
+        if: "!cancelled() && needs.build.result == 'success' && needs.build.outputs.handover == 'success'"
+        runs-on: ubuntu-26.04
+        # The steps' own limits, and each pinned download tried again to its deadline before them.
+        timeout-minutes: 240
+        env:
+            MAVEN_SNAPSHOTS_URL: ${{ vars.MAVEN_SNAPSHOTS_URL }}
+            PORELO_PACKAGES_READ_TOKEN: ${{ secrets.PORELO_PACKAGES_READ_TOKEN }}
+            JF_URL: https://fuinorg.jfrog.io
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - name: The pinned GraalVM
+              uses: ./.github/actions/pinned-jdk
+
+            # Fetched before any step holds the token for it.
+            - name: The publishing tools
+              run: ./gradlew --no-daemon poreloToolsClasspath
+
+            - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+              with:
+                  name: plugin
+                  path: build/distributions
+
+            # The zip goes where updatePlugins.xml says it is, so the address is the build's alone.
+            - name: Where the plugin goes
+              id: target
               run: |
                   set -euo pipefail
-                  . .github/actions/porelo-fetch/pinned.sh
                   descriptor=build/distributions/updatePlugins.xml
                   url="$(sed -n 's/.*<plugin [^>]*url="\([^"]*\)".*/\1/p' "$descriptor")"
-                  base=https://fuinorg.jfrog.io/artifactory/porelo-dist-intellij/
+                  base="$JF_URL/artifactory/porelo-dist-intellij/"
                   case "$url" in
-                    "$base"snapshots/*|"$base"releases/*) ;;
+                    "$base"snapshots/*) channel=snapshots ;;
+                    "$base"releases/*) channel=releases ;;
                     *) echo "::error::updatePlugins.xml names no address in porelo-dist-intellij: '$url'"; exit 1 ;;
                   esac
                   zip="build/distributions/${url##*/}"
                   [ -f "$zip" ] || { echo "::error::$zip, which updatePlugins.xml names, was not built"; exit 1; }
-                  directory="${url%/*}/"
-                  latest="${directory%/*/}/latest/"
-                  case "$directory" in
-                    "$base"releases/*)
-                      # A release is published once. Only a plain "not there" lets it go on: an answer that cannot be
-                      # read stops it rather than reading as "not published".
-                      status="$(pinned_retry --attempt 60 "the release's probe" .github/scripts/artifactory.sh probe "$url")"
-                      case "$status" in
-                        404) ;;
-                        200|206) echo "::error::${url##*/} is published already"; exit 1 ;;
-                        *) echo "::error::whether ${url##*/} is published is unknown: '$status'"; exit 1 ;;
-                      esac ;;
-                  esac
+                  {
+                    echo "channel=$channel"
+                    echo "url=$url"
+                    echo "zip=$zip"
+                    echo "directory=${url%/*}/"
+                    echo "latest=${base}${channel}/latest/"
+                  } >> "$GITHUB_OUTPUT"
+
+            # A release is uploaded once, and one whose upload broke off is finished: what is published already is left as it
+            # is, never replaced by other bytes. The channel's latest descriptor is not asked for, since it changes with
+            # every release.
+            - name: What is left to upload
+              # Each of the two reads is tried again for 15 min, and the last attempt may take 10 min more.
+              timeout-minutes: 55
+              env:
+                  CHANNEL: ${{ steps.target.outputs.channel }}
+                  DIRECTORY: ${{ steps.target.outputs.directory }}
+                  ZIP: ${{ steps.target.outputs.zip }}
+              run: |
+                  set -euo pipefail
+                  descriptor=build/distributions/updatePlugins.xml
+                  if [ "$CHANNEL" = releases ]; then
+                      target="${DIRECTORY#"$JF_URL/artifactory/"}"
+                      "$JAVA_HOME/bin/java" -cp "$(cat build/porelo-tools.cp)" org.fuin.porelo.release.Main \
+                          artifactory left "$ZIP" "$target" "$descriptor" "$target" > "$RUNNER_TEMP/left"
+                  else
+                      printf '%s\n' "$ZIP" "$descriptor" > "$RUNNER_TEMP/left"
+                  fi
+                  cat "$RUNNER_TEMP/left"
+
+            # The version's own descriptor goes last: once it is there the release is whole, and until then a rerun finds
+            # something left and brings the channel's latest, which a person adds in the IDE once, up to date too.
+            - name: Publish the plugin
+              # Each of the three uploads is tried again for 15 min, and the last attempt may take 5 min more.
+              timeout-minutes: 65
+              env:
+                  JF_ACCESS_TOKEN: ${{ secrets.JF_ACCESS_TOKEN }}
+                  DIRECTORY: ${{ steps.target.outputs.directory }}
+                  LATEST: ${{ steps.target.outputs.latest }}
+                  ZIP: ${{ steps.target.outputs.zip }}
+              run: |
+                  set -euo pipefail
+                  . .github/actions/porelo-fetch/pinned.sh
                   [ -n "$JF_ACCESS_TOKEN" ] || { echo "::error::secret JF_ACCESS_TOKEN is not set"; exit 1; }
+                  descriptor=build/distributions/updatePlugins.xml
                   put() {
                     pinned_retry --attempt 300 "the upload of $1" .github/scripts/artifactory.sh put "$1" "$2"
                   }
-                  put "$zip" "$directory"
-                  put "$descriptor" "$directory"
-                  put "$descriptor" "$latest"
-                  echo "url=$url" >> "$GITHUB_OUTPUT"
-                  echo "latest=${latest}updatePlugins.xml" >> "$GITHUB_OUTPUT"
-              id: publish
+                  if grep -qxF "$ZIP" "$RUNNER_TEMP/left"; then put "$ZIP" "$DIRECTORY"; fi
+                  put "$descriptor" "$LATEST"
+                  if grep -qxF "$descriptor" "$RUNNER_TEMP/left"; then put "$descriptor" "$DIRECTORY"; fi
 
             # Read back as an IDE reads them, with no token: the very bytes just uploaded, not merely a file of that name.
             - name: The plugin is published, as an IDE reads it
-              if: steps.publish.outcome == 'success'
               env:
-                  URL: ${{ steps.publish.outputs.url }}
-                  LATEST: ${{ steps.publish.outputs.latest }}
+                  URL: ${{ steps.target.outputs.url }}
+                  LATEST: ${{ steps.target.outputs.latest }}updatePlugins.xml
               run: |
                   set -euo pipefail
                   . .github/actions/porelo-fetch/pinned.sh
@@ -216,17 +285,10 @@ jobs:
                       || { echo "::error::$LATEST is not the updatePlugins.xml just built"; exit 1; }
                   echo "read back: $URL and $LATEST"
 
-            # Fetched before any step holds the token for it.
-            - name: The tool that writes the second copies
-              if: steps.publish.outcome == 'success'
-              run: ./gradlew --no-daemon poreloToolsClasspath
-
             # The second copy of every pin downloads.yml names, asked when its first source does not answer.
             - name: The pins' second copies
-              if: steps.publish.outcome == 'success'
               timeout-minutes: 20
               env:
-                  JF_URL: https://fuinorg.jfrog.io
                   JF_ACCESS_TOKEN: ${{ secrets.JF_ACCESS_TOKEN }}
               run: |
                   set -eu

@@ -55,7 +55,7 @@ hosts:
     mechanism: none
     reason: The image is pinned by digest, and a day without it moves no list.
 
-  # The published plugin: the release probe, the uploads and the read-back.
+  # The published plugin: what a release still lacks, the uploads and the read-back.
   - host: fuinorg.jfrog.io
     kind: api
     mechanism: pinned_retry

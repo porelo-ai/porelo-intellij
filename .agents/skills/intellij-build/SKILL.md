@@ -1,6 +1,6 @@
 ---
 name: intellij-build
-description: porelo-intellij's Gradle build: why Gradle, the wrapper and build scripts, porelo-release and porelo-machines from Gradle, dependency verification metadata, the Maven-only shared rules that do not hold, changelog entries. Use before moving a version or the Gradle Wrapper, changing the build or writing a changelog entry.
+description: porelo-intellij's Gradle build: why Gradle, the wrapper and build scripts, porelo-release and porelo-machines from Gradle, dependency verification metadata, the Maven-only shared rules that do not hold, changelog entries, finishing a broken-off release. Use before moving a version or the Gradle Wrapper, changing the build, writing a changelog entry or releasing.
 ---
 
 # intellij-build
@@ -40,3 +40,6 @@ description: porelo-intellij's Gradle build: why Gradle, the wrapper and build s
   without quotes or block marks, and one line `type:` of `added`, `changed`, `deprecated`, `removed`, `fixed`,
   `security`, `dependency_update` or `other`. The build writes the version's entries into the plugin's What's New
   and fails on an entry of any other shape, and on a release whose `changelog/v<version>` holds none.
+- **A release whose upload broke off is finished by "Re-run failed jobs" of its own run, within 30 days and before the
+  next release**: the job `publish` uploads what is missing from the first run's files. Finished after a newer release,
+  it would set `releases/latest/updatePlugins.xml` back to the older version.
