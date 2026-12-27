@@ -16,7 +16,9 @@ description: porelo-intellij's test tasks: documents, live tests against a real 
   `PORELO_LIVE_LIMITS` for the limits line the daemon's `config.yml` gives (a push that large may need
   `services` above 1.0 on a slow machine),
   `PORELO_LIVE_FREE_BRANCH` for the taken-branch test, `PORELO_LIVE_SOURCES_TASK` for a task first started from two
-  addresses (the test releases its push, so it is set up anew for each run), `PORELO_LIVE_HELD_TASK` for a task
+  addresses (the test releases its push, so it is set up anew for each run), `PORELO_LIVE_CHECKOUT` and
+  `PORELO_LIVE_CHECKOUT_TASK` for a task started in a checkout whose origin is a bare repository beside it (the test
+  approves its push into the checkout, so it is set up anew for each run), `PORELO_LIVE_HELD_TASK` for a task
   whose run holds an outgoing item (the test refuses it, so it is set up anew for each run), `PORELO_LIVE_BINARY_TASK`,
   `PORELO_LIVE_BINARY_COMMIT` and `PORELO_LIVE_BINARY_FILE` for a push that changes a binary file (the test rejects
   it, so it is set up anew too), and `PORELO_LIVE_WSL`,

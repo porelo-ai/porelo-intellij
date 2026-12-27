@@ -130,6 +130,15 @@ public enum UiNames {
     /** The Approve dialog's button that ends it without deciding. */
     APPROVE_CANCEL(View.APPROVE, "porelo.approve.cancel", false),
 
+    /** The question of the Approve dialog that has no field, as the branch is settled. */
+    APPROVE_NO_BRANCH_QUESTION(View.APPROVE_NO_BRANCH, "porelo.approveNoBranch.question", false),
+
+    /** That dialog's button that approves the push. */
+    APPROVE_NO_BRANCH_OK(View.APPROVE_NO_BRANCH, "porelo.approveNoBranch.ok", false),
+
+    /** That dialog's button that ends it without deciding. */
+    APPROVE_NO_BRANCH_CANCEL(View.APPROVE_NO_BRANCH, "porelo.approveNoBranch.cancel", false),
+
     /** The Reject dialog's question. */
     REJECT_QUESTION(View.REJECT, "porelo.reject.question", false),
 
@@ -163,6 +172,8 @@ public enum UiNames {
         THREAD,
         /** The Approve dialog. */
         APPROVE,
+        /** The Approve dialog without a field, where the branch is settled. */
+        APPROVE_NO_BRANCH,
         /** The Reject dialog. */
         REJECT,
         /** The question before approving a push whose threads could not be read. */

@@ -118,9 +118,12 @@ are a contract with porelo-journeys: either side changes them only after both ag
 | | `porelo.thread.mark` | what Porelo marks about a note | yes |
 | | `porelo.thread.text` | what a note says | yes |
 | Approve dialog | `porelo.approve.question` | the question | |
-| | `porelo.approve.branch` | the branch to forward onto | |
+| | `porelo.approve.branch` | the branch to approve onto, for work that goes to a forge and after a refused branch | |
 | | `porelo.approve.ok` | the button OK | |
 | | `porelo.approve.cancel` | the button Cancel | |
+| Approve dialog without a branch field | `porelo.approveNoBranch.question` | the question, for work that goes into a checkout or to its sources | |
+| | `porelo.approveNoBranch.ok` | the button Approve | |
+| | `porelo.approveNoBranch.cancel` | the button Cancel | |
 | Reject dialog | `porelo.reject.question` | the question | |
 | | `porelo.reject.reason` | the reason the task is told | |
 | | `porelo.reject.ok` | the button OK | |

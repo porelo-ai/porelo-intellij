@@ -17,11 +17,11 @@ import org.fuin.porelo.intellij.ui.UiNames;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The questions before a decision on a push: the branch to approve onto, the reason to reject, and
- * whether to approve a push whose threads could not be read. IntelliJ's own message dialogs name
- * neither their field nor their buttons, so an end-to-end test could only find them by their words;
- * these carry fixed names. The question is a plain text area, never read as HTML, as it holds an
- * agent's subject and the daemon's words.
+ * The questions before a decision on a push: the branch to approve onto, or whether to approve
+ * where that is settled, the reason to reject, and whether to approve a push whose threads could
+ * not be read. IntelliJ's own message dialogs name neither their field nor their buttons, so an
+ * end-to-end test could only find them by their words; these carry fixed names. The question is a
+ * plain text area, never read as HTML, as it holds an agent's subject and the daemon's words.
  */
 final class Ask extends DialogWrapper {
 
@@ -34,6 +34,13 @@ final class Ask extends DialogWrapper {
                 UiNames.APPROVE_BRANCH,
                 UiNames.APPROVE_OK,
                 UiNames.APPROVE_CANCEL),
+        /** Whether to approve, where the branch is settled and only said. */
+        APPROVE_NO_BRANCH(
+                "Approve",
+                UiNames.APPROVE_NO_BRANCH_QUESTION,
+                null,
+                UiNames.APPROVE_NO_BRANCH_OK,
+                UiNames.APPROVE_NO_BRANCH_CANCEL),
         /** The reason to reject. */
         REJECT(
                 "Reject",
@@ -89,8 +96,12 @@ final class Ask extends DialogWrapper {
         final @Nullable UiNames named = kind.field;
         if (named == null) {
             field = null;
-            setOKButtonText("Yes");
-            setCancelButtonText("No");
+            if (kind == Kind.APPROVE_UNREAD) {
+                setOKButtonText("Yes");
+                setCancelButtonText("No");
+            } else {
+                setOKButtonText("Approve");
+            }
         } else {
             field = named.on(new JBTextField(offered));
             field.getAccessibleContext()
@@ -151,6 +162,17 @@ final class Ask extends DialogWrapper {
      */
     static @Nullable String branch(Project project, String question, String offered) {
         return of(project, Kind.APPROVE, question, offered).answer();
+    }
+
+    /**
+     * Asks whether to approve where the question already says the branch.
+     *
+     * @param project The project whose window asks.
+     * @param question The question.
+     * @return Whether the person approved.
+     */
+    static boolean approve(Project project, String question) {
+        return of(project, Kind.APPROVE_NO_BRANCH, question, "").showAndGet();
     }
 
     /**

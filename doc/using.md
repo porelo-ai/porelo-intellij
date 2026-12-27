@@ -44,8 +44,16 @@ goes on.
 
 You want to accept the agent's work, or send it back.
 
-- **Approve**: the commit you read is forwarded onto `porelo/<push>`, or onto a branch you name. If that branch
-  already holds other work, the plugin says so and offers the next free name.
+- **Approve**: the dialog says where the commit you read goes.
+  - Into a checkout: the work comes as a branch, `porelo/<task>` unless the task's start named another. Nothing is
+    pushed: you push it from there. For work at a pull request the dialog and the notice name the branch to push it to.
+  - To the central forge: the work is forwarded to the address named, onto the branch the daemon would take, or one you
+    name. The work of a task started in a project goes there, also when it was started from a checkout.
+  - To its source repositories: each gets its own part of the work.
+
+  If the branch already holds other work, or is checked out in the checkout, the plugin says so and asks you for
+  another. If a branch that was there before the task has moved at the forge, nothing is forwarded: reject the push
+  with that reason, so the task brings its work up to date.
 - **Reject**: the plugin asks why, and the task that pushed sees your reason.
 
 If the push moved since you read it, *Approve* and *Reject* are refused and the push is shown again.
@@ -68,9 +76,9 @@ if you trust what the task wrote.
 
 You want to read the push beside your own code, with the IDE's navigation and search.
 
-1. Choose *Open in <project>* in the notice or the review. It is offered when a project open in IntelliJ is a clone
-   of the repository the push goes to.
-2. That window comes forward with the push fetched as the ref `porelo/<push>`.
+1. Choose *Open in <project>* in the notice or the review. It is offered when a project open in IntelliJ is the
+   checkout the push goes into, or a clone of the repository it goes to.
+2. That window comes forward with the push fetched as the ref `refs/remotes/porelo/<push>`.
 
 Your checked-out branch, index and working tree stay as they are. The ref goes away once the push is approved or
 rejected. Read the push there, but do not build it or run its tests before you approve it.

@@ -15,14 +15,18 @@ import com.intellij.openapi.vcs.AbstractVcs;
 import com.intellij.openapi.vcs.ProjectLevelVcsManager;
 import com.intellij.openapi.vcs.VcsRoot;
 import com.intellij.openapi.vfs.LocalFileSystem;
+import com.intellij.openapi.vfs.VfsUtil;
 import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.vcs.log.impl.HashImpl;
 import com.intellij.vcs.log.impl.VcsProjectLog;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import org.fuin.porelo.intellij.gate.Waiting;
+import org.fuin.porelo.intellij.gate.WorkTarget;
 import org.fuin.porelo.intellij.usecase.IntoRepository;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A waiting push offered in the open projects that hold its repository: fetched there as {@code
@@ -42,10 +46,10 @@ final class IntoProjects {
     private IntoProjects() {}
 
     /**
-     * An open project's git root that holds a push's upstream.
+     * An open project's git root that holds a push's repository.
      *
      * @param project The project.
-     * @param match The root and the remote that names the upstream there.
+     * @param match The root, and the remote that names the forge there.
      */
     record Target(Project project, OpenProjects.Match match) {
 
@@ -64,11 +68,18 @@ final class IntoProjects {
      * every open project, so never on the UI thread.
      *
      * @param entry The push.
-     * @return One target for each root that holds it; none for work that stays on the machine.
+     * @return One target for each root that holds it; none for work that goes into a checkout on
+     *     another machine, to its sources, or where the daemon names no target.
      */
     static List<Target> holding(Waiting.Entry entry) {
         final List<Target> targets = new ArrayList<>();
-        if (entry.upstream().isBlank()) {
+        final @Nullable WorkTarget goes = entry.push().target();
+        final @Nullable String checkout = entry.checkout(path -> Files.isDirectory(Path.of(path)));
+        // Only a forge is looked for among the remotes: a checkout's path on another machine could
+        // be a clone's address here.
+        final String forge =
+                goes != null && goes.kind() == WorkTarget.Kind.FORGE ? goes.address() : "";
+        if (checkout == null && forge.isBlank()) {
             return targets;
         }
         for (final Project project : ProjectManager.getInstance().getOpenProjects()) {
@@ -92,7 +103,9 @@ final class IntoProjects {
                     LOG.info("Cannot read the remotes of " + root.getPath(), ex);
                 }
             }
-            OpenProjects.holding(entry.upstream(), roots)
+            (checkout != null
+                            ? OpenProjects.checkout(Path.of(checkout), roots)
+                            : OpenProjects.holding(forge, roots))
                     .forEach(match -> targets.add(new Target(project, match)));
         }
         return targets;
@@ -149,7 +162,7 @@ final class IntoProjects {
                                                 + " is in "
                                                 + Notices.escaped(project.getName())
                                                 + " as "
-                                                + Notices.escaped(ref)
+                                                + Notices.escaped("refs/remotes/" + ref)
                                                 + "; nothing checked out changed",
                                         NotificationType.INFORMATION,
                                         file == null
@@ -169,9 +182,9 @@ final class IntoProjects {
 
     /**
      * Once a push is decided, deletes its ref where it was fetched and, after an approval, fetches
-     * the remote that holds its upstream in each open project, so the forwarded commit is there
-     * without a fetch of the person's. Runs git, so never on the UI thread; a failure is a warning
-     * in git's words, and the decision stands.
+     * the remote that names the forge in each open project, so the forwarded commit is there
+     * without a fetch of the person's; a checkout it went into is only read again. Runs git, so
+     * never on the UI thread; a failure is a warning in git's words, and the decision stands.
      *
      * @param project The window that decided, where warnings are said.
      * @param entry The push.
@@ -201,6 +214,26 @@ final class IntoProjects {
                 }
             }
             LocalFileSystem.getInstance().refreshAndFindFileByNioFile(root);
+            try {
+                seen(PoreloWatch.get().gitDirectory(root));
+            } catch (RuntimeException ex) {
+                LOG.info("Cannot read the branches of " + root + " again", ex);
+            }
+        }
+    }
+
+    /**
+     * Reads a repository's git directory again, so the IDE's git view shows a branch that came into
+     * it from outside: the IDE learns of one by its file, and reading the root again reads nothing
+     * below it.
+     *
+     * @param directory The git directory.
+     */
+    static void seen(Path directory) {
+        final VirtualFile file =
+                LocalFileSystem.getInstance().refreshAndFindFileByNioFile(directory);
+        if (file != null) {
+            VfsUtil.markDirtyAndRefresh(false, true, false, file);
         }
     }
 
@@ -212,7 +245,7 @@ final class IntoProjects {
             Project project,
             String text,
             NotificationType type,
-            @org.jspecify.annotations.Nullable NotificationAction action) {
+            @Nullable NotificationAction action) {
         final var notification =
                 NotificationGroupManager.getInstance()
                         .getNotificationGroup(PoreloWatch.NOTIFICATIONS)

@@ -7,6 +7,7 @@ import java.util.Set;
 import java.util.function.Function;
 import org.fuin.porelo.intellij.machine.Machine;
 import org.fuin.porelo.intellij.machine.Machines;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Everything that waits at the gates of every machine the person reaches, newest first, and the
@@ -311,8 +312,6 @@ public record Waiting(List<Entry> pushes, List<Silent> silent, Set<String> asked
      * @param machine The machine whose gate it waits at.
      * @param project The project's name.
      * @param repository The repository's name.
-     * @param upstream Where the repository's approved work goes, as its gate says, or {@code ""}
-     *     when it stays on the machine.
      * @param mirror The path of the repository's gate mirror on the machine.
      * @param push The push.
      * @param farReaching How many of the files it changes reach far, as the daemon ranks them.
@@ -321,7 +320,6 @@ public record Waiting(List<Entry> pushes, List<Silent> silent, Set<String> asked
             Machine machine,
             String project,
             String repository,
-            String upstream,
             String mirror,
             PendingPush push,
             int farReaching) {
@@ -375,6 +373,36 @@ public record Waiting(List<Entry> pushes, List<Silent> silent, Set<String> asked
                             + " is not on this computer, and"
                             + " the gate names no ssh address for it: "
                             + push.fetch());
+        }
+
+        /**
+         * Returns the checkout the push goes into, where this computer reaches it as the daemon's
+         * own: a path read on this computer for a daemon on another machine would be another
+         * directory.
+         *
+         * @param here Tells whether a directory exists on this computer.
+         * @return Its path as this computer names it, or {@code null} when the push goes elsewhere
+         *     or its machine is another one.
+         */
+        public @Nullable String checkout(java.util.function.Predicate<String> here) {
+            final @Nullable WorkTarget target = push.target();
+            if (target == null || target.kind() != WorkTarget.Kind.CHECKOUT) {
+                return null;
+            }
+            final String path = target.address();
+            // As the mirror's: anything else could name another host or distribution.
+            if (!path.startsWith("/")
+                    || path.startsWith("//")
+                    || List.of(path.split("/")).contains("..")) {
+                return null;
+            }
+            if (machine.distribution() != null) {
+                // Windows reads a backslash as another separator, so such a path could climb out.
+                return path.contains("\\")
+                        ? null
+                        : "//wsl.localhost/" + machine.distribution() + path;
+            }
+            return machine.host() == null && here.test(mirror) ? path : null;
         }
 
         String key() {

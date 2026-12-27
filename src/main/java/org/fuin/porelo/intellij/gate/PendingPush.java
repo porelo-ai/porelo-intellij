@@ -1,5 +1,7 @@
 package org.fuin.porelo.intellij.gate;
 
+import org.jspecify.annotations.Nullable;
+
 /**
  * A push waiting at a repository's gate for a decision.
  *
@@ -11,6 +13,13 @@ package org.fuin.porelo.intellij.gate;
  * @param waiting How long it has waited, in words.
  * @param at When it arrived, ISO-8601.
  * @param fetch The {@code git fetch} that brings it into a clone, over the person's ssh.
+ * @param target Where it goes once approved; {@code null} where the daemon names none.
  */
 public record PendingPush(
-        String name, String commit, String subject, String waiting, String at, String fetch) {}
+        String name,
+        String commit,
+        String subject,
+        String waiting,
+        String at,
+        String fetch,
+        @Nullable WorkTarget target) {}

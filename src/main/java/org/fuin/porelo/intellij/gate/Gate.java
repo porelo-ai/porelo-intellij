@@ -172,21 +172,28 @@ public final class Gate implements AutoCloseable {
     }
 
     /**
-     * Forwards a pending push onto a branch, exactly the commit that was shown.
+     * Approves a pending push, exactly the commit that was shown.
      *
      * @param project The project's name.
      * @param repository The repository's name.
      * @param name The push's name.
-     * @param branch The branch it goes onto; never guessed.
+     * @param branch The branch it goes onto; {@code null} for the one the daemon named with the
+     *     push.
      * @param commit The full commit id the person reviewed.
      * @return What was forwarded, as the daemon says it, and whether the push's end was kept.
      * @throws MovedSinceReviewException If the push moved after it was shown; nothing was
      *     forwarded.
      * @throws BranchExistsException If the branch holds a commit the work did not grow from;
      *     nothing was forwarded.
+     * @throws BranchCheckedOutException If the branch is checked out where the work would come in;
+     *     nothing was written.
      */
     public Approved approve(
-            String project, String repository, String name, String branch, String commit) {
+            String project,
+            String repository,
+            String name,
+            @Nullable String branch,
+            String commit) {
         return replies.approve(project, repository, name, branch, commit);
     }
 

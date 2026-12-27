@@ -11,7 +11,8 @@ colleague's change.
 For example: a task fixes a failing test and pushes its branch. Within seconds a notice in the IDE says that a push
 waits. *Review* opens it as an editor tab, with the changed files on the left, a changed workflow among them marked
 as far-reaching, and IntelliJ's diff of each on the right. You read it, choose *Approve*, and the commit you
-read is forwarded onto `porelo/<push>`; *Reject* would ask why and pass that reason back to the task.
+read comes into the checkout the task was started in, as the branch `porelo/<task>`, for you to push; the work
+of a task started in a project goes to the project's central forge. *Reject* would ask why and pass that reason back to the task.
 
 What the tool window lists and what each action does is in [Using the plugin](using.md).
 

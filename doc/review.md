@@ -47,8 +47,27 @@ What you do with it is in [Using the plugin](using.md).
 
 ## Approving and rejecting
 
-- **Approve** forwards exactly the commit that was shown onto the branch named, `porelo/<push>` by default. A
-  branch that already holds other work is never forced; the next free name is offered.
+- **Approve** takes exactly the commit that was shown, and says before and after where it goes, as the daemon names it:
+
+  | Goes to | The dialog | The notice |
+  |---|---|---|
+  | the checkout the task was started in | names its path and the branch, `porelo/<task>` unless the start named another, and says that you push; it asks for no branch | names the path and the branch, and never a pull request the gate opened |
+  | the central forge | names its address and asks for the branch | names the branch, the address and any pull request opened |
+  | the task's source repositories | says so and asks for no branch | names each source |
+
+  A target of a kind the plugin does not know is shown by its address, and one the daemon does not name is said as not
+  known.
+- **The branch offered** is the one the daemon takes when none is named: the branch of the pull request the task goes
+  on in, else the one recorded at its start, else `porelo/<task>`. Where the daemon would not choose one,
+  `porelo/<push>` is offered.
+- **Work at a pull request that comes into a checkout** comes as `porelo/<task>` too. The dialog and the notice name
+  the pull request's branch to push it to, with its owner, or the pull request's address where the forge does not say
+  the branch.
+- **A branch that already holds other work** is never forced: the reason is said and the next free name is offered.
+- **A branch that is checked out** in the checkout or one of its worktrees is never written. The dialog asks again and
+  offers the same name, for when you have checked out another branch there.
+- **A branch that moved at the forge**, one that was there before the task or a pull request's, is said, and no other
+  name is offered, since the work would miss its branch. The review stays open.
 - **Work of a task started from several addresses** goes to those source repositories alone, since its checkout is one
   Porelo made. The notice then names each source with its branch and address, or that nothing changed there, and the
   files no repository got; it is a warning when files were left out.
@@ -56,8 +75,8 @@ What you do with it is in [Using the plugin](using.md).
   shown.
 - **A push that moved** since it was shown is neither forwarded nor dropped: the approval or rejection is refused,
   and the push is shown again to be read.
-- **Timing:** an approval or rejection waits longer than other answers, since the daemon then pushes to the forge
-  (see [Time limits](technical.md#time-limits)).
+- **Timing:** an approval or rejection waits longer than other answers, since the daemon may then push to a
+  forge (see [Time limits](technical.md#time-limits)).
 
 ## Held items
 
@@ -97,10 +116,13 @@ count moves. Holds the daemon cannot read are named below the list, never shown 
 
 ## Open in a project
 
-- **When it is offered:** a project open in an IntelliJ window is a clone whose remote names the repository the
-  gate forwards to. Work that stays on the machine, with no upstream, is offered no project.
-- **What it writes:** the ref `porelo/<push>`, the one thing the plugin writes into a repository of yours, and only
+- **When it is offered:** a project open in an IntelliJ window is the checkout the push goes into, found by its path
+  with links followed, or, for work that goes to the central forge, a clone whose remote names that forge's address. A
+  checkout is found only where the daemon is on this computer or in a WSL distribution of it; one on a machine reached
+  over ssh is offered no project, nor is work that goes to its source repositories.
+- **What it writes:** the ref `refs/remotes/porelo/<push>`, the one thing the plugin writes into a repository of yours, and only
   when you choose it. The checked-out branch, the index and the working tree stay as they are, uncommitted changes
   included.
 - **Afterwards:** once the push is approved or rejected the ref is deleted again. After an approval the plugin
-  fetches that remote, so the forwarded commit is there without a fetch of yours.
+  fetches the remote that names the forge, so the forwarded commit is there without a fetch of yours. The checkout the
+  push went into has the commit already, and nothing is fetched there.

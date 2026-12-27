@@ -141,4 +141,21 @@ class IntoRepositoryTest {
                 mirror.mirror.toString(),
                 "+refs/porelo/incoming/app:" + REF);
     }
+
+    @Test
+    @DisplayName(
+            "After an approval into the checkout nothing is fetched, and the push's ref is deleted")
+    void anApprovalIntoTheCheckoutFetchesNothing() throws Exception {
+        final IntoRepository into = new IntoRepository(mirror.caches());
+        placeThePush();
+        Mirror.git(mirror.work, "push", "-q", upstream.toString(), "task:refs/heads/porelo/app");
+
+        final List<IntoRepository.Failed> failed =
+                into.decided(mirror.entry(), List.of(new IntoRepository.Root(person, null)), true);
+
+        assertThat(failed).as("the roots that failed").isEmpty();
+        assertThat(Mirror.git(person, "for-each-ref", "refs/remotes/origin/porelo", REF))
+                .as("a branch of the origin fetched, or the push's ref kept")
+                .isEmpty();
+    }
 }

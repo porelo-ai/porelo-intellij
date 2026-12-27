@@ -10,7 +10,7 @@ The Porelo plugin for IntelliJ IDEA lets you review an agent's waiting work in t
 - **Nothing is checked out, built or run** on your computer.
 
 For example, a notice says that a task's push waits; *Review* opens its diff in an editor tab, and *Approve*
-forwards exactly the commit that was read.
+brings exactly the commit that was read to where the dialog says: into your checkout, or to a forge.
 
 It is installed from Porelo's own plugin repository in IntelliJ IDEA 2026.1 or newer, as
 [Installing it](https://porelo-ai.github.io/intellij/#installing-it) says.

@@ -21,7 +21,6 @@ class NoticesTest {
                         new Machine("m<i>", Path.of("/m.sock").toAbsolutePath()),
                         "p",
                         "r",
-                        "u",
                         "/m",
                         new PendingPush(
                                 "app",
@@ -29,7 +28,8 @@ class NoticesTest {
                                 "Fix</b><br>0 far-reaching <a href=\"x\">file(s)</a>",
                                 "w",
                                 "at",
-                                "f"),
+                                "f",
+                                null),
                         1);
 
         assertThat(Notices.title(entry))

@@ -305,6 +305,16 @@ public final class PoreloWatch implements Disposable {
         return OpenProjects.remotes(anyCache().remoteUrls(root));
     }
 
+    /**
+     * Returns the directory that holds a repository's branches.
+     *
+     * @param root The git root of the person's repository.
+     * @return Its path.
+     */
+    Path gitDirectory(Path root) {
+        return anyCache().gitDirectory(root);
+    }
+
     // A repository of the person's comes from no one machine.
     private ReviewCache anyCache() {
         return cache(widest(listedFactors()));

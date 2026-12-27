@@ -217,7 +217,7 @@ final class ReviewEditor extends UserDataHolderBase implements FileEditor {
                 decision(
                         UiNames.REVIEW_APPROVE,
                         "Approve",
-                        "Forward exactly " + shortId(entry.push().commit()) + ", the commit shown",
+                        "Approve exactly " + shortId(entry.push().commit()) + ", the commit shown",
                         AllIcons.Actions.Checked,
                         () -> {
                             if (approvesUnread(read)) {

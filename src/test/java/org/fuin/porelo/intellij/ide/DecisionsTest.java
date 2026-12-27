@@ -63,33 +63,42 @@ class DecisionsTest {
     @Test
     @DisplayName("A forwarded push is said and closes its review")
     void aForwardedPushIsSaidAndCloses() {
-        assertThat(Decisions.approved("Approving app", new Decide.Forwarded("app", null, null)))
+        assertThat(
+                        Decisions.approved(
+                                "Approving app",
+                                new Decide.Forwarded("app", "porelo/app", null, null),
+                                null))
                 .as("one with no pull request")
                 .isEqualTo(
                         new Decisions.Outcome(
-                                "Forwarded app; no pull request",
+                                "Forwarded app onto porelo/app; no pull request",
                                 NotificationType.INFORMATION,
                                 true));
         assertThat(
                         Decisions.approved(
                                 "Approving app",
                                 new Decide.Forwarded(
-                                        "app", null, "https://forge.example/p/r/pulls/7?a=1&b=2")))
+                                        "app",
+                                        "porelo/app",
+                                        null,
+                                        "https://forge.example/p/r/pulls/7?a=1&b=2"),
+                                null))
                 .as("one with the pull request the gate opened, its address as text")
                 .isEqualTo(
                         new Decisions.Outcome(
-                                "Forwarded app; pull request"
+                                "Forwarded app onto porelo/app; pull request"
                                         + " https://forge.example/p/r/pulls/7?a=1&amp;b=2",
                                 NotificationType.INFORMATION,
                                 true));
         assertThat(
                         Decisions.approved(
                                 "Approving app",
-                                new Decide.Forwarded("app", "End not kept.", null)))
+                                new Decide.Forwarded("app", "porelo/app", "End not kept.", null),
+                                null))
                 .as("one whose end was not kept")
                 .isEqualTo(
                         new Decisions.Outcome(
-                                "Forwarded app; no pull request<br>End not kept.",
+                                "Forwarded app onto porelo/app; no pull request<br>End not kept.",
                                 NotificationType.WARNING,
                                 true));
     }
@@ -108,7 +117,8 @@ class DecisionsTest {
                         Decisions.approved(
                                 "Approving app",
                                 new Decide.Released(
-                                        "app", List.of(pushed, unchanged), List.of(), null)))
+                                        "app", List.of(pushed, unchanged), List.of(), null),
+                                null))
                 .as("one whose sources got all of it")
                 .isEqualTo(
                         new Decisions.Outcome(
@@ -122,7 +132,8 @@ class DecisionsTest {
                         Decisions.approved(
                                 "Approving app",
                                 new Decide.Released(
-                                        "app", List.of(unchanged), List.of("<b>.md"), null)))
+                                        "app", List.of(unchanged), List.of("<b>.md"), null),
+                                null))
                 .as("one with a file no repository got")
                 .isEqualTo(
                         new Decisions.Outcome(
@@ -136,7 +147,8 @@ class DecisionsTest {
                         Decisions.approved(
                                 "Approving app",
                                 new Decide.Released(
-                                        "app", List.of(unchanged), List.of(), "End not kept.")))
+                                        "app", List.of(unchanged), List.of(), "End not kept."),
+                                null))
                 .as("one whose end was not kept")
                 .isEqualTo(
                         new Decisions.Outcome(
@@ -151,7 +163,7 @@ class DecisionsTest {
     @DisplayName(
             "A push that moved is an error in the daemon's words as text and closes its review, so what it holds now is read")
     void aMovedPushIsAnErrorAndCloses() {
-        assertThat(Decisions.approved("Approving app", new Decide.Moved("app <b>moved</b>")))
+        assertThat(Decisions.approved("Approving app", new Decide.Moved("app <b>moved</b>"), null))
                 .isEqualTo(
                         new Decisions.Outcome(
                                 "Approving app failed: app &lt;b&gt;moved&lt;/b&gt;",
@@ -166,7 +178,8 @@ class DecisionsTest {
         final Decisions.Outcome outcome =
                 Decisions.approved(
                         "Approving app",
-                        new Decide.BranchTaken("porelo/app holds work", "porelo/app-2"));
+                        new Decide.BranchTaken("porelo/app holds work", "porelo/app-2"),
+                        null);
 
         assertThat(outcome.text()).as("its notice").isNull();
         assertThat(outcome.closes()).as("whether the review closes").isFalse();
@@ -226,7 +239,6 @@ class DecisionsTest {
                         new Machine("m", Path.of("/m.sock").toAbsolutePath()),
                         "p",
                         "r",
-                        "u",
                         "/m",
                         new PendingPush(
                                 "app",
@@ -234,20 +246,21 @@ class DecisionsTest {
                                 "<html><b>Fix</b>",
                                 "w",
                                 "at",
-                                "f"),
+                                "f",
+                                null),
                         0);
         final String taken = "<html><a href=\"file:///x\">here</a>\n\n";
 
-        assertThat(BasicHTML.isHTMLString(Decisions.approveQuestion("", entry)))
+        assertThat(BasicHTML.isHTMLString(ApprovalWords.question("", entry, true)))
                 .as("whether the first question is markup")
                 .isFalse();
-        assertThat(BasicHTML.isHTMLString(Decisions.approveQuestion(taken, entry)))
+        assertThat(BasicHTML.isHTMLString(ApprovalWords.question(taken, entry, true)))
                 .as("whether the question after a taken branch is markup")
                 .isFalse();
         assertThat(BasicHTML.isHTMLString(Decisions.rejectQuestion(entry)))
                 .as("whether the Reject question is markup")
                 .isFalse();
-        assertThat(Decisions.approveQuestion(taken, entry))
+        assertThat(ApprovalWords.question(taken, entry, true))
                 .as("the question after a taken branch")
                 .contains("<html><a href=\"file:///x\">here</a>", "<html><b>Fix</b>");
     }

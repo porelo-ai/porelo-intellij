@@ -98,7 +98,9 @@ class LiveGateTest {
                                                 entry.project(),
                                                 entry.repository(),
                                                 task,
-                                                "main",
+                                                // main may be checked out where the work goes,
+                                                // which is refused before the commit.
+                                                "porelo/" + task + "-unshown",
                                                 "0000000000000000000000000000000000000000"))
                         .as("approving a commit that was not shown")
                         .isInstanceOfSatisfying(

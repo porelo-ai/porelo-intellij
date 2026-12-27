@@ -247,10 +247,6 @@ class WaitingTest {
                                         + entry.farReaching())
                 .as("what waits, newest first")
                 .containsExactly("two/core/task-two/1", "one/core/task-one/1");
-        assertThat(waiting.pushes())
-                .extracting(Waiting.Entry::upstream)
-                .as("where each repository's approved work goes, as its gate says")
-                .containsOnly("git@example.org:porelo/core.git");
         assertThat(waiting.silent()).as("machines that did not answer").isEmpty();
         assertThat(pendingAsked)
                 .as("the repositories asked what waits: only those where something does")
@@ -334,9 +330,8 @@ class WaitingTest {
                 machine,
                 "porelo",
                 "core",
-                "u",
                 "/m",
-                new PendingPush(name, commit, "s", "w", "at", "f"),
+                new PendingPush(name, commit, "s", "w", "at", "f", null),
                 0);
     }
 
@@ -430,17 +425,15 @@ class WaitingTest {
                                 machine,
                                 "other",
                                 "core",
-                                "u",
                                 "/m",
-                                new PendingPush("p", elsewhere, "s", "w", "at", "f"),
+                                new PendingPush("p", elsewhere, "s", "w", "at", "f", null),
                                 0),
                         new Waiting.Entry(
                                 machine,
                                 "porelo",
                                 "other",
-                                "u",
                                 "/m",
-                                new PendingPush("p", elsewhere, "s", "w", "at", "f"),
+                                new PendingPush("p", elsewhere, "s", "w", "at", "f", null),
                                 0),
                         entry(machine, "another", elsewhere));
 
@@ -600,9 +593,8 @@ class WaitingTest {
                 machine,
                 "porelo",
                 "core",
-                "u",
                 "/m",
-                new PendingPush(name, COMMIT, "s", "w", at, "f"),
+                new PendingPush(name, COMMIT, "s", "w", at, "f", null),
                 0);
     }
 
@@ -614,7 +606,7 @@ class WaitingTest {
     }
 
     private static Project.Repository repository(String name, int pending) {
-        return new Project.Repository(name, false, "u", pending);
+        return new Project.Repository(name, false, pending);
     }
 
     @Test
@@ -650,9 +642,8 @@ class WaitingTest {
                 machine,
                 project,
                 repository,
-                "u",
                 "/m",
-                new PendingPush(name, COMMIT, "s", "w", "at", "f"),
+                new PendingPush(name, COMMIT, "s", "w", "at", "f", null),
                 0);
     }
 
@@ -670,23 +661,22 @@ class WaitingTest {
                         "at",
                         "git fetch ssh://i@test-vm"
                                 + mirror
-                                + " refs/porelo/incoming/app:refs/remotes/porelo/app");
+                                + " refs/porelo/incoming/app:refs/remotes/porelo/app",
+                        null);
         final Machine tunnelled =
                 Machine.overSsh("t", "i@192.0.2.10", "/run/user/1/s.sock", dir.resolve("t.conf"));
         final Machine plain = new Machine("p", dir.resolve("p.sock"));
 
         assertThat(
-                        new Waiting.Entry(tunnelled, "default", "app", "u", mirror, push, 0)
+                        new Waiting.Entry(tunnelled, "default", "app", mirror, push, 0)
                                 .source(path -> false))
                 .as("through the tunnel's host")
                 .isEqualTo("ssh://i@192.0.2.10" + mirror);
-        assertThat(
-                        new Waiting.Entry(plain, "default", "app", "u", mirror, push, 0)
-                                .source(path -> true))
+        assertThat(new Waiting.Entry(plain, "default", "app", mirror, push, 0).source(path -> true))
                 .as("this computer's mirror")
                 .isEqualTo(mirror);
         assertThat(
-                        new Waiting.Entry(plain, "default", "app", "u", mirror, push, 0)
+                        new Waiting.Entry(plain, "default", "app", mirror, push, 0)
                                 .source(path -> false))
                 .as("a forward somebody else keeps")
                 .isEqualTo("ssh://i@test-vm" + mirror);
@@ -695,7 +685,6 @@ class WaitingTest {
                                         Machine.wsl("w", "Ubuntu-26.04"),
                                         "default",
                                         "app",
-                                        "u",
                                         mirror,
                                         push,
                                         0)
@@ -704,10 +693,10 @@ class WaitingTest {
                 .isEqualTo("//wsl.localhost/Ubuntu-26.04" + mirror);
         final PendingPush odd =
                 new PendingPush(
-                        "app", COMMIT, "s", "w", "at", "git fetch --upload-pack=x " + mirror);
+                        "app", COMMIT, "s", "w", "at", "git fetch --upload-pack=x " + mirror, null);
         assertThatThrownBy(
                         () ->
-                                new Waiting.Entry(plain, "default", "app", "u", mirror, odd, 0)
+                                new Waiting.Entry(plain, "default", "app", mirror, odd, 0)
                                         .source(path -> false))
                 .as("an address that is not ssh")
                 .isInstanceOf(GateException.class)
@@ -760,21 +749,82 @@ class WaitingTest {
                         "/run/user/1001/porelo/porelod.sock",
                         dir.resolve("b.conf"));
         final Machine wsl = Machine.wsl("Ubuntu on Windows", "Ubuntu");
-        final PendingPush push = new PendingPush("app", COMMIT, "s", "w", "at", "f");
+        final PendingPush push = new PendingPush("app", COMMIT, "s", "w", "at", "f", null);
 
         for (final String mirror : List.of("@evil.example/x", ":2222/x", "", "/a/../b")) {
             assertThatThrownBy(
                             () ->
-                                    new Waiting.Entry(tunnelled, "p", "r", "u", mirror, push, 0)
+                                    new Waiting.Entry(tunnelled, "p", "r", mirror, push, 0)
                                             .source(path -> false))
                     .as("the mirror '" + mirror + "' over ssh")
                     .isInstanceOf(GateException.class);
         }
         assertThatThrownBy(
                         () ->
-                                new Waiting.Entry(wsl, "p", "r", "u", "/../Other/x", push, 0)
+                                new Waiting.Entry(wsl, "p", "r", "/../Other/x", push, 0)
                                         .source(path -> false))
                 .as("a mirror that climbs out of its distribution")
                 .isInstanceOf(GateException.class);
+    }
+
+    @Test
+    @DisplayName(
+            "The checkout a push goes into is found on this computer or in its distribution, never at the same path of a machine reached over ssh")
+    void findsTheCheckoutOnlyWhereItIs() {
+        final Machine here = new Machine("here", dir.resolve("d.sock"));
+        final Machine ssh = Machine.overSsh("far", "far", "/run/d.sock", dir.resolve("c.conf"));
+        final WorkTarget into =
+                new WorkTarget(WorkTarget.Kind.CHECKOUT, "/w/app", "porelo/app", null);
+
+        assertThat(goingInto(here, into).checkout(path -> true))
+                .as("a daemon of this computer")
+                .isEqualTo("/w/app");
+        assertThat(goingInto(here, into).checkout(path -> false))
+                .as("a daemon whose mirror is not here, behind a socket somebody forwards")
+                .isNull();
+        assertThat(goingInto(Machine.wsl("w", "Ubuntu"), into).checkout(path -> false))
+                .as("a WSL distribution's, as Windows reaches it")
+                .isEqualTo("//wsl.localhost/Ubuntu/w/app");
+        assertThat(
+                        goingInto(
+                                        Machine.wsl("w", "Ubuntu"),
+                                        new WorkTarget(
+                                                WorkTarget.Kind.CHECKOUT,
+                                                "/w\\..\\..\\Other",
+                                                "b",
+                                                null))
+                                .checkout(path -> false))
+                .as("a path that climbs out of its distribution as Windows reads it")
+                .isNull();
+        assertThat(goingInto(ssh, into).checkout(path -> true))
+                .as("a machine reached over ssh, though the path exists here")
+                .isNull();
+        assertThat(
+                        goingInto(
+                                        here,
+                                        new WorkTarget(
+                                                WorkTarget.Kind.FORGE, "/w/app", "main", null))
+                                .checkout(path -> true))
+                .as("a forge written as a path")
+                .isNull();
+        assertThat(
+                        goingInto(
+                                        here,
+                                        new WorkTarget(
+                                                WorkTarget.Kind.CHECKOUT, "/w/../x", "b", null))
+                                .checkout(path -> true))
+                .as("a path that climbs")
+                .isNull();
+        assertThat(goingInto(here, null).checkout(path -> true)).as("no target").isNull();
+    }
+
+    private static Waiting.Entry goingInto(Machine machine, WorkTarget target) {
+        return new Waiting.Entry(
+                machine,
+                "p",
+                "r",
+                "/m/r.git",
+                new PendingPush("app", COMMIT, "s", "w", "at", "f", target),
+                0);
     }
 }

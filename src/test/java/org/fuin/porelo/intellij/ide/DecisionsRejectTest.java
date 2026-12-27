@@ -92,9 +92,8 @@ class DecisionsRejectTest {
                 new Machine("m", dir.resolve("d.sock")),
                 "p",
                 "r",
-                "u",
                 "/m",
-                new PendingPush("app", COMMIT, "s", "w", "at", "f"),
+                new PendingPush("app", COMMIT, "s", "w", "at", "f", null),
                 0);
     }
 }

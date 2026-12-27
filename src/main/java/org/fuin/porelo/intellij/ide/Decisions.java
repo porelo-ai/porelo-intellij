@@ -13,6 +13,7 @@ import java.util.stream.Collectors;
 import org.fuin.porelo.intellij.gate.Approved;
 import org.fuin.porelo.intellij.gate.Rejected;
 import org.fuin.porelo.intellij.gate.Waiting;
+import org.fuin.porelo.intellij.gate.WorkTarget;
 import org.fuin.porelo.intellij.usecase.Decide;
 import org.jspecify.annotations.Nullable;
 
@@ -22,23 +23,46 @@ final class Decisions {
     private Decisions() {}
 
     /**
-     * Asks for the branch, offering {@code porelo/<name>} - a branch of its own, never the one
-     * checked out - and forwards exactly the commit that was shown. A branch that already holds
-     * earlier work is said, and the person is asked again with the next name offered.
+     * Asks whether to approve, saying where the work goes, and approves exactly the commit that was
+     * shown. Work that goes to a forge is asked for its branch, offering the one the daemon would
+     * take. A branch that already holds earlier work, or is checked out, is said, and the person is
+     * asked again for the branch.
      *
      * @param project The project whose window asks.
      * @param entry The push.
      * @param done Runs on the UI thread once the push went, or moved and has to be read again.
      */
     static void approve(Project project, Waiting.Entry entry, Runnable done) {
-        approve(project, entry, done, "", "porelo/" + entry.push().name());
+        approve(
+                project,
+                entry,
+                done,
+                "",
+                ApprovalWords.offered(entry.push()),
+                ApprovalWords.asksForBranch(entry.push()));
     }
 
     private static void approve(
-            Project project, Waiting.Entry entry, Runnable done, String why, String offered) {
-        final @Nullable String branch = Ask.branch(project, approveQuestion(why, entry), offered);
-        if (branch == null || branch.isBlank()) {
-            return;
+            Project project,
+            Waiting.Entry entry,
+            Runnable done,
+            String why,
+            String offered,
+            boolean field) {
+        final String question = ApprovalWords.question(why, entry, field);
+        final String branch;
+        if (field) {
+            final @Nullable String typed = Ask.branch(project, question, offered);
+            if (typed == null || typed.isBlank()) {
+                return;
+            }
+            branch = typed;
+        } else {
+            if (!Ask.approve(project, question)) {
+                return;
+            }
+            // Unnamed, the daemon takes the branch the question said.
+            branch = "";
         }
         final String title = "Approving " + entry.push().name();
         run(
@@ -60,46 +84,22 @@ final class Decisions {
                                                                 project,
                                                                 entry,
                                                                 done,
-                                                                taken.words() + "\n\n",
-                                                                taken.next()),
+                                                                taken.words(),
+                                                                taken.next(),
+                                                                true),
                                                 project.getDisposed());
                         case Decide.Moved moved -> {
                             // Nothing more here: the outcome closes the review.
                         }
                     }
-                    return approved(title, approval);
+                    return approved(title, approval, entry.push().target());
                 },
                 done);
     }
 
     /**
-     * Returns the Approve dialog's question. A dialog that renders its text as markup when it
-     * starts with {@code <html>} would read it so, so it always starts with words of the plugin's
-     * own, beside the dialog showing it as plain text; the daemon's words and the agent's subject
-     * are shown as they are.
-     *
-     * @param why The daemon's words why the branch offered before was not taken, or empty.
-     * @param entry The push.
-     * @return The question.
-     */
-    static String approveQuestion(String why, Waiting.Entry entry) {
-        return (why.isEmpty() ? "" : "Not forwarded: " + why)
-                + "Forward "
-                + entry.push().subject()
-                + "\n(commit "
-                + entry.push().commit()
-                + ")\nfrom "
-                + entry.project()
-                + " / "
-                + entry.repository()
-                + " on "
-                + entry.machine().name()
-                + " onto the branch:";
-    }
-
-    /**
      * Returns the Reject dialog's question, which starts with words of the plugin's own for the
-     * reason {@link #approveQuestion} gives.
+     * reason {@link ApprovalWords#question} gives.
      *
      * @param entry The push.
      * @return The question.
@@ -176,19 +176,14 @@ final class Decisions {
      *
      * @param title The task's title, which a failure names.
      * @param approval What the daemon answered.
+     * @param target Where the push goes, as the daemon named it; {@code null} when it named none.
      * @return The outcome.
      */
-    static Outcome approved(String title, Decide.Approval approval) {
+    static Outcome approved(String title, Decide.Approval approval, @Nullable WorkTarget target) {
         return switch (approval) {
             case Decide.Forwarded forwarded -> {
                 final Said said =
-                        new Said(
-                                "Forwarded "
-                                        + forwarded.forwarded()
-                                        + (forwarded.pullRequest() == null
-                                                ? "; no pull request"
-                                                : "; pull request " + forwarded.pullRequest()),
-                                forwarded.endUnkept());
+                        new Said(ApprovalWords.done(forwarded, target), forwarded.endUnkept());
                 yield new Outcome(said.text(), said.type(), true);
             }
             case Decide.Released released -> released(released);

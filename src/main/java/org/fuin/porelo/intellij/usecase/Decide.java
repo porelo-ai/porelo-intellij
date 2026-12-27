@@ -3,6 +3,7 @@ package org.fuin.porelo.intellij.usecase;
 import java.util.List;
 import java.util.function.Consumer;
 import org.fuin.porelo.intellij.gate.Approved;
+import org.fuin.porelo.intellij.gate.BranchCheckedOutException;
 import org.fuin.porelo.intellij.gate.BranchExistsException;
 import org.fuin.porelo.intellij.gate.Gate;
 import org.fuin.porelo.intellij.gate.MovedSinceReviewException;
@@ -52,14 +53,15 @@ public final class Decide {
     /**
      * The push went onto its branch.
      *
-     * @param forwarded What was forwarded where, in the daemon's words.
+     * @param push The push, as the daemon names it.
+     * @param branch The branch it went onto.
      * @param endUnkept The daemon's sentence that the push's end could not be kept; {@code null}
      *     when it was.
      * @param pullRequest The address of the pull request the gate opened or reused on the host's
      *     own forge; {@code null} where it opened none.
      */
     public record Forwarded(
-            String forwarded, @Nullable String endUnkept, @Nullable String pullRequest)
+            String push, String branch, @Nullable String endUnkept, @Nullable String pullRequest)
             implements Approval {}
 
     /**
@@ -93,10 +95,12 @@ public final class Decide {
     }
 
     /**
-     * Nothing went: the branch already holds earlier work, and the person chooses again.
+     * Nothing went: the branch already holds earlier work or is checked out, and the person chooses
+     * again.
      *
      * @param words What the person reads, in Porelo's words.
-     * @param next The name offered instead.
+     * @param next The name offered then: a free one, or the refused one where checking out another
+     *     branch frees it.
      */
     public record BranchTaken(String words, String next) implements Approval {}
 
@@ -109,10 +113,11 @@ public final class Decide {
     public record Moved(String words) implements Approval, Rejection {}
 
     /**
-     * Forwards exactly the commit that was shown onto the branch.
+     * Approves exactly the commit that was shown.
      *
      * @param entry The push.
-     * @param branch The branch, as the person named it.
+     * @param branch The branch, as the person named it; blank for the one the daemon named with the
+     *     push.
      * @return What came of it.
      * @throws org.fuin.porelo.intellij.gate.GateException If the daemon cannot be reached or
      *     refuses otherwise.
@@ -125,20 +130,23 @@ public final class Decide {
                             entry.project(),
                             entry.repository(),
                             entry.push().name(),
-                            branch.strip(),
+                            branch.isBlank() ? null : branch.strip(),
                             entry.push().commit());
             final @Nullable String forwarded = approved.forwarded();
-            return forwarded == null
+            final @Nullable String onto = approved.branch();
+            return forwarded == null || onto == null
                     ? new Released(
                             entry.push().name(),
                             approved.sources(),
                             approved.outside(),
                             approved.endUnkept())
-                    : new Forwarded(forwarded, approved.endUnkept(), approved.pullRequest());
+                    : new Forwarded(forwarded, onto, approved.endUnkept(), approved.pullRequest());
         } catch (MovedSinceReviewException ex) {
             return new Moved(String.valueOf(ex.getMessage()));
         } catch (BranchExistsException ex) {
             return new BranchTaken(String.valueOf(ex.getMessage()), ex.next());
+        } catch (BranchCheckedOutException ex) {
+            return new BranchTaken(String.valueOf(ex.getMessage()), ex.branch());
         } finally {
             closeQuietly(gate);
         }

@@ -8,7 +8,7 @@ import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** Finds the open projects whose git roots name a gate's upstream as a remote. */
+/** Finds the open projects that are the checkout a push goes into, or name its forge. */
 class OpenProjectsTest {
 
     private static final String UPSTREAM = "git@github.com:porelo-ai/porelo.git";
@@ -58,8 +58,7 @@ class OpenProjectsTest {
     }
 
     @Test
-    @DisplayName(
-            "Work that stays on the machine, with no upstream, is offered no project, even one with a remote")
+    @DisplayName("No address of a forge matches no project, even one with a remote")
     void noUpstreamMatchesNothing() {
         assertThat(OpenProjects.holding("", List.of(root("p", "origin", UPSTREAM))))
                 .as("an upstream of ''")
@@ -102,5 +101,32 @@ class OpenProjectsTest {
                 .containsExactly(
                         Map.entry("origin", "git@github.com:porelo-ai/porelo.git"),
                         Map.entry("my.fork", "https://github.com/me/porelo"));
+    }
+
+    @Test
+    @DisplayName(
+            "The checkout a push goes into is found by its path, links followed, and not by a remote that names that path")
+    void findsTheCheckoutByItsPath(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
+        final Path checkout = java.nio.file.Files.createDirectory(dir.resolve("app"));
+        final Path link = java.nio.file.Files.createSymbolicLink(dir.resolve("link"), checkout);
+        final OpenProjects.Root linked = new OpenProjects.Root("one", link, Map.of());
+        final OpenProjects.Root clone =
+                new OpenProjects.Root(
+                        "clone", dir.resolve("clone"), Map.of("origin", checkout.toString()));
+
+        assertThat(OpenProjects.checkout(checkout, List.of(linked, clone)))
+                .as("the projects offered")
+                .containsExactly(new OpenProjects.Match("one", link, null));
+        assertThat(
+                        OpenProjects.checkout(
+                                Path.of("//wsl.localhost/Ubuntu/w/app"),
+                                List.of(
+                                        new OpenProjects.Root(
+                                                "wsl",
+                                                Path.of("//wsl.localhost/Ubuntu/w/app"),
+                                                Map.of()))))
+                .as("a checkout in a distribution, compared as Windows writes it")
+                .extracting(OpenProjects.Match::project)
+                .containsExactly("wsl");
     }
 }

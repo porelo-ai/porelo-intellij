@@ -95,7 +95,8 @@ class DecideTest {
                 .as("what was forwarded")
                 .isEqualTo(
                         new Decide.Forwarded(
-                                "app onto porelo/app",
+                                "app",
+                                "porelo/app",
                                 "Approved, but its task's end could not be kept.",
                                 null));
         assertThat(asked.get())
@@ -269,7 +270,7 @@ class DecideTest {
 
         assertThat(failingClose.approve(entry(), "porelo/app"))
                 .as("the approval")
-                .isEqualTo(new Decide.Forwarded("app onto porelo/app", null, null));
+                .isEqualTo(new Decide.Forwarded("app", "porelo/app", null, null));
         assertThat(failingClose.reject(entry(), "why"))
                 .as("the rejection")
                 .isEqualTo(new Decide.Dropped(new Rejected(true, null)));
@@ -285,9 +286,46 @@ class DecideTest {
                 new Machine("m", dir.resolve("d.sock")),
                 "p",
                 "r",
-                "u",
                 "/m",
-                new PendingPush("app", COMMIT, "s", "w", "at", "f"),
+                new PendingPush("app", COMMIT, "s", "w", "at", "f", null),
                 0);
+    }
+
+    @Test
+    @DisplayName(
+            "A branch that is checked out writes nothing and offers the same name again, since checking out another one frees it")
+    void aCheckedOutBranchOffersItsNameAgain() {
+        daemon.on(
+                Operation.APPROVE,
+                (received, answering) ->
+                        answering.error(
+                                "BranchCheckedOut",
+                                409,
+                                Map.of("branch", "porelo/app", "checkout", "/w/app")));
+
+        assertThat(decide().approve(entry(), ""))
+                .as("approving onto a branch that is checked out")
+                .isEqualTo(
+                        new Decide.BranchTaken(
+                                "porelo/app is checked out in /w/app. Nothing was written. Name"
+                                        + " another branch, or check out another one there and"
+                                        + " approve again.",
+                                "porelo/app"));
+    }
+
+    @Test
+    @DisplayName("An approval that names no branch sends none")
+    void sendsNoBlankBranch() {
+        daemon.on(
+                Operation.APPROVE,
+                (received, answering) -> {
+                    asked.set(received.document());
+                    answering.document(Map.of("forwarded", "app", "branch", "porelo/app"));
+                });
+
+        assertThat(decide().approve(entry(), ""))
+                .as("what came of it")
+                .isEqualTo(new Decide.Forwarded("app", "porelo/app", null, null));
+        assertThat(asked.get()).as("what the daemon was asked").doesNotContainKey("branch");
     }
 }

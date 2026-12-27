@@ -121,10 +121,8 @@ class GateTest {
                             new Project(
                                     "porelo",
                                     List.of(
-                                            new Project.Repository(
-                                                    "porelo", true, "git@github.com:a/p.git", 0),
-                                            new Project.Repository(
-                                                    "core", false, "git@github.com:a/c.git", 2)),
+                                            new Project.Repository("porelo", true, 0),
+                                            new Project.Repository("core", false, 2)),
                                     2));
         }
     }
@@ -324,7 +322,7 @@ class GateTest {
         try (Gate gate = new Gate(daemon.socket())) {
             assertThat(gate.approve("porelo", "core", "app", "main", COMMIT))
                     .as("what was forwarded, with its end kept")
-                    .isEqualTo(new Approved("app onto main", null, null, List.of(), List.of()));
+                    .isEqualTo(new Approved("app", "main", null, null, List.of(), List.of()));
         }
         assertThat(asked.get())
                 .as("what the daemon was asked")
@@ -508,6 +506,7 @@ class GateTest {
                                     null,
                                     null,
                                     null,
+                                    null,
                                     List.of(
                                             new Approved.Source(
                                                     "api",
@@ -606,7 +605,8 @@ class GateTest {
             assertThat(gate.approve("porelo", "core", "app", "porelo/app", COMMIT))
                     .isEqualTo(
                             new Approved(
-                                    "app onto porelo/app",
+                                    "app",
+                                    "porelo/app",
                                     null,
                                     "https://forge.example/porelo/core/pulls/7",
                                     List.of(),
@@ -828,7 +828,8 @@ class GateTest {
                     .as("an approve whose end could not be kept")
                     .isEqualTo(
                             new Approved(
-                                    "app onto main",
+                                    "app",
+                                    "main",
                                     "Approved, but its task's end could not be kept.",
                                     null,
                                     List.of(),
@@ -1124,8 +1125,7 @@ class GateTest {
             assertThat(reading.projects()).as("projects answered after 31 s").isEmpty();
             assertThat(approved.get())
                     .as("an approval answered after 31 s")
-                    .isEqualTo(
-                            new Approved(COMMIT + " onto main", null, null, List.of(), List.of()));
+                    .isEqualTo(new Approved(COMMIT, "main", null, null, List.of(), List.of()));
         }
     }
 
@@ -1467,5 +1467,204 @@ class GateTest {
                     .hasSize(1);
         }
         assertThat(pages).as("pages asked for").hasValue(0);
+    }
+
+    @Test
+    @DisplayName(
+            "Each waiting push hands over where it goes, its kind by the daemon's word alone, with the pull request it belongs to")
+    void handsOverWhereAPushGoes() {
+        final Map<String, Object> pull =
+                Map.of(
+                        "kind",
+                        "CHECKOUT",
+                        "address",
+                        "/w/app",
+                        "branch",
+                        "porelo/app",
+                        "pullRequest",
+                        Map.of("url", "https://f.example/7", "owner", "octo", "branch", "fix"));
+        final Map<String, Object> bare =
+                Map.of(
+                        "kind",
+                        "CHECKOUT",
+                        "address",
+                        "/w/app",
+                        "branch",
+                        "porelo/app",
+                        "pullRequest",
+                        Map.of("url", "https://f.example/8"));
+
+        assertThat(targets(pull, bare))
+                .as("work at a pull request, with its branch and without")
+                .containsExactly(
+                        new WorkTarget(
+                                WorkTarget.Kind.CHECKOUT,
+                                "/w/app",
+                                "porelo/app",
+                                new WorkTarget.PullRequest("https://f.example/7", "octo", "fix")),
+                        new WorkTarget(
+                                WorkTarget.Kind.CHECKOUT,
+                                "/w/app",
+                                "porelo/app",
+                                new WorkTarget.PullRequest("https://f.example/8", null, null)));
+        assertThat(
+                        targets(
+                                Map.of("kind", "FORGE", "address", "/srv/c.git", "branch", "f/x"),
+                                Map.of("kind", "SOURCES", "address", "", "branch", ""),
+                                Map.of("kind", "MOON", "address", "luna", "branch", "")))
+                .as("a forge written as a path, the sources and a kind not known")
+                .containsExactly(
+                        new WorkTarget(WorkTarget.Kind.FORGE, "/srv/c.git", "f/x", null),
+                        new WorkTarget(WorkTarget.Kind.SOURCES, "", "", null),
+                        new WorkTarget(WorkTarget.Kind.UNKNOWN, "luna", "", null));
+    }
+
+    @Test
+    @DisplayName("A push whose daemon names no target is handed over without one")
+    void handsOverAPushWithoutATarget() {
+        daemon.on(
+                Operation.PENDING,
+                (received, answering) ->
+                        answering.document(
+                                DaemonDocuments.pending(
+                                        Map.of(
+                                                "mirror",
+                                                "/m/c",
+                                                "pending",
+                                                List.of(push("app", "2026-10-07T16:00:00Z"))))));
+
+        try (Gate gate = new Gate(daemon.socket())) {
+            assertThat(gate.pending("porelo", "core").pushes().getFirst().target())
+                    .as("where it goes")
+                    .isNull();
+        }
+    }
+
+    @Test
+    @DisplayName(
+            "A target that names no checkout, no forge or no pull request's address is refused, never said as a blank")
+    void refusesATargetWithoutItsAddress() {
+        for (final Map<String, Object> target :
+                List.<Map<String, Object>>of(
+                        Map.of("kind", "CHECKOUT", "address", " ", "branch", "b"),
+                        Map.of("kind", "FORGE", "address", "", "branch", "b"),
+                        Map.of(
+                                "kind",
+                                "CHECKOUT",
+                                "address",
+                                "/w",
+                                "branch",
+                                "b",
+                                "pullRequest",
+                                Map.of("url", "")))) {
+            assertThatThrownBy(() -> targets(target))
+                    .as("the target " + target)
+                    .isInstanceOf(GateException.class)
+                    .hasMessageContaining("blank");
+        }
+    }
+
+    @SafeVarargs
+    private List<WorkTarget> targets(Map<String, Object>... targets) {
+        final List<Map<String, Object>> pushes = new java.util.ArrayList<>();
+        for (int at = 0; at < targets.length; at++) {
+            final Map<String, Object> push =
+                    new java.util.HashMap<>(push("p" + at, "2026-10-07T16:00:0" + (9 - at) + "Z"));
+            push.put("target", targets[at]);
+            pushes.add(push);
+        }
+        daemon.on(
+                Operation.PENDING,
+                (received, answering) ->
+                        answering.document(
+                                DaemonDocuments.pending(
+                                        Map.of("mirror", "/m/c", "pending", pushes))));
+        try (Gate gate = new Gate(daemon.socket())) {
+            return gate.pending("porelo", "core").pushes().stream()
+                    .map(PendingPush::target)
+                    .toList();
+        }
+    }
+
+    @Test
+    @DisplayName("An approval without a branch sends none, so the daemon takes the one it named")
+    void sendsNoBranchWhereNoneIsNamed() {
+        daemon.on(
+                Operation.APPROVE,
+                (received, answering) -> {
+                    asked.set(received.document());
+                    answering.document(Map.of("forwarded", "app", "branch", "porelo/app"));
+                });
+
+        try (Gate gate = new Gate(daemon.socket())) {
+            gate.approve("porelo", "core", "app", null, COMMIT);
+        }
+
+        assertThat(asked.get())
+                .as("what the daemon was asked")
+                .isEqualTo(
+                        Map.of(
+                                "project",
+                                "porelo",
+                                "repository",
+                                "core",
+                                "name",
+                                "app",
+                                "commit",
+                                COMMIT));
+    }
+
+    @Test
+    @DisplayName(
+            "A branch that is checked out is refused in words that name it and its checkout, and that nothing was written")
+    void aCheckedOutBranchIsRefusedInWords() {
+        daemon.on(
+                Operation.APPROVE,
+                (received, answering) ->
+                        answering.error(
+                                "BranchCheckedOut",
+                                409,
+                                Map.of("branch", "porelo/app", "checkout", "/w/app")));
+
+        try (Gate gate = new Gate(daemon.socket())) {
+            assertThatThrownBy(() -> gate.approve("porelo", "core", "app", null, COMMIT))
+                    .as("approving onto a branch that is checked out")
+                    .isInstanceOfSatisfying(
+                            BranchCheckedOutException.class,
+                            refused -> {
+                                assertThat(refused.branch())
+                                        .as("the branch refused")
+                                        .isEqualTo("porelo/app");
+                                assertThat(refused.getMessage())
+                                        .as("what the person reads")
+                                        .isEqualTo(
+                                                "porelo/app is checked out in /w/app. Nothing was"
+                                                        + " written. Name another branch, or check out"
+                                                        + " another one there and approve again.");
+                            });
+        }
+    }
+
+    @Test
+    @DisplayName(
+            "A branch that moved at the forge is refused in words that name it and what it holds, and offers no other branch")
+    void aMovedBranchIsRefusedInWords() {
+        daemon.on(
+                Operation.APPROVE,
+                (received, answering) ->
+                        answering.error(
+                                "BranchMoved",
+                                409,
+                                Map.of("branch", "feature/x", "now", "4d2e9a1")));
+
+        try (Gate gate = new Gate(daemon.socket())) {
+            assertThatThrownBy(() -> gate.approve("porelo", "core", "app", "feature/x", COMMIT))
+                    .as("approving onto a branch that moved")
+                    .isExactlyInstanceOf(GateException.class)
+                    .hasMessage(
+                            "feature/x moved at the forge and holds 4d2e9a1 now. Nothing was"
+                                    + " forwarded; the work has to be brought up to date with it"
+                                    + " first.");
+        }
     }
 }

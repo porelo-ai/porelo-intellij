@@ -311,6 +311,19 @@ public final class ReviewCache {
     }
 
     /**
+     * Returns the directory that holds a repository's branches, which a linked worktree shares with
+     * the repository it belongs to.
+     *
+     * @param root The git root of the person's repository.
+     * @return Its path.
+     * @throws CacheException If git fails.
+     */
+    public Path gitDirectory(Path root) {
+        return Path.of(
+                textIn(root, "rev-parse", "--path-format=absolute", "--git-common-dir").strip());
+    }
+
+    /**
      * Returns what {@code git config} says of a repository's remotes' addresses: one {@code
      * remote.<name>.url <address>} a line, in git's order.
      *

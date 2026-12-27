@@ -28,8 +28,7 @@ public record Project(String name, List<Repository> repositories, int pending) {
      *
      * @param name What the gate calls take as {@code repository}.
      * @param own Whether it is the project's own repository.
-     * @param upstream Where approved work goes, or {@code ""} when it stays on the machine.
      * @param pending How many pushes wait in its mirror.
      */
-    public record Repository(String name, boolean own, String upstream, int pending) {}
+    public record Repository(String name, boolean own, int pending) {}
 }

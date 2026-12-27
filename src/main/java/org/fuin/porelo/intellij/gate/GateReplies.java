@@ -13,6 +13,8 @@ import java.util.function.Consumer;
 import java.util.regex.Pattern;
 import org.fuin.porelo.contracts.daemon.common.SourcePush;
 import org.fuin.porelo.contracts.daemon.common.SourcePushState;
+import org.fuin.porelo.contracts.daemon.common.WorkPullRequest;
+import org.fuin.porelo.contracts.daemon.common.WorkTargetKind;
 import org.fuin.porelo.contracts.daemon.gate.ApproveAnswer;
 import org.fuin.porelo.contracts.daemon.gate.ApproveRequest;
 import org.fuin.porelo.contracts.daemon.gate.CommentsAnswer;
@@ -133,10 +135,40 @@ final class GateReplies {
                             push.subject(),
                             push.waiting(),
                             push.at(),
-                            push.fetch()));
+                            push.fetch(),
+                            target(push.target())));
         }
         pushes.sort((one, other) -> other.at().compareTo(one.at()));
         return new Pending(answer.mirror(), pushes);
+    }
+
+    // Where a push goes is said before it is approved, so a checkout or a forge without its address
+    // is refused rather than shown as a blank.
+    private static @Nullable WorkTarget target(
+            org.fuin.porelo.contracts.daemon.common.@Nullable WorkTarget target) {
+        if (target == null) {
+            return null;
+        }
+        final WorkTarget.Kind kind =
+                switch (target.kind()) {
+                    case WorkTargetKind.CHECKOUT -> WorkTarget.Kind.CHECKOUT;
+                    case WorkTargetKind.FORGE -> WorkTarget.Kind.FORGE;
+                    case WorkTargetKind.SOURCES -> WorkTarget.Kind.SOURCES;
+                    default -> WorkTarget.Kind.UNKNOWN;
+                };
+        final @Nullable WorkPullRequest pull = target.pullRequest();
+        return new WorkTarget(
+                kind,
+                kind == WorkTarget.Kind.SOURCES
+                        ? target.address()
+                        : filled(target.address(), "target.address"),
+                target.branch(),
+                pull == null
+                        ? null
+                        : new WorkTarget.PullRequest(
+                                filled(pull.url(), "target.pullRequest.url"),
+                                optionalFilled(pull.owner(), "target.pullRequest.owner"),
+                                optionalFilled(pull.branch(), "target.pullRequest.branch")));
     }
 
     Review review(String project, String repository, String name, String commit) {
@@ -258,7 +290,12 @@ final class GateReplies {
         };
     }
 
-    Approved approve(String project, String repository, String name, String branch, String commit) {
+    Approved approve(
+            String project,
+            String repository,
+            String name,
+            @Nullable String branch,
+            String commit) {
         final ApproveRequest request =
                 ApproveRequest.builder()
                         .project(project)
@@ -284,15 +321,15 @@ final class GateReplies {
             if (answer.forwarded().isEmpty() && answer.branch().isEmpty()) {
                 return new Approved(
                         null,
+                        null,
                         endUnkept,
                         null,
                         sources(answer.sources()),
                         answer.outsideSources() == null ? List.of() : answer.outsideSources());
             }
             return new Approved(
-                    filled(answer.forwarded(), "forwarded")
-                            + " onto "
-                            + filled(answer.branch(), "branch"),
+                    filled(answer.forwarded(), "forwarded"),
+                    filled(answer.branch(), "branch"),
                     endUnkept,
                     pullRequest,
                     List.of(),
@@ -457,7 +494,6 @@ final class GateReplies {
                         new Project.Repository(
                                 repository.name(),
                                 repository.own(),
-                                repository.upstream(),
                                 count(repository.pending(), "pending")));
             }
             projects.add(

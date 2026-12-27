@@ -87,9 +87,8 @@ final class Mirror {
                 new Machine("m", dir.resolve("d.sock")),
                 "p",
                 "r",
-                "u",
                 mirror.toString(),
-                new PendingPush("app", pushed, "s", "w", "at", "f"),
+                new PendingPush("app", pushed, "s", "w", "at", "f", null),
                 0);
     }
 

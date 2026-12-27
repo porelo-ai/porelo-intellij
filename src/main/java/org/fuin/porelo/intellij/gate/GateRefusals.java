@@ -3,7 +3,9 @@ package org.fuin.porelo.intellij.gate;
 import java.util.Set;
 import org.fuin.porelo.contracts.daemon.gate.AlreadyDecided;
 import org.fuin.porelo.contracts.daemon.gate.AnchorOutsideBlob;
+import org.fuin.porelo.contracts.daemon.gate.BranchCheckedOut;
 import org.fuin.porelo.contracts.daemon.gate.BranchExists;
+import org.fuin.porelo.contracts.daemon.gate.BranchMoved;
 import org.fuin.porelo.contracts.daemon.gate.CursorRefused;
 import org.fuin.porelo.contracts.daemon.gate.DigestChanged;
 import org.fuin.porelo.contracts.daemon.gate.FixOutsideAnchor;
@@ -43,6 +45,19 @@ final class GateRefusals {
         }
         if (ex instanceof BranchExists taken) {
             return new BranchExistsException(taken.branch(), taken.at());
+        }
+        if (ex instanceof BranchCheckedOut busy) {
+            return new BranchCheckedOutException(busy.branch(), busy.checkout());
+        }
+        if (ex instanceof BranchMoved moved) {
+            // No other name is offered: the work would then miss its branch.
+            return new GateException(
+                    shown(moved.branch())
+                            + " moved at the forge and holds "
+                            + shown(moved.now())
+                            + " now. Nothing was forwarded; the work has to be brought up to date"
+                            + " with it first.",
+                    ex);
         }
         if (threads) {
             final @Nullable String words = threadRefusal(ex);

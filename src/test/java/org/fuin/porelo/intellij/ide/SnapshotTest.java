@@ -46,9 +46,8 @@ class SnapshotTest {
                         new Machine("m", dir.resolve("m.sock")),
                         "p",
                         "r",
-                        "u",
                         "/m",
-                        new PendingPush("push", "c", "s", "w", "at", "f"),
+                        new PendingPush("push", "c", "s", "w", "at", "f", null),
                         0);
         final Snapshot read =
                 Snapshot.after(Snapshot.NONE, () -> new Waiting(List.of(), List.of(), Set.of("m")));

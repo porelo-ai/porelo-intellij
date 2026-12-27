@@ -79,7 +79,6 @@ class UiNamesInViewsTest {
                     MACHINE,
                     "p",
                     "r",
-                    "u",
                     "/m",
                     new PendingPush(
                             "app",
@@ -87,7 +86,8 @@ class UiNamesInViewsTest {
                             "Fix the login",
                             "w",
                             "at",
-                            "f"),
+                            "f",
+                            null),
                     0);
 
     /**
@@ -316,6 +316,7 @@ class UiNamesInViewsTest {
         final Map<Ask.Kind, UiNames.View> views =
                 Map.of(
                         Ask.Kind.APPROVE, UiNames.View.APPROVE,
+                        Ask.Kind.APPROVE_NO_BRANCH, UiNames.View.APPROVE_NO_BRANCH,
                         Ask.Kind.REJECT, UiNames.View.REJECT,
                         Ask.Kind.APPROVE_UNREAD, UiNames.View.APPROVE_UNREAD);
         final String question = "<html><img src=\"http://192.0.2.1/seen.png\">";
@@ -362,6 +363,7 @@ class UiNamesInViewsTest {
                                     .isEqualTo(
                                             switch (kind.getKey()) {
                                                 case APPROVE -> "Approve";
+                                                case APPROVE_NO_BRANCH -> "Approve";
                                                 case REJECT -> "Reject";
                                                 case APPROVE_UNREAD -> "Approve Unread Threads";
                                             });
@@ -381,6 +383,13 @@ class UiNamesInViewsTest {
                                                         .count())
                                         .as("the warning icon of the unread question")
                                         .isEqualTo(1L);
+                            } else if (kind.getKey() == Ask.Kind.APPROVE_NO_BRANCH) {
+                                assertThat(ok.getText())
+                                        .as("the button that approves")
+                                        .isEqualTo("Approve");
+                                assertThat(ask.getPreferredFocusedComponent())
+                                        .as("the focus of a question without a field")
+                                        .isNull();
                             } else {
                                 final UiNames fieldName =
                                         kind.getKey() == Ask.Kind.APPROVE

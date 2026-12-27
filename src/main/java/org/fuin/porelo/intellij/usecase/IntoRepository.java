@@ -5,11 +5,12 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import org.fuin.porelo.intellij.gate.Waiting;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A waiting push in a repository of the person's: fetched there as {@code
  * refs/remotes/porelo/<push>} when the person chooses it, and that ref deleted and the remote that
- * holds its upstream fetched once the push is decided.
+ * names the forge it went to fetched once the push is decided.
  *
  * <p>What is written into a repository of the person's is that ref and, after an approval, what the
  * person's own fetch of that remote writes; never a branch, the index or the working tree.
@@ -28,12 +29,13 @@ public final class IntoRepository {
     }
 
     /**
-     * A git root of the person's that holds a push's upstream.
+     * A git root of the person's that holds a push's repository.
      *
      * @param root The root.
-     * @param remote The remote there that names the upstream.
+     * @param remote The remote there that names the forge the push goes to; {@code null} for the
+     *     checkout the push goes into, which gets the commit itself.
      */
-    public record Root(Path root, String remote) {}
+    public record Root(Path root, @Nullable String remote) {}
 
     /**
      * A root that could not be updated after a decision.
@@ -64,11 +66,12 @@ public final class IntoRepository {
 
     /**
      * Once a push is decided, deletes its ref in each root and, after an approval, first fetches
-     * the remote that holds its upstream, so the forwarded commit is there without a fetch of the
-     * person's. A root that fails does not stop the others, and the decision stands.
+     * the remote that names the forge, so the forwarded commit is there without a fetch of the
+     * person's; the checkout the push went into has it already, and nothing is fetched. A root that
+     * fails does not stop the others, and the decision stands.
      *
      * @param entry The push.
-     * @param roots The roots that hold its upstream.
+     * @param roots The roots that hold its repository.
      * @param approved Whether it was approved.
      * @return Each root whose update failed, with git's words; none when all went.
      */
@@ -76,8 +79,9 @@ public final class IntoRepository {
         final List<Failed> failed = new ArrayList<>();
         for (final Root root : roots) {
             try {
-                if (approved) {
-                    caches.local().fetchRemote(root.root(), root.remote());
+                final @Nullable String remote = root.remote();
+                if (approved && remote != null) {
+                    caches.local().fetchRemote(root.root(), remote);
                 }
                 caches.local().forget(root.root(), entry.push().name());
             } catch (RuntimeException ex) {

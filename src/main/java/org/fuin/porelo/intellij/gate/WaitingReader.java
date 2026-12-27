@@ -145,7 +145,6 @@ public final class WaitingReader {
                                     machine,
                                     project.name(),
                                     repository.name(),
-                                    repository.upstream(),
                                     pending.mirror(),
                                     push,
                                     0);
@@ -171,7 +170,6 @@ public final class WaitingReader {
                                     machine,
                                     project.name(),
                                     repository.name(),
-                                    repository.upstream(),
                                     pending.mirror(),
                                     push,
                                     farReaching));

@@ -1,5 +1,6 @@
 package org.fuin.porelo.intellij.ide;
 
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -7,10 +8,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
+import org.jspecify.annotations.Nullable;
 
 /**
- * Which open projects hold a gate's upstream: a git root of theirs with a remote that names the
- * same address, however it is written.
+ * Which open projects hold a push's repository: the checkout it goes into itself, or, for work that
+ * goes to the central forge, a git root with a remote that names the same address, however it is
+ * written.
  *
  * <p>Read without the IDE, from what each root's {@code git config} says, so the plugin needs no
  * part of IntelliJ's git plugin.
@@ -41,29 +44,53 @@ final class OpenProjects {
     }
 
     /**
-     * A git root that holds the upstream, and the remote that names it there.
+     * A git root that holds the push's repository.
      *
      * @param project The project's name.
      * @param root The git root.
-     * @param remote The remote's name.
+     * @param remote The remote that names the forge there; {@code null} for the checkout the push
+     *     goes into.
      */
-    record Match(String project, Path root, String remote) {}
+    record Match(String project, Path root, @Nullable String remote) {}
 
     /**
-     * Returns every root that holds the upstream, in the order given, with the first remote of each
-     * that names it.
+     * Returns every root that is the checkout a push goes into, links in either path followed.
      *
-     * @param upstream Where the gate's approved work goes, or {@code ""} when it stays on the
-     *     machine, which no project holds.
+     * @param checkout The checkout's path as this computer names it.
+     * @param roots The open projects' git roots.
+     * @return The matches, without a remote.
+     */
+    static List<Match> checkout(Path checkout, List<Root> roots) {
+        final Path wanted = resolved(checkout);
+        return roots.stream()
+                .filter(root -> resolved(root.root()).equals(wanted))
+                .map(root -> new Match(root.project(), root.root(), null))
+                .toList();
+    }
+
+    private static Path resolved(Path path) {
+        try {
+            return path.toRealPath();
+        } catch (IOException ex) {
+            // One that cannot be followed is compared as it is written.
+            return path.toAbsolutePath().normalize();
+        }
+    }
+
+    /**
+     * Returns every root with a remote that names the forge, in the order given, with the first
+     * remote of each that names it.
+     *
+     * @param forge The central forge's address.
      * @param roots The open projects' git roots.
      * @return The matches.
      */
-    static List<Match> holding(String upstream, List<Root> roots) {
+    static List<Match> holding(String forge, List<Root> roots) {
         final List<Match> matches = new ArrayList<>();
-        if (upstream.isBlank()) {
+        if (forge.isBlank()) {
             return matches;
         }
-        final String wanted = address(upstream);
+        final String wanted = address(forge);
         for (final Root root : roots) {
             root.remotes().entrySet().stream()
                     .filter(remote -> address(remote.getValue()).equals(wanted))
