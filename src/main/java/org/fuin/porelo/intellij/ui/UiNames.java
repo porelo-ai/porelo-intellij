@@ -67,6 +67,15 @@ public enum UiNames {
     /** The button that dismisses the chosen item; shown with the item. */
     HELD_DISMISS(View.HELD, "porelo.held.dismiss", true),
 
+    /** The button that lets the chosen item's text be changed; shown with a comment going out. */
+    HELD_EDIT(View.HELD, "porelo.held.edit", true),
+
+    /** The button that saves the changed text; shown while it is changed. */
+    HELD_SAVE(View.HELD, "porelo.held.save", true),
+
+    /** The button that gives the changed text up; shown while it is changed. */
+    HELD_CANCEL(View.HELD, "porelo.held.cancel", true),
+
     /** A review's editor. */
     REVIEW(View.REVIEW, "porelo.review", false),
 

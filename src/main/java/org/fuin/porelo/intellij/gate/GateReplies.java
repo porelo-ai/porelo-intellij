@@ -21,6 +21,7 @@ import org.fuin.porelo.contracts.daemon.gate.CommentsAnswer;
 import org.fuin.porelo.contracts.daemon.gate.CommentsRequest;
 import org.fuin.porelo.contracts.daemon.gate.DecideItemDecision;
 import org.fuin.porelo.contracts.daemon.gate.DecideItemRequest;
+import org.fuin.porelo.contracts.daemon.gate.EditItemRequest;
 import org.fuin.porelo.contracts.daemon.gate.HeldItemsAnswer;
 import org.fuin.porelo.contracts.daemon.gate.HeldItemsRequest;
 import org.fuin.porelo.contracts.daemon.gate.Operation;
@@ -483,6 +484,34 @@ final class GateReplies {
                 Operation.DECIDE_ITEM, limits -> transport.gate().decideItem(request, limits));
     }
 
+    HeldItem editItem(HeldItem item, String text) {
+        if (!item.editable()) {
+            throw new IllegalArgumentException(
+                    "The text of an "
+                            + item.direction().wire()
+                            + " "
+                            + item.operation()
+                            + " item is not changed");
+        }
+        final EditItemRequest request =
+                new EditItemRequest(item.task(), item.id(), item.digest(), text);
+        final HeldItem changed =
+                heldItem(
+                        transport
+                                .read(
+                                        Operation.EDIT_ITEM,
+                                        limits -> transport.gate().editItem(request, limits))
+                                .item());
+        if (!changed.task().equals(item.task()) || !changed.id().equals(item.id())) {
+            throw new GateException(
+                    "The daemon answered another item than "
+                            + shown(item.id())
+                            + ": "
+                            + shown(changed.id()));
+        }
+        return changed;
+    }
+
     private static List<Project> projectsOf(
             List<org.fuin.porelo.contracts.daemon.common.Project> answered) {
         final List<Project> projects = new ArrayList<>();
@@ -569,7 +598,8 @@ final class GateReplies {
                 from,
                 item.at(),
                 count(item.run(), "run"),
-                mark(item.mark()));
+                mark(item.mark()),
+                Boolean.TRUE.equals(item.edited()));
     }
 
     private static @Nullable String mark(@Nullable String mark) {

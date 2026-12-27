@@ -18,6 +18,7 @@ import org.fuin.porelo.contracts.daemon.gate.NoSuchPush;
 import org.fuin.porelo.contracts.daemon.gate.NoSuchThread;
 import org.fuin.porelo.contracts.daemon.gate.OldSideFix;
 import org.fuin.porelo.contracts.daemon.gate.Operation;
+import org.fuin.porelo.contracts.daemon.gate.TextRefused;
 import org.fuin.porelo.contracts.daemon.gate.TooLarge;
 import org.fuin.porelo.contracts.http.ContractException;
 import org.fuin.porelo.contracts.http.ContractOperation;
@@ -66,8 +67,17 @@ final class GateRefusals {
                         ex.error(), words + "; nothing was stored or changed");
             }
         }
-        if (operation == Operation.DECIDE_ITEM) {
-            final @Nullable ItemRefusedException refused = itemRefusal(ex);
+        if (operation == Operation.EDIT_ITEM && ex instanceof DigestChanged changed) {
+            // The typed text stays in view, so the item is not shown as it stands before Cancel.
+            return item(
+                    ex,
+                    changed.id(),
+                    " changed since it was shown; nothing was changed now. Cancel shows it as it"
+                            + " stands");
+        }
+        if (operation == Operation.DECIDE_ITEM || operation == Operation.EDIT_ITEM) {
+            final @Nullable ItemRefusedException refused =
+                    itemRefusal(ex, operation == Operation.EDIT_ITEM ? "changed" : "decided");
             if (refused != null) {
                 return refused;
             }
@@ -81,24 +91,43 @@ final class GateRefusals {
                 ex);
     }
 
-    // Every one says nothing was decided, so a person knows the item still stands as it was.
-    private static @Nullable ItemRefusedException itemRefusal(ContractException ex) {
+    // Every one says nothing was decided or changed, so a person knows the item still stands as it
+    // was. A refused text is named by its rule, never repeated.
+    private static @Nullable ItemRefusedException itemRefusal(ContractException ex, String done) {
         return switch (ex) {
-            case NoSuchItem gone -> item(ex, gone.id(), " is not held; nothing was decided");
+            case NoSuchItem gone -> item(ex, gone.id(), " is not held; nothing was " + done);
             case DigestChanged changed ->
                     item(
                             ex,
                             changed.id(),
-                            " changed since it was shown; nothing was decided, and it is shown"
-                                    + " again as it stands");
+                            " changed since it was shown; nothing was "
+                                    + done
+                                    + ", and it is shown again as it stands");
             case AlreadyDecided decided ->
-                    item(ex, decided.id(), " was already decided; nothing was decided now");
+                    item(ex, decided.id(), " was already decided; nothing was " + done + " now");
             case Lapsed lapsed ->
                     item(
                             ex,
                             lapsed.id(),
-                            " lapsed with the run that held it; nothing was decided, and it"
-                                    + " never went further");
+                            " lapsed with the run that held it; nothing was "
+                                    + done
+                                    + ", and it never went further");
+            case TextRefused refused ->
+                    new ItemRefusedException(
+                            ex.error(),
+                            "",
+                            "The text breaks the daemon's rule "
+                                    + shown(refused.rule())
+                                    + "; nothing was "
+                                    + done);
+            case TooLarge large ->
+                    new ItemRefusedException(
+                            ex.error(),
+                            "",
+                            "The text is over the daemon's limit of "
+                                    + shown(large.limit())
+                                    + "; nothing was "
+                                    + done);
             default -> null;
         };
     }

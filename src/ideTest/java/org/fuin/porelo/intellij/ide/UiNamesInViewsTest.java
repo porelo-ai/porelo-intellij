@@ -155,6 +155,10 @@ class UiNamesInViewsTest {
                             tree.setSelectionRow(row);
                             seen.add(names(tab));
                         }
+                        // The comment that goes out, while its text is changed.
+                        tree.setSelectionRow(2);
+                        named(tab, UiNames.HELD_EDIT, JButton.class).doClick();
+                        seen.add(names(tab));
 
                         assertNames(UiNames.View.HELD, seen);
                         assertThat(seen.get(0).keySet())
@@ -178,6 +182,56 @@ class UiNamesInViewsTest {
                         Disposer.dispose(parent);
                     }
                 });
+    }
+
+    @Test
+    @DisplayName(
+            "While a held comment's text is changed only Save and Cancel act, a refresh keeps the typed text, and an item held no longer ends it with words")
+    void aRefreshKeepsTheTypedText() {
+        final HeldItem comment = item("1", HeldItem.Direction.OUTGOING);
+        EdtTestUtil.runInEdtAndWait(
+                () -> {
+                    final CheckedDisposable parent = Disposer.newCheckedDisposable("edited");
+                    try {
+                        final HeldPanel tab = new HeldPanel(parent);
+                        tab.show(held(comment));
+                        final Tree tree = named(tab, UiNames.HELD_TREE, Tree.class);
+                        PlatformTestUtil.waitWithEventsDispatching(
+                                "the held tree expanded", () -> tree.getRowCount() == 3, 20);
+                        tree.setSelectionRow(2);
+                        final JTextComponent text =
+                                named(tab, UiNames.HELD_TEXT, JTextComponent.class);
+                        assertThat(text.isEditable()).as("the text before Edit").isFalse();
+
+                        named(tab, UiNames.HELD_EDIT, JButton.class).doClick();
+                        text.setText("my words");
+                        tab.show(held(comment, item("2", HeldItem.Direction.INCOMING)));
+
+                        assertThat(text.isEditable()).as("the text while it is changed").isTrue();
+                        assertThat(text.getText()).as("the typed text").isEqualTo("my words");
+                        assertThat(tree.isEnabled()).as("the list meanwhile").isFalse();
+                        assertThat(named(tab, UiNames.HELD_RELEASE, JButton.class).isEnabled())
+                                .as("Release, which would send the text held now")
+                                .isFalse();
+                        assertThat(named(tab, UiNames.HELD_SAVE, JButton.class).isEnabled())
+                                .as("Save")
+                                .isTrue();
+
+                        tab.show(held(item("2", HeldItem.Direction.INCOMING)));
+
+                        assertThat(text.isEditable()).as("the text of an item gone").isFalse();
+                        assertThat(tree.isEnabled()).as("the list again").isTrue();
+                        assertThat(named(tab, UiNames.HELD_STATE, JTextComponent.class).getText())
+                                .as("what is said")
+                                .contains("Item 1 is no longer held", "not saved");
+                    } finally {
+                        Disposer.dispose(parent);
+                    }
+                });
+    }
+
+    private static Held held(HeldItem... items) {
+        return new Held(Map.of("m", List.of(items)), Map.of(), Map.of(), Map.of());
     }
 
     @Test
@@ -576,7 +630,8 @@ class UiNamesInViewsTest {
                 null,
                 "2026-11-25T11:30:00Z",
                 1,
-                null);
+                null,
+                false);
     }
 
     /** A push whose threads could not all be read, with one thread at no line. */

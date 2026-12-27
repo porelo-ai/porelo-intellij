@@ -99,7 +99,8 @@ class GateHeldTest {
                                     "octo-reviewer",
                                     "2026-11-25T11:30:00Z",
                                     3,
-                                    null));
+                                    null,
+                                    false));
             assertThat(asked)
                     .as("what each page asked")
                     .containsExactly(
@@ -456,7 +457,8 @@ class GateHeldTest {
                         null,
                         comment.at(),
                         comment.run(),
-                        null);
+                        null,
+                        false);
 
         try (Gate gate = new Gate(daemon.socket())) {
             gate.decideItem(resolve, decision);
@@ -548,7 +550,8 @@ class GateHeldTest {
                         null,
                         known.at(),
                         known.run(),
-                        null);
+                        null,
+                        false);
 
         try (Gate gate = new Gate(daemon.socket())) {
             assertThatThrownBy(() -> gate.decideItem(unknown, HeldItem.Decision.RELEASE))
@@ -813,6 +816,140 @@ class GateHeldTest {
                 direction == HeldItem.Direction.INCOMING ? "octo" : null,
                 "2026-11-25T11:30:00Z",
                 3,
-                null);
+                null,
+                false);
+    }
+
+    @Test
+    @DisplayName(
+            "An edit sends the task, the item, the digest that was shown and the new text, and hands over the changed item with its new digest")
+    void editSendsTheDigestShownAndTheText() {
+        final AtomicReference<Map<String, Object>> asked = new AtomicReference<>();
+        final Map<String, Object> changed = comment();
+        changed.put("id", "7");
+        changed.put("text", "My words\nin two lines");
+        changed.put("digest", "sha256:new");
+        changed.put("edited", true);
+        daemon.on(
+                Operation.EDIT_ITEM,
+                (received, answering) -> {
+                    asked.set(received.document());
+                    answering.document(Map.of("item", changed));
+                });
+
+        try (Gate gate = new Gate(daemon.socket())) {
+            final HeldItem now =
+                    gate.editItem(
+                            held("7", HeldItem.Direction.OUTGOING, "sha256:shown"),
+                            "My words\nin two lines");
+
+            assertThat(now.digest()).as("its new digest").isEqualTo("sha256:new");
+            assertThat(now.text()).as("its new text").isEqualTo("My words\nin two lines");
+            assertThat(now.edited()).as("whether it is marked as edited").isTrue();
+        }
+        assertThat(asked.get())
+                .as("what the edit sent")
+                .isEqualTo(
+                        Map.of(
+                                "task",
+                                "review-7",
+                                "id",
+                                "7",
+                                "digest",
+                                "sha256:shown",
+                                "text",
+                                "My words\nin two lines"));
+    }
+
+    @Test
+    @DisplayName(
+            "An answer to an edit that is another item is refused, never shown as the changed one")
+    void refusesAnotherItemThanTheOneEdited() {
+        daemon.on(
+                Operation.EDIT_ITEM,
+                (received, answering) -> answering.document(Map.of("item", comment())));
+
+        try (Gate gate = new Gate(daemon.socket())) {
+            assertThatThrownBy(
+                            () -> gate.editItem(held("7", HeldItem.Direction.OUTGOING, "d"), "x"))
+                    .isInstanceOf(GateException.class)
+                    .hasMessageContaining("another item than 7");
+        }
+    }
+
+    @Test
+    @DisplayName("An item that is not marked as edited is read as the task's own wording")
+    void readsAnUneditedItem() {
+        daemon.on(
+                Operation.HELD_ITEMS,
+                (received, answering) -> answering.document(Map.of("items", List.of(comment()))));
+
+        try (Gate gate = new Gate(daemon.socket())) {
+            assertThat(gate.heldItems(null).items().getFirst().edited()).isFalse();
+        }
+    }
+
+    @Test
+    @DisplayName(
+            "An edit of an incoming item, a resolve or an unknown operation is refused before anything is sent")
+    void refusesToEditWhatHasNoTextOfTheTasks() {
+        final List<Map<String, Object>> asked = new CopyOnWriteArrayList<>();
+        daemon.on(
+                Operation.EDIT_ITEM,
+                (received, answering) -> {
+                    asked.add(received.document());
+                    answering.document(Map.of());
+                });
+        final List<Map<String, Object>> answered = new ArrayList<>();
+        for (final String operation : List.of("resolve", "approve")) {
+            final Map<String, Object> item = item(operation, "outgoing", null);
+            item.put("operation", operation);
+            answered.add(item);
+        }
+        answered.add(item("in", "incoming", "octo"));
+        daemon.on(
+                Operation.HELD_ITEMS,
+                (received, answering) -> answering.document(Map.of("items", answered)));
+
+        try (Gate gate = new Gate(daemon.socket())) {
+            for (final HeldItem item : gate.heldItems(null).items()) {
+                assertThatThrownBy(() -> gate.editItem(item, "x"))
+                        .as("editing " + item.id())
+                        .isInstanceOf(IllegalArgumentException.class);
+            }
+        }
+        assertThat(asked).as("what reached the daemon").isEmpty();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "NoSuchItem     | id    | 7     | Item 7 is not held; nothing was changed",
+                "DigestChanged  | id    | 7     | Item 7 changed since it was shown; nothing was changed now. Cancel shows it as it stands",
+                "AlreadyDecided | id    | 7     | Item 7 was already decided; nothing was changed now",
+                "Lapsed         | id    | 7     | Item 7 lapsed with the run that held it; nothing was changed, and it never went further",
+                "TextRefused    | rule  | empty | The text breaks the daemon's rule empty; nothing was changed",
+                "TooLarge       | limit | 8 KiB | The text is over the daemon's limit of 8 KiB; nothing was changed"
+            })
+    @DisplayName(
+            "Each refusal of an edit says in words that nothing was changed, and never repeats the text")
+    void saysEachRefusedEditInWords(String reason, String member, String value, String words) {
+        daemon.on(
+                Operation.EDIT_ITEM,
+                (received, answering) ->
+                        answering.error(
+                                reason, reason.startsWith("T") ? 422 : 409, Map.of(member, value)));
+
+        try (Gate gate = new Gate(daemon.socket())) {
+            assertThatThrownBy(
+                            () ->
+                                    gate.editItem(
+                                            held("7", HeldItem.Direction.OUTGOING, "d"),
+                                            "words of mine"))
+                    .as("the refusal " + reason)
+                    .isInstanceOf(ItemRefusedException.class)
+                    .hasMessage(words);
+        }
     }
 }

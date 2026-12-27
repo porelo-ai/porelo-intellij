@@ -255,6 +255,21 @@ public final class Gate implements AutoCloseable {
         replies.decideItem(item, decision);
     }
 
+    /**
+     * Changes the text of one held comment or reply on its way out; its file, lines, thread and
+     * replacement stay. The digest read with it goes along, so an item that changed since is not
+     * overwritten.
+     *
+     * @param item The item as it was shown.
+     * @param text The new text.
+     * @return The item as the daemon holds it now, with its new digest.
+     * @throws IllegalArgumentException If the item's text cannot be changed; nothing was sent.
+     * @throws ItemRefusedException If the daemon refused it; nothing was changed.
+     */
+    public HeldItem editItem(HeldItem item, String text) {
+        return replies.editItem(item, text);
+    }
+
     @Override
     public void close() {
         transport.close();

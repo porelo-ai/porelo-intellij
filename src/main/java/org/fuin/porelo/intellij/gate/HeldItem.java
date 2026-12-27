@@ -29,6 +29,7 @@ import org.jspecify.annotations.Nullable;
  * @param run The number of the run that holds it.
  * @param mark What the daemon marks about how the item reached the hold, such as {@code unsigned}
  *     when no certified key of the task signed it; {@code null} when it came signed.
+ * @param edited Whether a person changed its text, so it is not the task's own wording.
  */
 public record HeldItem(
         String id,
@@ -46,7 +47,8 @@ public record HeldItem(
         @Nullable String from,
         String at,
         int run,
-        @Nullable String mark) {
+        @Nullable String mark,
+        boolean edited) {
 
     /** The operations this plugin shows whole, and so lets a person decide. */
     public static final Set<String> KNOWN = Set.of("comment", "reply", "resolve");
@@ -63,6 +65,16 @@ public record HeldItem(
                 KNOWN.contains(operation)
                         && !(operation.equals("resolve") && direction == Direction.INCOMING);
         return shown ? direction.decisions() : List.of();
+    }
+
+    /**
+     * Returns whether a person may change its text: only of a comment or a reply that goes out.
+     *
+     * @return Whether they may.
+     */
+    public boolean editable() {
+        return direction == Direction.OUTGOING
+                && (operation.equals("comment") || operation.equals("reply"));
     }
 
     /**

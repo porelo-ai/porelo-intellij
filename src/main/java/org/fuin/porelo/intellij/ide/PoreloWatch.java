@@ -258,22 +258,49 @@ public final class PoreloWatch implements Disposable {
      * @throws MachinesException If the machine is no longer listed.
      */
     public void decide(String machine, HeldItem item, HeldItem.Decision decision) {
-        final Machine listed =
-                machines().read().machines().stream()
-                        .filter(one -> one.name().equals(machine))
-                        .findFirst()
-                        .orElseThrow(
-                                () ->
-                                        new MachinesException(
-                                                "The machine "
-                                                        + machine
-                                                        + " is no longer listed; nothing was"
-                                                        + " decided"));
+        final Machine listed = listed(machine, "nothing was decided");
         try (Gate gate = gate(listed)) {
             gate.decideItem(item, decision);
         } finally {
             heldWatch.readHeld(listed);
         }
+    }
+
+    /**
+     * Changes the text of one held item at its machine and then reads that machine's items again.
+     * Asks the daemon, so never on the UI thread.
+     *
+     * @param machine The machine that holds the item, by name.
+     * @param item The item as it was shown.
+     * @param text The new text.
+     * @return The item as the daemon holds it now.
+     * @throws org.fuin.porelo.intellij.gate.ItemRefusedException If the daemon refused it; nothing
+     *     was changed.
+     * @throws org.fuin.porelo.intellij.gate.GateException If the daemon could not be asked.
+     * @throws MachinesException If the machine is no longer listed.
+     */
+    HeldItem edit(String machine, HeldItem item, String text) {
+        final Machine listed = listed(machine, "nothing was changed");
+        try (Gate gate = gate(listed)) {
+            final HeldItem changed = gate.editItem(item, text);
+            heldWatch.changed(listed, changed);
+            return changed;
+        } finally {
+            heldWatch.readHeld(listed);
+        }
+    }
+
+    private static Machine listed(String machine, String nothing) {
+        return machines().read().machines().stream()
+                .filter(one -> one.name().equals(machine))
+                .findFirst()
+                .orElseThrow(
+                        () ->
+                                new MachinesException(
+                                        "The machine "
+                                                + machine
+                                                + " is no longer listed; "
+                                                + nothing));
     }
 
     /**

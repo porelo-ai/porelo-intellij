@@ -68,6 +68,9 @@ You want to check what a task reviewing a pull request would write to the forge.
    - an item going out: *Release* it to the forge, or *Refuse* it;
    - a forge comment held back from the task: *Pass* it to the task, or *Dismiss* it.
 
+To change the words of a comment or reply that goes out, choose *Edit*, change the text and *Save* it. Nothing is sent
+by that: *Release* it afterwards. Its file and lines stay. An item whose text you changed says so above it.
+
 A task writes nothing to the forge on its own: its comments, replies and resolved threads all wait here. A notice
 says when a task holds more than before. An item marked *unsigned* was not signed by the task's key: release it only
 if you trust what the task wrote.

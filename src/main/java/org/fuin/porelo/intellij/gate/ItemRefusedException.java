@@ -1,8 +1,8 @@
 package org.fuin.porelo.intellij.gate;
 
 /**
- * The daemon refused a decision on a held item for a reason it named; nothing was decided, and the
- * message says why in words.
+ * The daemon refused a decision on a held item, or a change of its text, for a reason it named;
+ * nothing was decided or changed, and the message says why in words.
  */
 public final class ItemRefusedException extends GateException {
 
@@ -16,7 +16,7 @@ public final class ItemRefusedException extends GateException {
      * Creates it.
      *
      * @param reason The daemon's error, without its interface, such as {@code DigestChanged}.
-     * @param id The item's id, as the error named it.
+     * @param id The item's id, as the error named it, or {@code ""} where it named none.
      * @param message Why, in words.
      */
     public ItemRefusedException(String reason, String id, String message) {
@@ -37,7 +37,7 @@ public final class ItemRefusedException extends GateException {
     /**
      * Returns the item the error named.
      *
-     * @return Its id.
+     * @return Its id, or {@code ""} where it named none.
      */
     public String id() {
         return id;

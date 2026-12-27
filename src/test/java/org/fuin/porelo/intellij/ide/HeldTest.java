@@ -117,6 +117,20 @@ class HeldTest {
 
     @Test
     @DisplayName(
+            "An item whose text was saved is kept as saved in its place, also when the read after it fails, and no other item changes")
+    void keepsASavedItemWhenTheReadAfterItFails() {
+        final HeldItem one = item("1", "a", HeldItem.Direction.OUTGOING);
+        final HeldItem namesake = item("1", "b", HeldItem.Direction.OUTGOING);
+        final HeldItem saved = edited(one);
+        final Held read = Held.NONE.with("m", new HeldList(List.of(one, namesake), List.of()));
+
+        assertThat(read.changed("m", saved).unreadable("m", "nothing answers").items())
+                .as("the items kept")
+                .isEqualTo(Map.of("m", List.of(saved, namesake)));
+    }
+
+    @Test
+    @DisplayName(
             "An incoming item is said to come from its forge account and to be withheld from the task")
     void saysWhereAnIncomingItemCameFrom() {
         assertThat(Held.facts("laptop", item("4", "review-7", HeldItem.Direction.INCOMING)))
@@ -182,7 +196,8 @@ class HeldTest {
                         null,
                         "2026-11-25T11:30:00Z",
                         1,
-                        null);
+                        null,
+                        false);
         final HeldItem reply =
                 new HeldItem(
                         "7",
@@ -200,7 +215,8 @@ class HeldTest {
                         null,
                         "2026-11-25T11:30:00Z",
                         1,
-                        null);
+                        null,
+                        false);
 
         assertThat(Held.where(oneLine))
                 .as("a comment on one line")
@@ -246,7 +262,8 @@ class HeldTest {
                         "octo",
                         resolve.at(),
                         resolve.run(),
-                        null);
+                        null,
+                        false);
 
         assertThat(incoming.decisions()).as("what it offers").isEmpty();
         assertThat(Held.withheld(incoming))
@@ -314,7 +331,8 @@ class HeldTest {
                 null,
                 "2026-11-25T11:30:00Z",
                 1,
-                null);
+                null,
+                false);
     }
 
     private static HeldItem marked(String mark) {
@@ -335,7 +353,8 @@ class HeldTest {
                 item.from(),
                 item.at(),
                 item.run(),
-                mark);
+                mark,
+                false);
     }
 
     private static HeldItem item(String id, String task, HeldItem.Direction direction) {
@@ -355,6 +374,41 @@ class HeldTest {
                 direction == HeldItem.Direction.INCOMING ? "octo" : null,
                 "2026-11-25T11:30:00Z",
                 3,
-                null);
+                null,
+                false);
+    }
+
+    @Test
+    @DisplayName(
+            "An item whose text the person changed says so right below its direction, and one without the mark says nothing of it")
+    void saysAnEditedItem() {
+        final HeldItem item = item("5", "a", HeldItem.Direction.OUTGOING);
+        final String edited = "Edited by you: this is not the task's own wording";
+
+        assertThat(Held.facts("laptop", edited(item)).get(1))
+                .as("the line below the direction")
+                .isEqualTo(edited);
+        assertThat(Held.facts("laptop", item)).as("the task's own text").doesNotContain(edited);
+    }
+
+    private static HeldItem edited(HeldItem item) {
+        return new HeldItem(
+                item.id(),
+                item.task(),
+                item.place(),
+                item.direction(),
+                item.destination(),
+                item.operation(),
+                item.anchor(),
+                item.thread(),
+                item.suggestion(),
+                item.commit(),
+                item.text(),
+                item.digest(),
+                item.from(),
+                item.at(),
+                item.run(),
+                item.mark(),
+                true);
     }
 }

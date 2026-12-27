@@ -10,6 +10,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 import org.fuin.porelo.intellij.gate.Gate;
+import org.fuin.porelo.intellij.gate.HeldItem;
 import org.fuin.porelo.intellij.gate.HeldList;
 import org.fuin.porelo.intellij.machine.Machine;
 import org.jspecify.annotations.Nullable;
@@ -159,6 +160,13 @@ final class HeldWatch {
                 updateHeld(before -> before.unreadable(machine.name(), said(ex)));
                 return false;
             }
+        }
+    }
+
+    // Behind a read under way, whose answer may be older than the change.
+    void changed(Machine machine, HeldItem item) {
+        synchronized (heldReads.computeIfAbsent(machine.name(), name -> new Object())) {
+            updateHeld(before -> before.changed(machine.name(), item));
         }
     }
 

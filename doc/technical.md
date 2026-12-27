@@ -100,6 +100,9 @@ are a contract with porelo-journeys: either side changes them only after both ag
 | | `porelo.held.refuse` | the button Refuse | yes |
 | | `porelo.held.pass` | the button Pass | yes |
 | | `porelo.held.dismiss` | the button Dismiss | yes |
+| | `porelo.held.edit` | the button Edit | yes |
+| | `porelo.held.save` | the button Save, while the text is changed | yes |
+| | `porelo.held.cancel` | the button Cancel, while the text is changed | yes |
 | Review | `porelo.review` | the review's editor | |
 | | `porelo.review.files` | the tree of changed files | |
 | | `porelo.review.diff` | the diff of the chosen file | |

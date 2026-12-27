@@ -114,6 +114,18 @@ count moves. Holds the daemon cannot read are named below the list, never shown 
 - **A refusal is said in words:** the item changed, was already decided, is no longer held, or lapsed with its run.
 - The list is read again after every decision. Nothing here starts a run.
 
+### Changing an item's text
+
+- **What can be changed** is the text of a comment or reply that goes out. Its file, side, lines, thread and
+  replacement stay, and an item that came in or a resolve has no *Edit*.
+- **While the text is changed** the list and the decisions are off, and a refresh of the list keeps what you typed. If
+  the item is decided elsewhere or lapses meanwhile, the change ends and a line says that it was not saved.
+- **A save carries the digest of the text shown when the change began**, so a text changed elsewhere since is not
+  overwritten. The item then has a new digest and still waits: it is released as any other.
+- **A refused text** is said by the rule or the limit it breaks, and what you typed stays.
+- **An item whose text was changed**, here or on the command line, says *Edited by you* below its direction, so it is
+  not taken for the task's own words.
+
 ## Open in a project
 
 - **When it is offered:** a project open in an IntelliJ window is the checkout the push goes into, found by its path

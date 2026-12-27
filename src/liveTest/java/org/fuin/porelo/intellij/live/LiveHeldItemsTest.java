@@ -24,8 +24,8 @@ import org.junit.jupiter.api.io.TempDir;
  * {@code ./gradlew liveTest}, never in the build.
  *
  * <p>The machine named as for {@link LiveGateTest} has a task {@code PORELO_LIVE_HELD_TASK} whose
- * run holds at least one outgoing item, undecided. The test refuses the first one, so nothing
- * reaches the forge; it is not run twice on the same item.
+ * run holds at least one outgoing comment, undecided. The test changes the text of the first one
+ * and refuses it, so nothing reaches the forge; it is not run twice on the same item.
  */
 @Tag("live")
 class LiveHeldItemsTest {
@@ -40,7 +40,7 @@ class LiveHeldItemsTest {
 
     @Test
     @DisplayName(
-            "A real task's held item is counted in the watch, listed, kept from a stale digest and refused once")
+            "A real task's held item is counted in the watch, listed, changed, kept from the digest it had before and refused once")
     void decidesARealHeldItem() throws Exception {
         final Machine machine =
                 Machine.overSsh(
@@ -63,30 +63,27 @@ class LiveHeldItemsTest {
                         .containsAll(held);
                 final HeldItem item =
                         held.stream()
-                                .filter(one -> one.direction() == HeldItem.Direction.OUTGOING)
+                                .filter(one -> one.editable())
                                 .findFirst()
                                 .orElseThrow(
                                         () -> new AssertionError("no outgoing item in " + held));
 
-                final HeldItem stale =
-                        new HeldItem(
-                                item.id(),
-                                item.task(),
-                                item.place(),
-                                item.direction(),
-                                item.destination(),
-                                item.operation(),
-                                item.anchor(),
-                                item.thread(),
-                                item.suggestion(),
-                                item.commit(),
-                                item.text(),
-                                "0".repeat(64),
-                                item.from(),
-                                item.at(),
-                                item.run(),
-                                item.mark());
-                assertThatThrownBy(() -> gate.decideItem(stale, HeldItem.Decision.REFUSE))
+                final HeldItem edited = gate.editItem(item, "Changed by hand\nin two lines");
+                assertThat(edited.digest()).as("its new digest").isNotEqualTo(item.digest());
+                assertThat(edited.anchor()).as("where it stands").isEqualTo(item.anchor());
+                assertThat(gate.heldItems(task).items())
+                        .as("the item as it is listed after the edit")
+                        .contains(edited)
+                        .filteredOn(one -> one.id().equals(item.id()))
+                        .extracting(HeldItem::text, HeldItem::edited)
+                        .containsExactly(
+                                org.assertj.core.groups.Tuple.tuple(
+                                        "Changed by hand\nin two lines", true));
+                assertThatThrownBy(() -> gate.editItem(edited, " "))
+                        .as("a blank text")
+                        .isInstanceOf(ItemRefusedException.class)
+                        .hasMessageContaining("nothing was changed");
+                assertThatThrownBy(() -> gate.decideItem(item, HeldItem.Decision.REFUSE))
                         .as("a decision on a text that was not shown")
                         .isInstanceOfSatisfying(
                                 ItemRefusedException.class,
@@ -95,13 +92,13 @@ class LiveHeldItemsTest {
                                                 .as("its reason")
                                                 .isEqualTo("DigestChanged"));
 
-                gate.decideItem(item, HeldItem.Decision.REFUSE);
+                gate.decideItem(edited, HeldItem.Decision.REFUSE);
 
                 assertThat(gate.heldItems(task).items())
                         .as("the items after the refusal")
                         .extracting(HeldItem::id)
                         .doesNotContain(item.id());
-                assertThatThrownBy(() -> gate.decideItem(item, HeldItem.Decision.RELEASE))
+                assertThatThrownBy(() -> gate.decideItem(edited, HeldItem.Decision.RELEASE))
                         .as("a second decision on the refused item")
                         .isInstanceOfSatisfying(
                                 ItemRefusedException.class,

@@ -127,6 +127,30 @@ public record Held(
     }
 
     /**
+     * Returns this with one item as the daemon answered it after a change, in the place it had, so
+     * a read that fails after the change does not leave the text it had before.
+     *
+     * @param machine The machine's name.
+     * @param changed The item now.
+     * @return The new state.
+     */
+    Held changed(String machine, HeldItem changed) {
+        final Map<String, List<HeldItem>> now = new LinkedHashMap<>(items);
+        now.computeIfPresent(
+                machine,
+                (name, held) ->
+                        held.stream()
+                                .map(
+                                        one ->
+                                                one.task().equals(changed.task())
+                                                                && one.id().equals(changed.id())
+                                                        ? changed
+                                                        : one)
+                                .toList());
+        return new Held(now, unreadable, unknown, journals);
+    }
+
+    /**
      * Returns this with one machine's items unreadable; what was read before is kept and said to be
      * old by the reason beside it.
      *
@@ -231,6 +255,9 @@ public record Held(
                 item.direction() == HeldItem.Direction.OUTGOING
                         ? "Going out to the forge, held before it was sent"
                         : "Came in from forge account " + item.from() + ", withheld from the task");
+        if (item.edited()) {
+            lines.add("Edited by you: this is not the task's own wording");
+        }
         final String mark = item.mark();
         if (mark != null) {
             lines.add(marked(mark));

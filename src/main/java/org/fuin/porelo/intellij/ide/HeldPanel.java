@@ -39,8 +39,8 @@ import org.jspecify.annotations.Nullable;
 /**
  * The tool window's tab of held items: every machine's tasks with the items they hold for the owner
  * account's decision. The item chosen is shown with its exact text as plain text and decided alone,
- * released or refused when it goes out, passed or dismissed when it came in; nothing here starts a
- * run.
+ * released or refused when it goes out, passed or dismissed when it came in; the text of one that
+ * goes out may be changed first. Nothing here starts a run.
  */
 final class HeldPanel extends SimpleToolWindowPanel {
 
@@ -73,6 +73,12 @@ final class HeldPanel extends SimpleToolWindowPanel {
     private transient @Nullable Chosen chosen;
 
     private transient boolean deciding;
+
+    /** The item whose text the person is changing; {@code null} while none is. */
+    private transient @Nullable HeldEdit editing;
+
+    /** Whether the changed text is on its way to the daemon. */
+    private transient boolean saving;
 
     /** What the last decision came to, kept above the machines' warnings until the next one. */
     private transient @Nullable String decided;
@@ -126,7 +132,8 @@ final class HeldPanel extends SimpleToolWindowPanel {
         tree.setCellRenderer(new Renderer());
         tree.addTreeSelectionListener(
                 event -> {
-                    if (!rebuilding) {
+                    // The list is off while a text is changed, so no choice throws it away.
+                    if (!rebuilding && editing == null) {
                         choose(chosenAt(tree.getSelectionPath()));
                     }
                 });
@@ -200,7 +207,25 @@ final class HeldPanel extends SimpleToolWindowPanel {
 
     // Package-private for the test that builds the tab with an item shown.
     void show(Held held) {
-        final @Nullable Chosen before = chosen;
+        final @Nullable HeldEdit edit = editing;
+        @Nullable Chosen before = chosen;
+        if (edit != null) {
+            before = null;
+            // A save under way says itself what came of it.
+            switch (edit.after(held)) {
+                case HeldEdit.GoesOn goesOn -> {
+                    final @Nullable HeldItem listed = goesOn.listed();
+                    before = listed == null ? null : new Chosen(edit.machine(), listed);
+                }
+                case HeldEdit.Ended ended -> {
+                    if (!saving) {
+                        decided = ended.words();
+                        editing = null;
+                        choose(null);
+                    }
+                }
+            }
+        }
         rebuilding = true;
         root.removeAllChildren();
         @Nullable TreePath again = null;
@@ -242,7 +267,10 @@ final class HeldPanel extends SimpleToolWindowPanel {
             rebuilding = false;
         }
         // The item still shown keeps its text's scroll position; another is shown from its start.
-        if (kept == null) {
+        // A text being changed stays as typed, for the item as it was shown when that began.
+        if (editing != null) {
+            tree.setEnabled(false);
+        } else if (kept == null) {
             choose(null);
         } else {
             chosen = kept;
@@ -293,6 +321,9 @@ final class HeldPanel extends SimpleToolWindowPanel {
 
     private void choose(@Nullable Chosen one) {
         chosen = one;
+        editing = null;
+        text.setEditable(false);
+        tree.setEnabled(true);
         buttons.removeAll();
         if (one == null) {
             facts.setText("Choose an item to read it and decide it.");
@@ -315,9 +346,88 @@ final class HeldPanel extends SimpleToolWindowPanel {
                 button.addActionListener(event -> decide(one, decision));
                 buttons.add(button);
             }
+            if (one.item().editable()) {
+                final JButton button = UiNames.HELD_EDIT.on(new JButton("Edit"));
+                button.setEnabled(!deciding);
+                button.addActionListener(event -> edit(one));
+                buttons.add(button);
+            }
         }
         buttons.revalidate();
         buttons.repaint();
+    }
+
+    // Only the text is changed; nothing is decided until it is saved or given up, as a release
+    // would send the text held now.
+    private void edit(Chosen one) {
+        final HeldEdit edit = new HeldEdit(one.machine(), one.item());
+        editing = edit;
+        tree.setEnabled(false);
+        for (final java.awt.Component button : buttons.getComponents()) {
+            button.setEnabled(false);
+        }
+        final JButton save = UiNames.HELD_SAVE.on(new JButton("Save"));
+        final JButton cancel = UiNames.HELD_CANCEL.on(new JButton("Cancel"));
+        save.addActionListener(event -> save(edit, save, cancel));
+        cancel.addActionListener(
+                event -> {
+                    // What is listed now, which may have changed meanwhile.
+                    decided = null;
+                    choose(chosenAt(tree.getSelectionPath()));
+                    show(PoreloWatch.get().held());
+                });
+        buttons.add(save);
+        buttons.add(cancel);
+        buttons.revalidate();
+        buttons.repaint();
+        text.setEditable(true);
+        text.requestFocusInWindow();
+    }
+
+    private void save(HeldEdit edit, JButton save, JButton cancel) {
+        final String typed = text.getText();
+        saving = true;
+        decided = null;
+        text.setEditable(false);
+        save.setEnabled(false);
+        cancel.setEnabled(false);
+        state.setText("Saving item " + edit.item().id() + "...");
+        state.setVisible(true);
+        ApplicationManager.getApplication()
+                .executeOnPooledThread(
+                        () -> {
+                            @Nullable HeldItem changed = null;
+                            String said;
+                            try {
+                                changed =
+                                        PoreloWatch.get().edit(edit.machine(), edit.item(), typed);
+                                said = HeldEdit.saved(changed);
+                            } catch (RuntimeException ex) {
+                                said = said(ex);
+                            }
+                            final @Nullable HeldItem now = changed;
+                            final String words = said;
+                            ApplicationManager.getApplication()
+                                    .invokeLater(
+                                            () -> {
+                                                saving = false;
+                                                decided = words;
+                                                if (now != null) {
+                                                    choose(new Chosen(edit.machine(), now));
+                                                } else {
+                                                    // The typed text stays, to be mended.
+                                                    text.setEditable(true);
+                                                    save.setEnabled(true);
+                                                    cancel.setEnabled(true);
+                                                }
+                                                show(PoreloWatch.get().held());
+                                            },
+                                            ModalityState.any());
+                        });
+    }
+
+    private static String said(RuntimeException ex) {
+        return ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage();
     }
 
     private void decide(Chosen one, HeldItem.Decision decision) {
@@ -335,10 +445,7 @@ final class HeldPanel extends SimpleToolWindowPanel {
                                 said = done(decision) + " item " + one.item().id();
                             } catch (RuntimeException ex) {
                                 // The daemon's refusal is said in its words; nothing was decided.
-                                said =
-                                        ex.getMessage() == null
-                                                ? ex.getClass().getSimpleName()
-                                                : ex.getMessage();
+                                said = said(ex);
                             }
                             final String words = said;
                             ApplicationManager.getApplication()
