@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import org.fuin.porelo.wire.LimitFactors;
 
@@ -62,11 +63,12 @@ public final class Connections implements AutoCloseable {
     public Path socketOf(Machine machine, LimitFactors factors) {
         // A read or a decision that ends after the IDE closed would leave a new ssh behind.
         if (closed) {
-            throw new MachinesException(
-                    "The plugin is closing; '" + machine.name() + "' is not reached");
+            throw closing(machine);
         }
         if (machine.inWsl()) {
-            return bridges.compute(
+            return kept(
+                    machine,
+                    bridges.compute(
                             machine.name(),
                             (name, existing) -> {
                                 if (existing != null && existing.up()) {
@@ -77,11 +79,13 @@ public final class Connections implements AutoCloseable {
                                 }
                                 return WslBridge.open(
                                         machine, runtimeDirectory.get(), wsl, factors);
-                            })
-                    .socket();
+                            }),
+                    WslBridge::socket);
         }
         if (machine.relayedOverSsh() && relay) {
-            return relays.compute(
+            return kept(
+                    machine,
+                    relays.compute(
                             machine.name(),
                             (name, existing) -> {
                                 if (existing != null && existing.up()) {
@@ -91,14 +95,16 @@ public final class Connections implements AutoCloseable {
                                     existing.close();
                                 }
                                 return Relay.overSsh(machine, runtimeDirectory.get(), ssh, factors);
-                            })
-                    .socket();
+                            }),
+                    Relay::socket);
         }
         if (!machine.relayedOverSsh()) {
             return Objects.requireNonNull(
                     machine.socket(), "a machine reached directly has a socket");
         }
-        return tunnels.compute(
+        return kept(
+                machine,
+                tunnels.compute(
                         machine.name(),
                         (name, existing) -> {
                             if (existing != null && existing.up()) {
@@ -108,8 +114,28 @@ public final class Connections implements AutoCloseable {
                                 existing.close();
                             }
                             return Tunnel.raise(machine, runtimeDirectory.get(), ssh, factors);
-                        })
-                .socket();
+                        }),
+                Tunnel::socket);
+    }
+
+    // One opened while the IDE closed is in no list that closing read, so it is ended here.
+    private <C extends AutoCloseable> Path kept(
+            Machine machine, C opened, Function<C, Path> socket) {
+        if (!closed) {
+            return socket.apply(opened);
+        }
+        final MachinesException closing = closing(machine);
+        try {
+            opened.close();
+        } catch (Exception ex) {
+            closing.addSuppressed(ex);
+        }
+        throw closing;
+    }
+
+    private static MachinesException closing(Machine machine) {
+        return new MachinesException(
+                "The plugin is closing; '" + machine.name() + "' is not reached");
     }
 
     @Override

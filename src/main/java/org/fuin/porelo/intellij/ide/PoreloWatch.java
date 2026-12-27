@@ -19,6 +19,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Supplier;
 import org.fuin.porelo.intellij.cache.ReviewCache;
 import org.fuin.porelo.intellij.gate.Gate;
 import org.fuin.porelo.intellij.gate.HeldItem;
@@ -81,10 +83,27 @@ public final class PoreloWatch implements Disposable {
 
     private final HeldWatch heldWatch = new HeldWatch(this, streaming);
 
+    /**
+     * Held while machines are asked and what they said is told, so an older answer is never told
+     * after a newer one; never taken on the event thread.
+     */
+    private final Object reading = new Object();
+
     /** What has been announced, kept across a read in which its machine did not answer. */
     private Waiting seen = Waiting.NONE;
 
     private @Nullable ScheduledFuture<?> schedule;
+
+    private final Supplier<Machines> listing;
+
+    /** The IDE's own watch, of the machines the person listed. */
+    public PoreloWatch() {
+        this(PoreloWatch::machines);
+    }
+
+    PoreloWatch(Supplier<Machines> listing) {
+        this.listing = listing;
+    }
 
     /**
      * Returns the IDE's one watch.
@@ -396,16 +415,7 @@ public final class PoreloWatch implements Disposable {
     }
 
     private void read() {
-        synchronized (this) {
-            final Snapshot before = last;
-            publish(
-                    before,
-                    Snapshot.after(
-                            before,
-                            () ->
-                                    WaitingReader.read(
-                                            machines().read(), this::gate, before.waiting())));
-        }
+        readAnd(before -> WaitingReader.read(listing.get().read(), this::gate, before.waiting()));
         follow();
     }
 
@@ -413,13 +423,17 @@ public final class PoreloWatch implements Disposable {
      * Reads one machine again, keeping what the others said, as porelo-connections' list names it
      * now, so a stream opened before its configuration went cannot read it.
      */
-    synchronized void read(Machine machine) {
-        final Snapshot before = last;
-        publish(
-                before,
-                Snapshot.after(
-                        before,
-                        () -> before.waiting().readOne(machines().read(), machine, this::gate)));
+    void read(Machine machine) {
+        readAnd(before -> before.waiting().readOne(listing.get().read(), machine, this::gate));
+    }
+
+    // The event thread takes the watch's own lock to start it, so nothing that may wait, such as a
+    // machine or git, runs under that one.
+    private void readAnd(Function<Snapshot, Waiting> read) {
+        synchronized (reading) {
+            final Snapshot before = last;
+            publish(before, Snapshot.after(before, () -> read.apply(before)));
+        }
     }
 
     /**
@@ -429,7 +443,7 @@ public final class PoreloWatch implements Disposable {
     private void follow() {
         final List<Machine> listed;
         try {
-            listed = machines().read().machines();
+            listed = listing.get().read().machines();
         } catch (RuntimeException ex) {
             // Already said by the read.
             return;

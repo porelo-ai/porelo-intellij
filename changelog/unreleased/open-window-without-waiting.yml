@@ -1,0 +1,2 @@
+title: Opening the Porelo window no longer waits for a machine that is slow or does not answer, which froze the whole IDE
+type: fixed
