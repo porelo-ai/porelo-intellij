@@ -12,6 +12,7 @@ import java.util.function.Consumer;
 import org.fuin.porelo.intellij.gate.Gate;
 import org.fuin.porelo.intellij.gate.HeldItem;
 import org.fuin.porelo.intellij.gate.HeldList;
+import org.fuin.porelo.intellij.gate.HeldState;
 import org.fuin.porelo.intellij.machine.Machine;
 import org.jspecify.annotations.Nullable;
 
@@ -88,7 +89,8 @@ final class HeldWatch {
 
     /**
      * Follows a machine's stream of tasks for their held counts: its held items are read again
-     * whenever a count moved, and a task whose count rose is announced once they are read.
+     * whenever a count or a revision moved, and a task whose count rose is announced once they are
+     * read.
      */
     private void streamHeld(Machine machine) {
         try {
@@ -99,16 +101,16 @@ final class HeldWatch {
                     gate = watch.gate(machine);
                     streaming.add(gate);
                     // A stream opened again reads once, since what it missed is unknown.
-                    final java.util.concurrent.atomic.AtomicReference<
-                                    @Nullable Map<String, @Nullable Integer>>
+                    final java.util.concurrent.atomic.AtomicReference<@Nullable HeldState>
                             answered = new java.util.concurrent.atomic.AtomicReference<>();
                     gate.watchHeld(
-                            counts -> {
+                            state -> {
+                                final Map<String, @Nullable Integer> counts = state.counts();
                                 final Map<String, Integer> before =
                                         heldCounts.getOrDefault(machine.name(), Map.of());
                                 heldCounts.put(machine.name(), Held.known(before, counts));
                                 updateHeld(now -> now.counted(machine.name(), counts));
-                                if (!counts.equals(answered.getAndSet(counts))) {
+                                if (!state.equals(answered.getAndSet(state))) {
                                     readHeld(machine);
                                 }
                                 announceHeld(machine.name(), Held.rose(before, counts));

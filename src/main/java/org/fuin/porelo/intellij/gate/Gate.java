@@ -3,7 +3,6 @@ package org.fuin.porelo.intellij.gate;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
-import java.util.Map;
 import org.fuin.porelo.wire.LimitFactors;
 import org.jspecify.annotations.Nullable;
 
@@ -217,14 +216,15 @@ public final class Gate implements AutoCloseable {
 
     /**
      * Follows the daemon's stream of tasks, handing over how many items each task holds for the
-     * owner account's decision: every task's count again each time the list changed. Returns when
-     * the daemon ends the stream; {@link #close()} from another thread ends it.
+     * owner account's decision and the revision of each task's list: every task's again each time
+     * something changed. Returns when the daemon ends the stream; {@link #close()} from another
+     * thread ends it.
      *
-     * @param each Gets every answer, each task's name with its count, on this thread; the count is
-     *     {@code null} where the daemon cannot read the task's holds, which is unknown, never none.
+     * @param each Gets every answer on this thread; a task's count is {@code null} where the daemon
+     *     cannot read the task's holds, which is unknown, never none.
      * @throws GateException If the daemon refuses the call, or the stream is cut off.
      */
-    public void watchHeld(java.util.function.Consumer<Map<String, @Nullable Integer>> each) {
+    public void watchHeld(java.util.function.Consumer<HeldState> each) {
         replies.watchHeld(each);
     }
 

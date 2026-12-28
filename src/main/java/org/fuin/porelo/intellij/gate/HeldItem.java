@@ -30,6 +30,8 @@ import org.jspecify.annotations.Nullable;
  * @param mark What the daemon marks about how the item reached the hold, such as {@code unsigned}
  *     when no certified key of the task signed it; {@code null} when it came signed.
  * @param edited Whether a person changed its text, so it is not the task's own wording.
+ * @param undelivered How its release ended when it did not arrive; {@code null} for an item that
+ *     waits for its first decision.
  */
 public record HeldItem(
         String id,
@@ -48,7 +50,8 @@ public record HeldItem(
         String at,
         int run,
         @Nullable String mark,
-        boolean edited) {
+        boolean edited,
+        @Nullable Undelivered undelivered) {
 
     /** The operations this plugin shows whole, and so lets a person decide. */
     public static final Set<String> KNOWN = Set.of("comment", "reply", "resolve");
@@ -56,7 +59,8 @@ public record HeldItem(
     /**
      * Returns the decisions a person is offered for it: its direction's, or none when its operation
      * is one this plugin does not know, or a resolve that came in, which only a task's run sends;
-     * neither can be shown as it would go.
+     * neither can be shown as it would go. One that may stand at its place already is only taken
+     * off the list, never sent a second time.
      *
      * @return Its decisions, the one that lets it through first; empty for an item it cannot show.
      */
@@ -64,16 +68,31 @@ public record HeldItem(
         final boolean shown =
                 KNOWN.contains(operation)
                         && !(operation.equals("resolve") && direction == Direction.INCOMING);
-        return shown ? direction.decisions() : List.of();
+        if (!shown) {
+            return List.of();
+        }
+        return mayStand() ? List.of(direction.decisions().getLast()) : direction.decisions();
     }
 
     /**
-     * Returns whether a person may change its text: only of a comment or a reply that goes out.
+     * Returns whether it may stand at its place though no answer said so: its release ended in any
+     * way but the one known to have written nothing.
+     *
+     * @return Whether it may.
+     */
+    public boolean mayStand() {
+        return undelivered != null && !undelivered.outcome().equals(Undelivered.REFUSED);
+    }
+
+    /**
+     * Returns whether a person may change its text: only of a comment or a reply that goes out and
+     * does not stand at its place already.
      *
      * @return Whether they may.
      */
     public boolean editable() {
         return direction == Direction.OUTGOING
+                && !mayStand()
                 && (operation.equals("comment") || operation.equals("reply"));
     }
 
@@ -86,6 +105,22 @@ public record HeldItem(
      * @param endLine The last line, inclusive.
      */
     public record Anchor(String path, String side, int startLine, int endLine) {}
+
+    /**
+     * How the release of an item ended that did not arrive.
+     *
+     * @param outcome {@value #REFUSED} when nothing was written, {@value #UNKNOWN} when it was sent
+     *     and no answer came; any other word is one this plugin does not know.
+     * @param reason Why, as the daemon names it; {@code null} when it names none.
+     */
+    public record Undelivered(String outcome, @Nullable String reason) {
+
+        /** Nothing was written, so it may be released again. */
+        public static final String REFUSED = "refused";
+
+        /** It was sent and no answer came, so it may stand at its place. */
+        public static final String UNKNOWN = "unknown";
+    }
 
     /** Which way an item was going when it was held. */
     public enum Direction {

@@ -79,7 +79,8 @@ are a contract with porelo-journeys: either side changes them only after both ag
 - **A tree's rows are data, not controls**: a test finds a push or a held item by the texts it made itself (a push's
   name, an item's text) among the tree's texts.
 - **The decision buttons of a held item** exist only while the item is chosen, and only the decisions its direction
-  offers: release and refuse for an outgoing item, pass and dismiss for an incoming one.
+  offers: release and refuse for an outgoing item, pass and dismiss for an incoming one. An item that may stand at
+  the forge already offers refuse alone.
 
 | View | Name | What it is | Repeats |
 |---|---|---|---|

@@ -32,7 +32,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 @DisabledOnOs(
         value = OS.WINDOWS,
         disabledReason =
-                "its stand-in daemon, porelo-contracts-http-stand-in's HttpStandIn, makes its socket owner-only with POSIX permissions, which Windows has not")
+                "its stand-in daemon, porelo-contracts-http-stand-in's HttpStandIn, makes its"
+                        + " socket owner-only with POSIX permissions, which Windows has not")
 class GateHeldTest {
 
     private static final String COMMIT = "9119cf0a6a99d1e2b3c4d5e6f708192a3b4c5d6e";
@@ -53,7 +54,8 @@ class GateHeldTest {
 
     @Test
     @DisplayName(
-            "A list of held items over two pages is read to its end, each page asked with the cursor the one before answered")
+            "A list of held items over two pages is read to its end, each page asked with the"
+                    + " cursor the one before answered")
     void readsHeldItemsToTheirEnd() {
         final List<Map<String, Object>> asked = new CopyOnWriteArrayList<>();
         daemon.on(
@@ -100,7 +102,8 @@ class GateHeldTest {
                                     "2026-11-25T11:30:00Z",
                                     3,
                                     null,
-                                    false));
+                                    false,
+                                    null));
             assertThat(asked)
                     .as("what each page asked")
                     .containsExactly(
@@ -111,7 +114,8 @@ class GateHeldTest {
 
     @Test
     @DisplayName(
-            "Every mark the interface can name reaches the owner with its item, so none is released unwarned, and an item without one is read as signed")
+            "Every mark the interface can name reaches the owner with its item, so none is released"
+                    + " unwarned, and an item without one is read as signed")
     void readsAnItemsMark() {
         final Map<String, Object> unsigned = comment();
         unsigned.put("mark", "unsigned");
@@ -169,7 +173,8 @@ class GateHeldTest {
 
     @Test
     @DisplayName(
-            "The tasks whose holds cannot be read are handed over beside the items, each once over every page")
+            "The tasks whose holds cannot be read are handed over beside the items, each once over"
+                    + " every page")
     void handsOverTheTasksThatCannotBeRead() {
         daemon.on(
                 Operation.HELD_ITEMS,
@@ -458,7 +463,8 @@ class GateHeldTest {
                         comment.at(),
                         comment.run(),
                         null,
-                        false);
+                        false,
+                        null);
 
         try (Gate gate = new Gate(daemon.socket())) {
             gate.decideItem(resolve, decision);
@@ -480,7 +486,8 @@ class GateHeldTest {
 
     @Test
     @DisplayName(
-            "An operation the plugin does not know is listed beside the others, with no decision offered")
+            "An operation the plugin does not know is listed beside the others, with no decision"
+                    + " offered")
     void listsAnUnknownOperationBesideTheOthers() {
         final Map<String, Object> other = item("2", "outgoing", null);
         other.put("operation", "approve");
@@ -551,7 +558,8 @@ class GateHeldTest {
                         known.at(),
                         known.run(),
                         null,
-                        false);
+                        false,
+                        null);
 
         try (Gate gate = new Gate(daemon.socket())) {
             assertThatThrownBy(() -> gate.decideItem(unknown, HeldItem.Decision.RELEASE))
@@ -660,9 +668,11 @@ class GateHeldTest {
             delimiter = '|',
             value = {
                 "NoSuchItem     | Item 7 is not held; nothing was decided",
-                "DigestChanged  | Item 7 changed since it was shown; nothing was decided, and it is shown again as it stands",
+                "DigestChanged  | Item 7 changed since it was shown; nothing was decided, and it is"
+                        + " shown again as it stands",
                 "AlreadyDecided | Item 7 was already decided; nothing was decided now",
-                "Lapsed         | Item 7 lapsed with the run that held it; nothing was decided, and it never went further"
+                "Lapsed         | Item 7 lapsed with the run that held it; nothing was decided, and"
+                        + " it never went further"
             })
     @DisplayName("Each refusal of a decision is said in words with the item it names")
     void saysEachRefusalInWords(String reason, String words) {
@@ -705,20 +715,22 @@ class GateHeldTest {
                             DaemonDocuments.tasks(
                                     Map.of("tasks", List.of(task("a", 2), task("b", 1)))));
                 });
-        final List<Map<String, Integer>> seen = new ArrayList<>();
+        final List<HeldState> seen = new ArrayList<>();
 
         try (Gate gate = new Gate(daemon.socket())) {
             gate.watchHeld(seen::add);
         }
 
         assertThat(seen)
+                .extracting(HeldState::counts)
                 .as("every answer, in its order")
                 .containsExactly(Map.of("a", 0, "b", 1), Map.of("a", 2, "b", 1));
     }
 
     @Test
     @DisplayName(
-            "A task whose holds the daemon cannot read is handed over with an unknown count, never none")
+            "A task whose holds the daemon cannot read is handed over with an unknown count, never"
+                    + " none")
     void handsOverAnUnknownCount() {
         daemon.on(
                 org.fuin.porelo.contracts.daemon.taskcontrol.Operation.WATCH,
@@ -730,7 +742,7 @@ class GateHeldTest {
                                                 List.of(Map.of("name", "a"), task("b", 0)),
                                                 "unrecognized",
                                                 List.of()))));
-        final List<Map<String, Integer>> seen = new ArrayList<>();
+        final List<HeldState> seen = new ArrayList<>();
 
         try (Gate gate = new Gate(daemon.socket())) {
             gate.watchHeld(seen::add);
@@ -739,7 +751,7 @@ class GateHeldTest {
         final Map<String, Integer> unknown = new HashMap<>();
         unknown.put("a", null);
         unknown.put("b", 0);
-        assertThat(seen).as("the answer").containsExactly(unknown);
+        assertThat(seen).extracting(HeldState::counts).as("the answer").containsExactly(unknown);
     }
 
     @Test
@@ -762,6 +774,88 @@ class GateHeldTest {
                     .isInstanceOf(GateException.class)
                     .hasMessageContaining("no count");
         }
+    }
+
+    @Test
+    @DisplayName(
+            "Two answers with the same counts differ when a task's list changed between them, so an"
+                    + " item that came back is read again")
+    void tellsAListChangedUnderTheSameCount() {
+        daemon.on(
+                org.fuin.porelo.contracts.daemon.taskcontrol.Operation.WATCH,
+                (received, answering) -> {
+                    answering.more(DaemonDocuments.tasks(Map.of("tasks", List.of(revised("7")))));
+                    answering.last(DaemonDocuments.tasks(Map.of("tasks", List.of(revised("9")))));
+                });
+        final List<HeldState> seen = new ArrayList<>();
+
+        try (Gate gate = new Gate(daemon.socket())) {
+            gate.watchHeld(seen::add);
+        }
+
+        assertThat(seen)
+                .as("both answers")
+                .containsExactly(
+                        new HeldState(Map.of("a", 1), Map.of("a", "7")),
+                        new HeldState(Map.of("a", 1), Map.of("a", "9")))
+                .doesNotHaveDuplicates();
+    }
+
+    @Test
+    @DisplayName(
+            "How a release ended is read with its item, and one that may stand at the forge is"
+                    + " neither released nor changed by any call")
+    void readsHowAReleaseEnded() {
+        final Map<String, Object> refused = comment();
+        refused.put("undelivered", Map.of("outcome", "refused", "reason", "NotInProfile"));
+        final Map<String, Object> unknown = item("2", "outgoing", null);
+        unknown.put("undelivered", Map.of("outcome", "unknown"));
+        daemon.on(
+                Operation.HELD_ITEMS,
+                (received, answering) ->
+                        answering.document(
+                                Map.of(
+                                        "items",
+                                        List.of(refused, unknown, item("3", "outgoing", null)))));
+        final List<Map<String, Object>> sent = new CopyOnWriteArrayList<>();
+        for (final Operation call : List.of(Operation.DECIDE_ITEM, Operation.EDIT_ITEM)) {
+            daemon.on(
+                    call,
+                    (received, answering) -> {
+                        sent.add(received.document());
+                        answering.document(Map.of());
+                    });
+        }
+
+        try (Gate gate = new Gate(daemon.socket())) {
+            final List<HeldItem> items = gate.heldItems(null).items();
+
+            assertThat(items)
+                    .extracting(HeldItem::undelivered)
+                    .as("how each release ended")
+                    .containsExactly(
+                            new HeldItem.Undelivered("refused", "NotInProfile"),
+                            new HeldItem.Undelivered("unknown", null),
+                            null);
+            assertThatThrownBy(() -> gate.decideItem(items.get(1), HeldItem.Decision.RELEASE))
+                    .as("a second release of what may stand there")
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> gate.editItem(items.get(1), "other words"))
+                    .as("a change of what may stand there")
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThat(sent).as("what was sent").isEmpty();
+
+            gate.decideItem(items.get(1), HeldItem.Decision.REFUSE);
+
+            assertThat(sent)
+                    .as("what taking it off the list sent")
+                    .extracting(asked -> asked.get("decision"))
+                    .containsExactly("refuse");
+        }
+    }
+
+    private static Map<String, Object> revised(String revision) {
+        return Map.of("name", "a", "running", true, "held", 1, "heldRevision", revision);
     }
 
     private static Map<String, Object> task(String name, int held) {
@@ -817,12 +911,14 @@ class GateHeldTest {
                 "2026-11-25T11:30:00Z",
                 3,
                 null,
-                false);
+                false,
+                null);
     }
 
     @Test
     @DisplayName(
-            "An edit sends the task, the item, the digest that was shown and the new text, and hands over the changed item with its new digest")
+            "An edit sends the task, the item, the digest that was shown and the new text, and"
+                    + " hands over the changed item with its new digest")
     void editSendsTheDigestShownAndTheText() {
         final AtomicReference<Map<String, Object>> asked = new AtomicReference<>();
         final Map<String, Object> changed = comment();
@@ -891,7 +987,8 @@ class GateHeldTest {
 
     @Test
     @DisplayName(
-            "An edit of an incoming item, a resolve or an unknown operation is refused before anything is sent")
+            "An edit of an incoming item, a resolve or an unknown operation is refused before"
+                    + " anything is sent")
     void refusesToEditWhatHasNoTextOfTheTasks() {
         final List<Map<String, Object>> asked = new CopyOnWriteArrayList<>();
         daemon.on(
@@ -926,14 +1023,20 @@ class GateHeldTest {
             delimiter = '|',
             value = {
                 "NoSuchItem     | id    | 7     | Item 7 is not held; nothing was changed",
-                "DigestChanged  | id    | 7     | Item 7 changed since it was shown; nothing was changed now. Cancel shows it as it stands",
-                "AlreadyDecided | id    | 7     | Item 7 was already decided; nothing was changed now",
-                "Lapsed         | id    | 7     | Item 7 lapsed with the run that held it; nothing was changed, and it never went further",
-                "TextRefused    | rule  | empty | The text breaks the daemon's rule empty; nothing was changed",
-                "TooLarge       | limit | 8 KiB | The text is over the daemon's limit of 8 KiB; nothing was changed"
+                "DigestChanged  | id    | 7     | Item 7 changed since it was shown; nothing was"
+                        + " changed now. Cancel shows it as it stands",
+                "AlreadyDecided | id    | 7     | Item 7 was already decided; nothing was changed"
+                        + " now",
+                "Lapsed         | id    | 7     | Item 7 lapsed with the run that held it; nothing"
+                        + " was changed, and it never went further",
+                "TextRefused    | rule  | empty | The text breaks the daemon's rule empty; nothing"
+                        + " was changed",
+                "TooLarge       | limit | 8 KiB | The text is over the daemon's limit of 8 KiB;"
+                        + " nothing was changed"
             })
     @DisplayName(
-            "Each refusal of an edit says in words that nothing was changed, and never repeats the text")
+            "Each refusal of an edit says in words that nothing was changed, and never repeats the"
+                    + " text")
     void saysEachRefusedEditInWords(String reason, String member, String value, String words) {
         daemon.on(
                 Operation.EDIT_ITEM,

@@ -272,8 +272,11 @@ final class HeldPanel extends SimpleToolWindowPanel {
             tree.setEnabled(false);
         } else if (kept == null) {
             choose(null);
-        } else {
+        } else if (chosen != null && kept.item().equals(chosen.item())) {
             chosen = kept;
+        } else {
+            // The same text, but not the same decisions, such as after a failed release.
+            choose(kept);
         }
         final List<String> said = new ArrayList<>();
         if (decided != null) {
@@ -442,7 +445,7 @@ final class HeldPanel extends SimpleToolWindowPanel {
                             String said;
                             try {
                                 PoreloWatch.get().decide(one.machine(), one.item(), decision);
-                                said = done(decision) + " item " + one.item().id();
+                                said = Arrival.decided(one.item(), decision);
                             } catch (RuntimeException ex) {
                                 // The daemon's refusal is said in its words; nothing was decided.
                                 said = said(ex);
@@ -466,15 +469,6 @@ final class HeldPanel extends SimpleToolWindowPanel {
             case REFUSE -> UiNames.HELD_REFUSE;
             case PASS -> UiNames.HELD_PASS;
             case DISMISS -> UiNames.HELD_DISMISS;
-        };
-    }
-
-    private static String done(HeldItem.Decision decision) {
-        return switch (decision) {
-            case RELEASE -> "Released";
-            case REFUSE -> "Refused";
-            case PASS -> "Passed";
-            case DISMISS -> "Dismissed";
         };
     }
 
@@ -523,6 +517,10 @@ final class HeldPanel extends SimpleToolWindowPanel {
                 final String mark = Held.mark(item);
                 if (mark != null) {
                     append("  " + mark, SimpleTextAttributes.ERROR_ATTRIBUTES);
+                }
+                final String arrival = Arrival.mark(item);
+                if (arrival != null) {
+                    append("  " + arrival, SimpleTextAttributes.ERROR_ATTRIBUTES);
                 }
                 final String first = Held.firstLine(item.text());
                 if (!first.isEmpty()) {

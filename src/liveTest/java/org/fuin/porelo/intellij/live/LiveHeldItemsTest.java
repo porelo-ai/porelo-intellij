@@ -40,7 +40,8 @@ class LiveHeldItemsTest {
 
     @Test
     @DisplayName(
-            "A real task's held item is counted in the watch, listed, changed, kept from the digest it had before and refused once")
+            "A real task's held item is counted in the watch, listed, changed, kept from the digest"
+                    + " it had before and refused once")
     void decidesARealHeldItem() throws Exception {
         final Machine machine =
                 Machine.overSsh(
@@ -118,7 +119,7 @@ class LiveHeldItemsTest {
                     .start(
                             () -> {
                                 try {
-                                    gate.watchHeld(first::complete);
+                                    gate.watchHeld(state -> first.complete(state.counts()));
                                 } catch (RuntimeException ex) {
                                     first.completeExceptionally(ex);
                                 }

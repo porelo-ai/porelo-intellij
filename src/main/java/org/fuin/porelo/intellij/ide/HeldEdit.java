@@ -26,7 +26,7 @@ record HeldEdit(String machine, HeldItem item) {
     record GoesOn(@Nullable HeldItem listed) implements Refreshed {}
 
     /**
-     * The edit ends, as the item is held no longer.
+     * The edit ends, as the item is held no longer or may stand at the forge already.
      *
      * @param words What the person is told.
      */
@@ -44,6 +44,13 @@ record HeldEdit(String machine, HeldItem item) {
                         .filter(this::same)
                         .findFirst()
                         .orElse(null);
+        if (listed != null && listed.mayStand()) {
+            return new Ended(
+                    "Item "
+                            + item.id()
+                            + " was released elsewhere and may stand at the forge, so its text can"
+                            + " no longer be changed. The text you typed was not saved.");
+        }
         if (listed != null
                 || held.unreadable().containsKey(machine)
                 || held.cannotRead().getOrDefault(machine, List.of()).contains(item.task())) {

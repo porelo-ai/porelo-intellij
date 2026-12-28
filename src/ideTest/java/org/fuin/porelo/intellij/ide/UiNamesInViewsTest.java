@@ -56,6 +56,7 @@ import org.fuin.porelo.intellij.machine.Machine;
 import org.fuin.porelo.intellij.sarif.Note;
 import org.fuin.porelo.intellij.ui.UiNames;
 import org.fuin.porelo.intellij.usecase.ReadReview;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -128,7 +129,8 @@ class UiNamesInViewsTest {
 
     @Test
     @DisplayName(
-            "The tab of held items carries each of its names, a held item's decision buttons with the item they decide")
+            "The tab of held items carries each of its names, a held item's decision buttons with"
+                    + " the item they decide")
     void theHeldTabCarriesItsNames() {
         EdtTestUtil.runInEdtAndWait(
                 () -> {
@@ -186,7 +188,8 @@ class UiNamesInViewsTest {
 
     @Test
     @DisplayName(
-            "While a held comment's text is changed only Save and Cancel act, a refresh keeps the typed text, and an item held no longer ends it with words")
+            "While a held comment's text is changed only Save and Cancel act, a refresh keeps the"
+                    + " typed text, and an item held no longer ends it with words")
     void aRefreshKeepsTheTypedText() {
         final HeldItem comment = item("1", HeldItem.Direction.OUTGOING);
         EdtTestUtil.runInEdtAndWait(
@@ -230,13 +233,71 @@ class UiNamesInViewsTest {
                 });
     }
 
+    @Test
+    @DisplayName(
+            "An item shown whose release turned out unknown loses Release and Edit at once, though"
+                    + " its text is the same")
+    void aRefreshTakesTheSecondReleaseAway() {
+        final HeldItem comment = item("1", HeldItem.Direction.OUTGOING);
+        EdtTestUtil.runInEdtAndWait(
+                () -> {
+                    final CheckedDisposable parent = Disposer.newCheckedDisposable("undelivered");
+                    try {
+                        final HeldPanel tab = new HeldPanel(parent);
+                        tab.show(held(undelivered(comment, "refused", "NotInProfile")));
+                        final Tree tree = named(tab, UiNames.HELD_TREE, Tree.class);
+                        PlatformTestUtil.waitWithEventsDispatching(
+                                "the held tree expanded", () -> tree.getRowCount() == 3, 20);
+                        tree.setSelectionRow(2);
+                        assertThat(names(tab).keySet())
+                                .as("the buttons of an item that was not written")
+                                .contains(
+                                        UiNames.HELD_RELEASE.id(),
+                                        UiNames.HELD_REFUSE.id(),
+                                        UiNames.HELD_EDIT.id());
+
+                        tab.show(held(undelivered(comment, "unknown", null)));
+
+                        assertThat(names(tab).keySet())
+                                .as("the buttons once it may stand at the forge")
+                                .contains(UiNames.HELD_REFUSE.id())
+                                .doesNotContain(UiNames.HELD_RELEASE.id(), UiNames.HELD_EDIT.id());
+                    } finally {
+                        Disposer.dispose(parent);
+                    }
+                });
+    }
+
+    private static HeldItem undelivered(HeldItem item, String outcome, @Nullable String reason) {
+        return new HeldItem(
+                item.id(),
+                item.task(),
+                item.place(),
+                item.direction(),
+                item.destination(),
+                item.operation(),
+                item.anchor(),
+                item.thread(),
+                item.suggestion(),
+                item.commit(),
+                item.text(),
+                item.digest(),
+                item.from(),
+                item.at(),
+                item.run(),
+                item.mark(),
+                item.edited(),
+                new HeldItem.Undelivered(outcome, reason));
+    }
+
     private static Held held(HeldItem... items) {
         return new Held(Map.of("m", List.of(items)), Map.of(), Map.of(), Map.of());
     }
 
     @Test
     @DisplayName(
-            "A review carries each of its names, its warnings and threads not at a line included, and each note of a thread its names")
+            "A review carries each of its names, its warnings and threads not at a line included,"
+                    + " and each note of a thread its names")
     void aReviewCarriesItsNames() {
         EdtTestUtil.runInEdtAndWait(
                 () -> {
@@ -365,7 +426,8 @@ class UiNamesInViewsTest {
 
     @Test
     @DisplayName(
-            "Each question before a decision carries the names of its question, field and buttons, and shows a question that starts with <html> as text")
+            "Each question before a decision carries the names of its question, field and buttons,"
+                    + " and shows a question that starts with <html> as text")
     void theQuestionsCarryTheirNames() {
         final Map<Ask.Kind, UiNames.View> views =
                 Map.of(
@@ -467,7 +529,8 @@ class UiNamesInViewsTest {
 
     @Test
     @DisplayName(
-            "A question with a long subject breaks into lines instead of widening the dialog past the screen")
+            "A question with a long subject breaks into lines instead of widening the dialog past"
+                    + " the screen")
     void aLongQuestionWraps() {
         final String question = "Forward " + "a long subject an agent wrote ".repeat(20);
         EdtTestUtil.runInEdtAndWait(
@@ -631,7 +694,8 @@ class UiNamesInViewsTest {
                 "2026-11-25T11:30:00Z",
                 1,
                 null,
-                false);
+                false,
+                null);
     }
 
     /** A push whose threads could not all be read, with one thread at no line. */

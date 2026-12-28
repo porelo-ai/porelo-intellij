@@ -19,7 +19,9 @@ description: porelo-intellij's test tasks: documents, live tests against a real 
   addresses (the test releases its push, so it is set up anew for each run), `PORELO_LIVE_CHECKOUT` and
   `PORELO_LIVE_CHECKOUT_TASK` for a task started in a checkout whose origin is a bare repository beside it (the test
   approves its push into the checkout, so it is set up anew for each run), `PORELO_LIVE_HELD_TASK` for a task
-  whose run holds an outgoing item (the test refuses it, so it is set up anew for each run), `PORELO_LIVE_BINARY_TASK`,
+  whose run holds an outgoing item (the test refuses it, so it is set up anew for each run), `PORELO_LIVE_UNDELIVERED_TASK`
+  for a task whose held comment the forge refuses and, once a held text says `lose the answer`, never answers (the test
+  takes it off the list, so it is set up anew too), `PORELO_LIVE_BINARY_TASK`,
   `PORELO_LIVE_BINARY_COMMIT` and `PORELO_LIVE_BINARY_FILE` for a push that changes a binary file (the test rejects
   it, so it is set up anew too), and `PORELO_LIVE_WSL`,
   `PORELO_LIVE_WSL_DISTRIBUTION` and `PORELO_LIVE_PROJECT` for the WSL bridge, and `PORELO_LIVE_HOLD_MINUTES` and

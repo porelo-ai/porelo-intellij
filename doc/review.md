@@ -86,7 +86,7 @@ What you do with it is in [Using the plugin](using.md).
 - Each comment from the forge that a check withheld from the task.
 
 The plugin follows each machine's list of tasks as the daemon streams it, and reads the items again whenever a
-count moves. Holds the daemon cannot read are named below the list, never shown as holding none.
+count or the daemon's revision of a task's list changes. Holds the daemon cannot read are named below the list, never shown as holding none.
 
 ### What an item shows
 
@@ -112,6 +112,12 @@ count moves. Holds the daemon cannot read are named below the list, never shown 
   run that a refused one never went out. One that came in is *Passed* to the task or *Dismissed*.
 - **The decision carries the digest of the text shown**, so an item that changed since is not decided.
 - **A refusal is said in words:** the item changed, was already decided, is no longer held, or lapsed with its run.
+- **A released item that did not arrive** is listed again, with why:
+  - *not delivered*: nothing was written, and it may be released, edited or refused again. A reason the plugin does
+    not know is shown by the daemon's word.
+  - *may have been delivered*: it was sent and no answer came, or it ended in a way the plugin does not know. It is
+    never released or edited a second time; *Refuse* takes it off the list, leaves the forge as it is and tells the
+    task nothing.
 - The list is read again after every decision. Nothing here starts a run.
 
 ### Changing an item's text

@@ -30,7 +30,8 @@ class HeldTest {
 
     @Test
     @DisplayName(
-            "An unknown count announces nothing and keeps the count known before, so its return announces only a rise")
+            "An unknown count announces nothing and keeps the count known before, so its return"
+                    + " announces only a rise")
     void keepsTheLastKnownCountThroughAnUnknownOne() {
         final Map<String, Integer> unknown = new java.util.HashMap<>();
         unknown.put("a", null);
@@ -51,7 +52,8 @@ class HeldTest {
 
     @Test
     @DisplayName(
-            "The tasks whose count is unknown are kept per machine, and none leaves the machine out")
+            "The tasks whose count is unknown are kept per machine, and none leaves the machine"
+                    + " out")
     void keepsTheTasksWhoseCountIsUnknown() {
         final Map<String, Integer> counts = new java.util.LinkedHashMap<>();
         counts.put("a", null);
@@ -68,7 +70,8 @@ class HeldTest {
 
     @Test
     @DisplayName(
-            "A task whose holds cannot be read is said once, whether its count or its items said so")
+            "A task whose holds cannot be read is said once, whether its count or its items said"
+                    + " so")
     void saysEachTaskThatCannotBeReadOnce() {
         final Map<String, Integer> counts = new java.util.LinkedHashMap<>();
         counts.put("a", null);
@@ -100,7 +103,8 @@ class HeldTest {
 
     @Test
     @DisplayName(
-            "A machine that cannot be read keeps what it held before beside why, and its next read clears why")
+            "A machine that cannot be read keeps what it held before beside why, and its next read"
+                    + " clears why")
     void keepsWhatWasReadBesideWhy() {
         final HeldItem one = item("1", "a", HeldItem.Direction.OUTGOING);
         final Held read = Held.NONE.with("m", new HeldList(List.of(one), List.of()));
@@ -117,7 +121,8 @@ class HeldTest {
 
     @Test
     @DisplayName(
-            "An item whose text was saved is kept as saved in its place, also when the read after it fails, and no other item changes")
+            "An item whose text was saved is kept as saved in its place, also when the read after"
+                    + " it fails, and no other item changes")
     void keepsASavedItemWhenTheReadAfterItFails() {
         final HeldItem one = item("1", "a", HeldItem.Direction.OUTGOING);
         final HeldItem namesake = item("1", "b", HeldItem.Direction.OUTGOING);
@@ -131,7 +136,8 @@ class HeldTest {
 
     @Test
     @DisplayName(
-            "An incoming item is said to come from its forge account and to be withheld from the task")
+            "An incoming item is said to come from its forge account and to be withheld from the"
+                    + " task")
     void saysWhereAnIncomingItemCameFrom() {
         assertThat(Held.facts("laptop", item("4", "review-7", HeldItem.Direction.INCOMING)))
                 .as("the lines above its text")
@@ -147,7 +153,8 @@ class HeldTest {
 
     @Test
     @DisplayName(
-            "An unsigned item says so right below its direction, with what to weigh before releasing it")
+            "An unsigned item says so right below its direction, with what to weigh before"
+                    + " releasing it")
     void saysAnItemIsUnsigned() {
         final List<String> facts = Held.facts("laptop", marked("unsigned"));
 
@@ -197,7 +204,8 @@ class HeldTest {
                         "2026-11-25T11:30:00Z",
                         1,
                         null,
-                        false);
+                        false,
+                        null);
         final HeldItem reply =
                 new HeldItem(
                         "7",
@@ -216,7 +224,8 @@ class HeldTest {
                         "2026-11-25T11:30:00Z",
                         1,
                         null,
-                        false);
+                        false,
+                        null);
 
         assertThat(Held.where(oneLine))
                 .as("a comment on one line")
@@ -263,7 +272,8 @@ class HeldTest {
                         resolve.at(),
                         resolve.run(),
                         null,
-                        false);
+                        false,
+                        null);
 
         assertThat(incoming.decisions()).as("what it offers").isEmpty();
         assertThat(Held.withheld(incoming))
@@ -275,7 +285,8 @@ class HeldTest {
 
     @Test
     @DisplayName(
-            "An operation the plugin does not know is shown by its word and says its decisions are withheld")
+            "An operation the plugin does not know is shown by its word and says its decisions are"
+                    + " withheld")
     void showsAnUnknownOperationByItsWord() {
         final HeldItem unknown = operated("approve", null);
 
@@ -332,7 +343,8 @@ class HeldTest {
                 "2026-11-25T11:30:00Z",
                 1,
                 null,
-                false);
+                false,
+                null);
     }
 
     private static HeldItem marked(String mark) {
@@ -354,7 +366,8 @@ class HeldTest {
                 item.at(),
                 item.run(),
                 mark,
-                false);
+                false,
+                null);
     }
 
     private static HeldItem item(String id, String task, HeldItem.Direction direction) {
@@ -375,12 +388,14 @@ class HeldTest {
                 "2026-11-25T11:30:00Z",
                 3,
                 null,
-                false);
+                false,
+                null);
     }
 
     @Test
     @DisplayName(
-            "An item whose text the person changed says so right below its direction, and one without the mark says nothing of it")
+            "An item whose text the person changed says so right below its direction, and one"
+                    + " without the mark says nothing of it")
     void saysAnEditedItem() {
         final HeldItem item = item("5", "a", HeldItem.Direction.OUTGOING);
         final String edited = "Edited by you: this is not the task's own wording";
@@ -409,6 +424,7 @@ class HeldTest {
                 item.at(),
                 item.run(),
                 item.mark(),
-                true);
+                true,
+                null);
     }
 }

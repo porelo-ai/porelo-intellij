@@ -253,8 +253,13 @@ public record Held(
         final List<String> lines = new ArrayList<>();
         lines.add(
                 item.direction() == HeldItem.Direction.OUTGOING
-                        ? "Going out to the forge, held before it was sent"
+                        ? "Going out to the forge"
+                                + (item.undelivered() == null ? ", held before it was sent" : "")
                         : "Came in from forge account " + item.from() + ", withheld from the task");
+        final @org.jspecify.annotations.Nullable String arrival = Arrival.fact(item);
+        if (arrival != null) {
+            lines.add(arrival);
+        }
         if (item.edited()) {
             lines.add("Edited by you: this is not the task's own wording");
         }

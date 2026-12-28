@@ -71,6 +71,14 @@ You want to check what a task reviewing a pull request would write to the forge.
 To change the words of a comment or reply that goes out, choose *Edit*, change the text and *Save* it. Nothing is sent
 by that: *Release* it afterwards. Its file and lines stay. An item whose text you changed says so above it.
 
+A released item that did not arrive comes back to the list and says why above its text:
+
+- **Not delivered:** nothing was written at the forge. Release it again, edit it or refuse it. For a comment on
+  more lines than the forge takes, only *Refuse* helps, since an edit changes only the text; the agent can write it
+  again on fewer lines.
+- **May have been delivered:** it was sent, but no answer came. Look at the forge first. *Refuse* only takes it off
+  the list and removes nothing at the forge.
+
 A task writes nothing to the forge on its own: its comments, replies and resolved threads all wait here. A notice
 says when a task holds more than before. An item marked *unsigned* was not signed by the task's key: release it only
 if you trust what the task wrote.

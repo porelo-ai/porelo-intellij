@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.List;
 import java.util.Map;
 import org.fuin.porelo.intellij.gate.HeldItem;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -34,11 +35,50 @@ class HeldEditTest {
                 "2026-11-25T11:30:00Z",
                 1,
                 null,
-                false);
+                false,
+                null);
+    }
+
+    private static HeldItem undelivered(HeldItem item, String outcome, @Nullable String reason) {
+        return new HeldItem(
+                item.id(),
+                item.task(),
+                item.place(),
+                item.direction(),
+                item.destination(),
+                item.operation(),
+                item.anchor(),
+                item.thread(),
+                item.suggestion(),
+                item.commit(),
+                item.text(),
+                item.digest(),
+                item.from(),
+                item.at(),
+                item.run(),
+                item.mark(),
+                item.edited(),
+                new HeldItem.Undelivered(outcome, reason));
     }
 
     private static Held held(HeldItem... items) {
         return new Held(Map.of("m", List.of(items)), Map.of(), Map.of(), Map.of());
+    }
+
+    @Test
+    @DisplayName("A comment on more lines than the forge takes is only advised to be refused")
+    void tooManyLinesAreOnlyRefused() {
+        final String region = "NotInProfile: runs[0].results[0].region";
+
+        assertThat(Arrival.fact(undelivered(SHOWN, "refused", region)))
+                .as("a comment on more lines than the forge takes")
+                .contains("it spans more lines than the forge takes")
+                .endsWith("Refuse it; the agent can write it again on fewer lines.")
+                .doesNotContain("release it again", "region");
+        assertThat(Arrival.fact(undelivered(SHOWN, "refused", region + ".snippet")))
+                .as("the same word with another detail")
+                .contains(
+                        "release it again", "cannot write to a forge: runs[0].results[0].region.");
     }
 
     @Test
@@ -61,7 +101,42 @@ class HeldEditTest {
 
     @Test
     @DisplayName(
-            "A refresh keeps the edit while the item is held, even with another digest, and keeps the digest shown for the save")
+            "An item that may stand at the forge is only taken off the list, never sent or changed"
+                    + " again, and one known not to be written is decided anew")
+    void neverSendsTwiceWhatMayStand() {
+        final HeldItem refused = undelivered(SHOWN, "refused", "NotInProfile");
+
+        assertThat(refused.decisions())
+                .as("what an item that was not written offers")
+                .containsExactly(HeldItem.Decision.RELEASE, HeldItem.Decision.REFUSE);
+        assertThat(refused.editable()).as("whether its text may be changed").isTrue();
+        for (final String outcome : List.of("unknown", "a word of a later daemon")) {
+            final HeldItem item = undelivered(SHOWN, outcome, null);
+
+            assertThat(item.decisions())
+                    .as("what an item offers whose release ended as " + outcome)
+                    .containsExactly(HeldItem.Decision.REFUSE);
+            assertThat(item.editable()).as("whether its text may be changed").isFalse();
+        }
+    }
+
+    @Test
+    @DisplayName("An edit ends once its item was released elsewhere and may stand at the forge")
+    void endsTheEditOfWhatMayStand() {
+        final HeldItem refused = undelivered(SHOWN, "refused", "Unreachable");
+
+        assertThat(edit.after(held(undelivered(SHOWN, "unknown", null))))
+                .as("the edit of an item of unknown outcome")
+                .isInstanceOf(HeldEdit.Ended.class);
+        assertThat(edit.after(held(refused)))
+                .as("the edit of an item that was not written")
+                .isEqualTo(new HeldEdit.GoesOn(refused));
+    }
+
+    @Test
+    @DisplayName(
+            "A refresh keeps the edit while the item is held, even with another digest, and keeps"
+                    + " the digest shown for the save")
     void aRefreshKeepsTheEdit() {
         final HeldItem changed = item("5", HeldItem.Direction.OUTGOING, "comment", "d2");
 
@@ -74,7 +149,8 @@ class HeldEditTest {
 
     @Test
     @DisplayName(
-            "A refresh that could not read the machine or the task keeps the edit, since the item may still be held")
+            "A refresh that could not read the machine or the task keeps the edit, since the item"
+                    + " may still be held")
     void anUnreadableRefreshKeepsTheEdit() {
         assertThat(edit.after(new Held(Map.of(), Map.of("m", "gone"), Map.of(), Map.of())))
                 .as("the machine does not answer")

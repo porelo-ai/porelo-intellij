@@ -404,7 +404,7 @@ final class GateReplies {
         return new GateException("Dropped " + name + ", but: " + ex.getMessage(), ex);
     }
 
-    void watchHeld(Consumer<Map<String, @Nullable Integer>> each) {
+    void watchHeld(Consumer<HeldState> each) {
         final @Nullable WatchAnswer last =
                 transport.watch(
                         org.fuin.porelo.contracts.daemon.taskcontrol.Operation.WATCH,
@@ -423,12 +423,17 @@ final class GateReplies {
         }
     }
 
-    private static Map<String, @Nullable Integer> heldOf(WatchAnswer answer) {
-        final Map<String, @Nullable Integer> held = new LinkedHashMap<>();
+    private static HeldState heldOf(WatchAnswer answer) {
+        final Map<String, @Nullable Integer> counts = new LinkedHashMap<>();
+        final Map<String, String> revisions = new LinkedHashMap<>();
         for (final Task task : answer.tasks()) {
-            held.put(task.name(), optionalCount(task.held(), "held"));
+            counts.put(task.name(), optionalCount(task.held(), "held"));
+            final @Nullable String revision = task.heldRevision();
+            if (revision != null) {
+                revisions.put(task.name(), revision);
+            }
         }
-        return held;
+        return new HeldState(counts, revisions);
     }
 
     HeldList heldItems(@Nullable String task) {
@@ -599,7 +604,20 @@ final class GateReplies {
                 item.at(),
                 count(item.run(), "run"),
                 mark(item.mark()),
-                Boolean.TRUE.equals(item.edited()));
+                Boolean.TRUE.equals(item.edited()),
+                undelivered(item.undelivered()));
+    }
+
+    // The daemon's own words, shown as plain text; a reason of blanks says nothing.
+    private static HeldItem.@Nullable Undelivered undelivered(
+            org.fuin.porelo.contracts.daemon.gate.@Nullable HeldItemUndelivered undelivered) {
+        if (undelivered == null) {
+            return null;
+        }
+        final @Nullable String reason = undelivered.reason();
+        return new HeldItem.Undelivered(
+                shown(undelivered.outcome()),
+                reason == null || reason.isBlank() ? null : shown(reason.strip()));
     }
 
     private static @Nullable String mark(@Nullable String mark) {
