@@ -123,18 +123,23 @@ final class HeldPanel extends SimpleToolWindowPanel {
     HeldPanel(Project project, Disposable parent) {
         this(
                 project,
-                parent,
                 (machine, item) -> PoreloWatch.get().heldFile(machine, item),
                 // The keyboard stays in the list, which the person goes through.
                 file -> FileEditorManager.getInstance(project).openFile(file, false));
+        final PoreloWatch watch = PoreloWatch.get();
+        // Each change shows what stands last, so two reads that finish out of order show the newer.
+        watch.listenHeld(
+                ignored ->
+                        ApplicationManager.getApplication()
+                                .invokeLater(() -> show(PoreloWatch.get().held())),
+                parent);
+        show(watch.held());
+        watch.start();
     }
 
     // For the tests, which have no daemon to read a file from and whose IDE opens no editor tabs.
-    HeldPanel(
-            Project project,
-            Disposable parent,
-            HeldCode.Reader reader,
-            Consumer<HeldCodeFile> open) {
+    // The watch is not followed: its answer would replace what a test shows at any moment.
+    HeldPanel(Project project, HeldCode.Reader reader, Consumer<HeldCodeFile> open) {
         super(true, true);
         final HeldCodeFile file = new HeldCodeFile();
         code =
@@ -218,15 +223,6 @@ final class HeldPanel extends SimpleToolWindowPanel {
         setContent(content);
         setToolbar(toolbar());
         choose(null);
-        final PoreloWatch watch = PoreloWatch.get();
-        // Each change shows what stands last, so two reads that finish out of order show the newer.
-        watch.listenHeld(
-                ignored ->
-                        ApplicationManager.getApplication()
-                                .invokeLater(() -> show(PoreloWatch.get().held())),
-                parent);
-        show(watch.held());
-        watch.start();
     }
 
     /**

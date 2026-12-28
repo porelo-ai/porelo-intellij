@@ -3,7 +3,6 @@ package org.fuin.porelo.intellij.ide;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.intellij.ide.impl.OpenProjectTask;
-import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.editor.Editor;
 import com.intellij.openapi.editor.EditorFactory;
 import com.intellij.openapi.editor.markup.GutterIconRenderer;
@@ -16,7 +15,6 @@ import com.intellij.openapi.util.Disposer;
 import com.intellij.testFramework.EdtTestUtil;
 import com.intellij.testFramework.PlatformTestUtil;
 import com.intellij.testFramework.TestActionEvent;
-import com.intellij.testFramework.common.ThreadLeakTracker;
 import com.intellij.testFramework.junit5.TestApplication;
 import com.intellij.testFramework.junit5.fixture.FixturesKt;
 import com.intellij.testFramework.junit5.fixture.TestFixture;
@@ -36,7 +34,6 @@ import org.fuin.porelo.intellij.gate.HeldItem;
 import org.fuin.porelo.intellij.review.Marks;
 import org.fuin.porelo.intellij.ui.UiNames;
 import org.jspecify.annotations.Nullable;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -49,19 +46,6 @@ class HeldCodeEditorTest {
 
     private static final TestFixture<Project> PROJECT =
             FixturesKt.projectFixture(FixturesKt.tempPathFixture(), OpenProjectTask.build(), false);
-
-    /**
-     * The tabs start the IDE's one watch, whose reads run on virtual threads: the JDK's scheduler
-     * threads stay for the JVM's life, as they would in the IDE.
-     */
-    @BeforeAll
-    static void virtualThreadsStay() {
-        ThreadLeakTracker.longRunningThreadCreated(
-                ApplicationManager.getApplication(),
-                "MasterPoller",
-                "VirtualThread-unblocker",
-                "ForkJoinPool-1-");
-    }
 
     @Test
     @DisplayName(
@@ -76,7 +60,6 @@ class HeldCodeEditorTest {
                         final HeldPanel tab =
                                 new HeldPanel(
                                         project,
-                                        parent,
                                         (machine, item) ->
                                                 new HeldFile(
                                                         item.commit(),
@@ -139,58 +122,47 @@ class HeldCodeEditorTest {
     void aClickSelectsOnTheMachineShown() {
         EdtTestUtil.runInEdtAndWait(
                 () -> {
-                    final CheckedDisposable parent = Disposer.newCheckedDisposable("two machines");
-                    try {
-                        final List<HeldCodeFile> files = new ArrayList<>();
-                        final HeldPanel tab =
-                                new HeldPanel(
-                                        PROJECT.get(),
-                                        parent,
-                                        (machine, item) ->
-                                                new HeldFile(
-                                                        item.commit(),
-                                                        null,
-                                                        null,
-                                                        whole("one\ntwo\nthree\n")),
-                                        files::add);
-                        final List<HeldItem> same =
-                                List.of(
-                                        item("1", "comment", at("new", 1)),
-                                        item("2", "comment", at("new", 2)));
-                        tab.show(
-                                new Held(
-                                        Map.of("m", same, "n", same),
-                                        Map.of(),
-                                        Map.of(),
-                                        Map.of()));
-                        final Tree tree =
-                                Objects.requireNonNull(UIUtil.findComponentOfType(tab, Tree.class));
-                        // Rows of each machine: itself, its task, its two items; the second's
-                        // first.
-                        tree.setSelectionRow(6);
-                        final String second = machineOf(tree);
-                        final HeldCode code = files.getFirst().code();
-                        final List<Marks.Mark> marks = new ArrayList<>();
-                        code.marks()
-                                .follow(
-                                        shown -> {
-                                            marks.clear();
-                                            marks.addAll(shown.marks());
-                                        });
-                        waitFor("the marks", () -> marks.size() == 2);
-                        final TreePath task =
-                                Objects.requireNonNull(tree.getSelectionPath()).getParentPath();
-                        tree.collapsePath(task);
+                    final List<HeldCodeFile> files = new ArrayList<>();
+                    final HeldPanel tab =
+                            new HeldPanel(
+                                    PROJECT.get(),
+                                    (machine, item) ->
+                                            new HeldFile(
+                                                    item.commit(),
+                                                    null,
+                                                    null,
+                                                    whole("one\ntwo\nthree\n")),
+                                    files::add);
+                    final List<HeldItem> same =
+                            List.of(
+                                    item("1", "comment", at("new", 1)),
+                                    item("2", "comment", at("new", 2)));
+                    tab.show(new Held(Map.of("m", same, "n", same), Map.of(), Map.of(), Map.of()));
+                    final Tree tree =
+                            Objects.requireNonNull(UIUtil.findComponentOfType(tab, Tree.class));
+                    // Rows of each machine: itself, its task, its two items; the second's
+                    // first.
+                    tree.setSelectionRow(6);
+                    final String second = machineOf(tree);
+                    final HeldCode code = files.getFirst().code();
+                    final List<Marks.Mark> marks = new ArrayList<>();
+                    code.marks()
+                            .follow(
+                                    shown -> {
+                                        marks.clear();
+                                        marks.addAll(shown.marks());
+                                    });
+                    waitFor("the marks", () -> marks.size() == 2);
+                    final TreePath task =
+                            Objects.requireNonNull(tree.getSelectionPath()).getParentPath();
+                    tree.collapsePath(task);
 
-                        marks.get(1).clicked().run();
+                    marks.get(1).clicked().run();
 
-                        assertThat(machineOf(tree)).as("the machine selected").isEqualTo(second);
-                        assertThat(tree.getSelectionRows())
-                                .as("the row of its second comment")
-                                .containsExactly(7);
-                    } finally {
-                        Disposer.dispose(parent);
-                    }
+                    assertThat(machineOf(tree)).as("the machine selected").isEqualTo(second);
+                    assertThat(tree.getSelectionRows())
+                            .as("the row of its second comment")
+                            .containsExactly(7);
                 });
     }
 
@@ -200,36 +172,30 @@ class HeldCodeEditorTest {
     void aClickOnTheChosenRowOpensTheTabAgain() {
         EdtTestUtil.runInEdtAndWait(
                 () -> {
-                    final CheckedDisposable parent = Disposer.newCheckedDisposable("closed tab");
-                    try {
-                        final List<HeldCodeFile> opened = new ArrayList<>();
-                        final HeldPanel tab =
-                                new HeldPanel(
-                                        PROJECT.get(),
-                                        parent,
-                                        (machine, item) -> {
-                                            throw new IllegalStateException("no daemon");
-                                        },
-                                        opened::add);
-                        tab.show(
-                                new Held(
-                                        Map.of("m", List.of(item("1", "comment", at("new", 1)))),
-                                        Map.of(),
-                                        Map.of(),
-                                        Map.of()));
-                        final Tree tree =
-                                Objects.requireNonNull(UIUtil.findComponentOfType(tab, Tree.class));
-                        tree.setSize(tree.getPreferredSize());
-                        tree.setSelectionRow(2);
-                        assertThat(opened).as("openings by the choice").hasSize(1);
+                    final List<HeldCodeFile> opened = new ArrayList<>();
+                    final HeldPanel tab =
+                            new HeldPanel(
+                                    PROJECT.get(),
+                                    (machine, item) -> {
+                                        throw new IllegalStateException("no daemon");
+                                    },
+                                    opened::add);
+                    tab.show(
+                            new Held(
+                                    Map.of("m", List.of(item("1", "comment", at("new", 1)))),
+                                    Map.of(),
+                                    Map.of(),
+                                    Map.of()));
+                    final Tree tree =
+                            Objects.requireNonNull(UIUtil.findComponentOfType(tab, Tree.class));
+                    tree.setSize(tree.getPreferredSize());
+                    tree.setSelectionRow(2);
+                    assertThat(opened).as("openings by the choice").hasSize(1);
 
-                        click(tree, 1);
-                        assertThat(opened).as("openings by a click on the task").hasSize(1);
-                        click(tree, 2);
-                        assertThat(opened).as("openings by a click on the chosen row").hasSize(2);
-                    } finally {
-                        Disposer.dispose(parent);
-                    }
+                    click(tree, 1);
+                    assertThat(opened).as("openings by a click on the task").hasSize(1);
+                    click(tree, 2);
+                    assertThat(opened).as("openings by a click on the chosen row").hasSize(2);
                 });
     }
 

@@ -134,55 +134,49 @@ class UiNamesInViewsTest {
     void theHeldTabCarriesItsNames() {
         EdtTestUtil.runInEdtAndWait(
                 () -> {
-                    final CheckedDisposable parent = Disposer.newCheckedDisposable("held");
-                    try {
-                        final HeldPanel tab = heldPanel(parent);
-                        showToolbars(tab, UiNames.HELD_READ_AGAIN);
-                        tab.show(
-                                new Held(
-                                        Map.of(
-                                                "m",
-                                                List.of(
-                                                        item("1", HeldItem.Direction.OUTGOING),
-                                                        item("2", HeldItem.Direction.INCOMING))),
-                                        Map.of(),
-                                        Map.of(),
-                                        Map.of()));
-                        final Tree tree = named(tab, UiNames.HELD_TREE, Tree.class);
-                        PlatformTestUtil.waitWithEventsDispatching(
-                                "the held tree expanded", () -> tree.getRowCount() == 4, 20);
-                        final List<Map<String, Long>> seen = new ArrayList<>();
-                        // Rows: the machine, its task, then the two items.
-                        for (final int row : new int[] {2, 3}) {
-                            tree.setSelectionRow(row);
-                            seen.add(names(tab));
-                        }
-                        // The comment that goes out, while its text is changed.
-                        tree.setSelectionRow(2);
-                        named(tab, UiNames.HELD_EDIT, JButton.class).doClick();
+                    final HeldPanel tab = heldPanel();
+                    showToolbars(tab, UiNames.HELD_READ_AGAIN);
+                    tab.show(
+                            new Held(
+                                    Map.of(
+                                            "m",
+                                            List.of(
+                                                    item("1", HeldItem.Direction.OUTGOING),
+                                                    item("2", HeldItem.Direction.INCOMING))),
+                                    Map.of(),
+                                    Map.of(),
+                                    Map.of()));
+                    final Tree tree = named(tab, UiNames.HELD_TREE, Tree.class);
+                    PlatformTestUtil.waitWithEventsDispatching(
+                            "the held tree expanded", () -> tree.getRowCount() == 4, 20);
+                    final List<Map<String, Long>> seen = new ArrayList<>();
+                    // Rows: the machine, its task, then the two items.
+                    for (final int row : new int[] {2, 3}) {
+                        tree.setSelectionRow(row);
                         seen.add(names(tab));
-
-                        assertNames(UiNames.View.HELD, seen);
-                        assertThat(seen.get(0).keySet())
-                                .as("the decisions offered for an outgoing item")
-                                .contains(UiNames.HELD_RELEASE.id(), UiNames.HELD_REFUSE.id())
-                                .doesNotContain(UiNames.HELD_PASS.id(), UiNames.HELD_DISMISS.id());
-                        assertThat(seen.get(1).keySet())
-                                .as("the decisions offered for an incoming item")
-                                .contains(UiNames.HELD_PASS.id(), UiNames.HELD_DISMISS.id())
-                                .doesNotContain(
-                                        UiNames.HELD_RELEASE.id(), UiNames.HELD_REFUSE.id());
-                        assertReadable(
-                                tab,
-                                UiNames.HELD_TREE,
-                                UiNames.HELD_FACTS,
-                                UiNames.HELD_TEXT,
-                                UiNames.HELD_REPLACES,
-                                UiNames.HELD_SUGGESTION,
-                                UiNames.HELD_STATE);
-                    } finally {
-                        Disposer.dispose(parent);
                     }
+                    // The comment that goes out, while its text is changed.
+                    tree.setSelectionRow(2);
+                    named(tab, UiNames.HELD_EDIT, JButton.class).doClick();
+                    seen.add(names(tab));
+
+                    assertNames(UiNames.View.HELD, seen);
+                    assertThat(seen.get(0).keySet())
+                            .as("the decisions offered for an outgoing item")
+                            .contains(UiNames.HELD_RELEASE.id(), UiNames.HELD_REFUSE.id())
+                            .doesNotContain(UiNames.HELD_PASS.id(), UiNames.HELD_DISMISS.id());
+                    assertThat(seen.get(1).keySet())
+                            .as("the decisions offered for an incoming item")
+                            .contains(UiNames.HELD_PASS.id(), UiNames.HELD_DISMISS.id())
+                            .doesNotContain(UiNames.HELD_RELEASE.id(), UiNames.HELD_REFUSE.id());
+                    assertReadable(
+                            tab,
+                            UiNames.HELD_TREE,
+                            UiNames.HELD_FACTS,
+                            UiNames.HELD_TEXT,
+                            UiNames.HELD_REPLACES,
+                            UiNames.HELD_SUGGESTION,
+                            UiNames.HELD_STATE);
                 });
     }
 
@@ -194,42 +188,36 @@ class UiNamesInViewsTest {
         final HeldItem comment = item("1", HeldItem.Direction.OUTGOING);
         EdtTestUtil.runInEdtAndWait(
                 () -> {
-                    final CheckedDisposable parent = Disposer.newCheckedDisposable("edited");
-                    try {
-                        final HeldPanel tab = heldPanel(parent);
-                        tab.show(held(comment));
-                        final Tree tree = named(tab, UiNames.HELD_TREE, Tree.class);
-                        PlatformTestUtil.waitWithEventsDispatching(
-                                "the held tree expanded", () -> tree.getRowCount() == 3, 20);
-                        tree.setSelectionRow(2);
-                        final JTextComponent text =
-                                named(tab, UiNames.HELD_TEXT, JTextComponent.class);
-                        assertThat(text.isEditable()).as("the text before Edit").isFalse();
+                    final HeldPanel tab = heldPanel();
+                    tab.show(held(comment));
+                    final Tree tree = named(tab, UiNames.HELD_TREE, Tree.class);
+                    PlatformTestUtil.waitWithEventsDispatching(
+                            "the held tree expanded", () -> tree.getRowCount() == 3, 20);
+                    tree.setSelectionRow(2);
+                    final JTextComponent text = named(tab, UiNames.HELD_TEXT, JTextComponent.class);
+                    assertThat(text.isEditable()).as("the text before Edit").isFalse();
 
-                        named(tab, UiNames.HELD_EDIT, JButton.class).doClick();
-                        text.setText("my words");
-                        tab.show(held(comment, item("2", HeldItem.Direction.INCOMING)));
+                    named(tab, UiNames.HELD_EDIT, JButton.class).doClick();
+                    text.setText("my words");
+                    tab.show(held(comment, item("2", HeldItem.Direction.INCOMING)));
 
-                        assertThat(text.isEditable()).as("the text while it is changed").isTrue();
-                        assertThat(text.getText()).as("the typed text").isEqualTo("my words");
-                        assertThat(tree.isEnabled()).as("the list meanwhile").isFalse();
-                        assertThat(named(tab, UiNames.HELD_RELEASE, JButton.class).isEnabled())
-                                .as("Release, which would send the text held now")
-                                .isFalse();
-                        assertThat(named(tab, UiNames.HELD_SAVE, JButton.class).isEnabled())
-                                .as("Save")
-                                .isTrue();
+                    assertThat(text.isEditable()).as("the text while it is changed").isTrue();
+                    assertThat(text.getText()).as("the typed text").isEqualTo("my words");
+                    assertThat(tree.isEnabled()).as("the list meanwhile").isFalse();
+                    assertThat(named(tab, UiNames.HELD_RELEASE, JButton.class).isEnabled())
+                            .as("Release, which would send the text held now")
+                            .isFalse();
+                    assertThat(named(tab, UiNames.HELD_SAVE, JButton.class).isEnabled())
+                            .as("Save")
+                            .isTrue();
 
-                        tab.show(held(item("2", HeldItem.Direction.INCOMING)));
+                    tab.show(held(item("2", HeldItem.Direction.INCOMING)));
 
-                        assertThat(text.isEditable()).as("the text of an item gone").isFalse();
-                        assertThat(tree.isEnabled()).as("the list again").isTrue();
-                        assertThat(named(tab, UiNames.HELD_STATE, JTextComponent.class).getText())
-                                .as("what is said")
-                                .contains("Item 1 is no longer held", "not saved");
-                    } finally {
-                        Disposer.dispose(parent);
-                    }
+                    assertThat(text.isEditable()).as("the text of an item gone").isFalse();
+                    assertThat(tree.isEnabled()).as("the list again").isTrue();
+                    assertThat(named(tab, UiNames.HELD_STATE, JTextComponent.class).getText())
+                            .as("what is said")
+                            .contains("Item 1 is no longer held", "not saved");
                 });
     }
 
@@ -241,30 +229,25 @@ class UiNamesInViewsTest {
         final HeldItem comment = item("1", HeldItem.Direction.OUTGOING);
         EdtTestUtil.runInEdtAndWait(
                 () -> {
-                    final CheckedDisposable parent = Disposer.newCheckedDisposable("undelivered");
-                    try {
-                        final HeldPanel tab = heldPanel(parent);
-                        tab.show(held(undelivered(comment, "refused", "NotInProfile")));
-                        final Tree tree = named(tab, UiNames.HELD_TREE, Tree.class);
-                        PlatformTestUtil.waitWithEventsDispatching(
-                                "the held tree expanded", () -> tree.getRowCount() == 3, 20);
-                        tree.setSelectionRow(2);
-                        assertThat(names(tab).keySet())
-                                .as("the buttons of an item that was not written")
-                                .contains(
-                                        UiNames.HELD_RELEASE.id(),
-                                        UiNames.HELD_REFUSE.id(),
-                                        UiNames.HELD_EDIT.id());
+                    final HeldPanel tab = heldPanel();
+                    tab.show(held(undelivered(comment, "refused", "NotInProfile")));
+                    final Tree tree = named(tab, UiNames.HELD_TREE, Tree.class);
+                    PlatformTestUtil.waitWithEventsDispatching(
+                            "the held tree expanded", () -> tree.getRowCount() == 3, 20);
+                    tree.setSelectionRow(2);
+                    assertThat(names(tab).keySet())
+                            .as("the buttons of an item that was not written")
+                            .contains(
+                                    UiNames.HELD_RELEASE.id(),
+                                    UiNames.HELD_REFUSE.id(),
+                                    UiNames.HELD_EDIT.id());
 
-                        tab.show(held(undelivered(comment, "unknown", null)));
+                    tab.show(held(undelivered(comment, "unknown", null)));
 
-                        assertThat(names(tab).keySet())
-                                .as("the buttons once it may stand at the forge")
-                                .contains(UiNames.HELD_REFUSE.id())
-                                .doesNotContain(UiNames.HELD_RELEASE.id(), UiNames.HELD_EDIT.id());
-                    } finally {
-                        Disposer.dispose(parent);
-                    }
+                    assertThat(names(tab).keySet())
+                            .as("the buttons once it may stand at the forge")
+                            .contains(UiNames.HELD_REFUSE.id())
+                            .doesNotContain(UiNames.HELD_RELEASE.id(), UiNames.HELD_EDIT.id());
                 });
     }
 
@@ -291,10 +274,9 @@ class UiNamesInViewsTest {
     }
 
     /** The panel without a daemon to read a comment's file from, and without its editor tab. */
-    private static HeldPanel heldPanel(CheckedDisposable parent) {
+    private static HeldPanel heldPanel() {
         return new HeldPanel(
                 PROJECT.get(),
-                parent,
                 (machine, item) -> {
                     throw new IllegalStateException("no daemon");
                 },
@@ -581,7 +563,7 @@ class UiNamesInViewsTest {
                         tabs.addContent(waiting);
                         final Content held =
                                 ContentFactory.getInstance().createContent(null, "Waiting", false);
-                        held.setComponent(heldPanel(parent));
+                        held.setComponent(heldPanel());
                         tabs.addContent(held);
 
                         assertThat(PoreloTabs.select(tabs, HeldPanel.class))
