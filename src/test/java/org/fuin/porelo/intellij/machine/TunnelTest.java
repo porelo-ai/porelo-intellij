@@ -59,7 +59,7 @@ class TunnelTest {
         try (Tunnel tunnel = Tunnel.raise(BUILD1, dir, ssh("forward"), LimitFactors.DEFAULT)) {
             assertThat(tunnel.socket())
                     .as("the plugin's end")
-                    .isEqualTo(dir.resolve("porelo-intellij-build-1.sock"));
+                    .isEqualTo(Tunnel.socketFor(dir, BUILD1));
             assertThat(tunnel.up()).as("whether ssh runs").isTrue();
             assertThat(
                             PosixFilePermissions.toString(
@@ -83,12 +83,11 @@ class TunnelTest {
                             "-o",
                             "ControlPath=none",
                             "-L",
-                            dir.resolve("porelo-intellij-build-1.sock")
-                                    + ":/run/user/1001/porelo/porelod.sock",
+                            Tunnel.socketFor(dir, BUILD1) + ":/run/user/1001/porelo/porelod.sock",
                             "--",
                             "build1");
         }
-        assertThat(dir.resolve("porelo-intellij-build-1.sock"))
+        assertThat(Tunnel.socketFor(dir, BUILD1))
                 .as("the socket once the tunnel is closed")
                 .doesNotExist();
     }
@@ -259,7 +258,7 @@ class TunnelTest {
     @Test
     @DisplayName("Something already answering at the plugin's end is left alone, and named")
     void leavesSomethingAnsweringAlone() throws IOException {
-        final Path socket = dir.resolve("porelo-intellij-build-1.sock");
+        final Path socket = Tunnel.socketFor(dir, BUILD1);
         try (ServerSocketChannel other = ServerSocketChannel.open(StandardProtocolFamily.UNIX)) {
             other.bind(UnixDomainSocketAddress.of(socket));
 
@@ -273,9 +272,21 @@ class TunnelTest {
     }
 
     @Test
+    @DisplayName(
+            "Another machine under the same name gets another socket, so a decision on its way never reaches it")
+    void anotherMachineGetsAnotherSocket() {
+        final Machine other =
+                Machine.overSsh("build 1", "build2", "/run/user/1001/porelo/porelod.sock", CONFIG);
+
+        assertThat(Tunnel.socketFor(dir, other))
+                .as("the plugin's end")
+                .isNotEqualTo(Tunnel.socketFor(dir, BUILD1));
+    }
+
+    @Test
     @DisplayName("A stale socket nothing answers at is replaced")
     void replacesAStaleSocket() throws IOException {
-        Files.createFile(dir.resolve("porelo-intellij-build-1.sock"));
+        Files.createFile(Tunnel.socketFor(dir, BUILD1));
 
         try (Tunnel tunnel = Tunnel.raise(BUILD1, dir, ssh("forward"), LimitFactors.DEFAULT)) {
             assertThat(tunnel.up()).as("whether ssh runs").isTrue();

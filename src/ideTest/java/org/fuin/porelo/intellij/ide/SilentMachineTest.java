@@ -2,6 +2,8 @@ package org.fuin.porelo.intellij.ide;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.intellij.notification.Notification;
+import com.intellij.notification.Notifications;
 import com.intellij.openapi.Disposable;
 import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.util.Disposer;
@@ -16,9 +18,14 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.fuin.porelo.contracts.daemon.gate.Operation;
 import org.fuin.porelo.contracts.http.standin.HttpStandIn;
+import org.fuin.porelo.intellij.DaemonDocuments;
+import org.fuin.porelo.intellij.gate.Waiting;
 import org.fuin.porelo.intellij.machine.Machines;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -62,9 +69,12 @@ class SilentMachineTest {
                 try (SocketChannel asked = silent.accept()) {
                     assertThat(asked.isConnected()).as("whether the machine was asked").isTrue();
                     CompletableFuture.runAsync(watch::start).get(5, TimeUnit.SECONDS);
-                    assertThat(watch.last())
-                            .as("what is shown while the machine is silent")
-                            .isEqualTo(Snapshot.NONE);
+                    assertThat(watch.last().at())
+                            .as("when something was read, while the machine is silent")
+                            .isNull();
+                    assertThat(watch.last().waiting())
+                            .as("what is shown meanwhile")
+                            .isEqualTo(Waiting.NONE);
                 }
             }
             await(watch, 1);
@@ -128,6 +138,189 @@ class SilentMachineTest {
             Disposer.dispose(parent);
             watch.dispose();
         }
+    }
+
+    @Test
+    @Timeout(120)
+    @DisplayName(
+            "While one machine is silent, what waits on another is shown and a new push there announced; the silent one is waited on, then paused, and shown as before once it answers")
+    void aSilentMachineDelaysNoOther() throws Exception {
+        final Path file = dir.resolve("config/porelo-connections/connections.json");
+        Files.createDirectories(file.getParent());
+        final Path silentSocket = dir.resolve("silent.sock");
+        final Path otherSocket = dir.resolve("other.sock");
+        Files.writeString(
+                file,
+                """
+                {"version": 1, "connections": [
+                  {"name": "silent", "kind": "socket", "socket": "%s"},
+                  {"name": "other", "kind": "socket", "socket": "%s"}
+                ]}
+                """
+                        .formatted(silentSocket, otherSocket));
+        final Machines machines =
+                new Machines(
+                        Map.of(
+                                "XDG_RUNTIME_DIR",
+                                dir.toString(),
+                                "XDG_CONFIG_HOME",
+                                dir.resolve("config").toString()),
+                        dir.resolve("home"));
+        final AtomicInteger waiting = new AtomicInteger(1);
+        final List<String> noticed = new CopyOnWriteArrayList<>();
+        final Disposable parent = Disposer.newDisposable();
+        ApplicationManager.getApplication()
+                .getMessageBus()
+                .connect(parent)
+                .subscribe(
+                        Notifications.TOPIC,
+                        new Notifications() {
+                            @Override
+                            public void notify(Notification notification) {
+                                noticed.add(
+                                        notification.getTitle() + "|" + notification.getContent());
+                            }
+                        });
+        final PoreloWatch watch = new PoreloWatch(() -> machines);
+        try (HttpStandIn other = HttpStandIn.at(otherSocket)) {
+            answers(other, waiting);
+            try (ServerSocketChannel silent =
+                    ServerSocketChannel.open(StandardProtocolFamily.UNIX)) {
+                silent.bind(UnixDomainSocketAddress.of(silentSocket));
+                watch.readNow();
+                until(() -> watch.last().waiting().pushes().size() == 1);
+                until(() -> said(watch, "silent").contains("silent is waited on"));
+                until(() -> said(watch.held(), "silent").contains("silent is waited on"));
+
+                waiting.set(2);
+                watch.readNow();
+                until(() -> watch.last().waiting().pushes().size() == 2);
+                until(() -> noticed.stream().anyMatch(one -> one.contains("push-2")));
+                assertThat(noticed)
+                        .as("the notices, the first answer summed up")
+                        .hasSize(2)
+                        .first()
+                        .isEqualTo("One push waits for review|On other");
+                assertThat(said(watch, "silent"))
+                        .as("the machine not answered yet")
+                        .contains("silent is waited on");
+            }
+            until(() -> said(watch, "silent").contains("silent is paused until "));
+            until(() -> said(watch.held(), "silent").contains("silent is paused until "));
+
+            Files.deleteIfExists(silentSocket);
+            try (HttpStandIn back = HttpStandIn.at(silentSocket)) {
+                answers(back, new AtomicInteger(1));
+                Thread.sleep(500);
+                assertThat(back.received()).as("calls to a paused machine").isEmpty();
+                watch.readHeldAgain();
+                until(
+                        () ->
+                                said(watch, "silent").isEmpty()
+                                        && said(watch.held(), "silent").isEmpty());
+                until(() -> watch.last().waiting().pushes().size() == 3);
+            }
+        } finally {
+            watch.dispose();
+            Disposer.dispose(parent);
+        }
+    }
+
+    private static String said(PoreloWatch watch, String machine) {
+        return watch.last().waiting().silent().stream()
+                .filter(one -> one.machine().equals(machine))
+                .map(Waiting.Silent::line)
+                .collect(java.util.stream.Collectors.joining());
+    }
+
+    private static String said(Held held, String machine) {
+        final Waiting.Silent silent = held.unreadable().get(machine);
+        return silent == null ? "" : Held.said(silent);
+    }
+
+    private static void until(java.util.function.BooleanSupplier reached)
+            throws InterruptedException {
+        while (!reached.getAsBoolean()) {
+            Thread.sleep(20);
+        }
+    }
+
+    /** Answers what the watch asks; the pushes that wait are as many as the number says. */
+    private static void answers(HttpStandIn daemon, AtomicInteger waiting) {
+        daemon.on(
+                org.fuin.porelo.contracts.daemon.machine.Operation.LIMITS,
+                (received, answer) ->
+                        answer.document(
+                                DaemonDocuments.limits(
+                                        Map.of(
+                                                "line",
+                                                "services=0.4,machines=1.0,polling=1.0,retries=1.0"))));
+        daemon.on(
+                org.fuin.porelo.contracts.daemon.taskcontrol.Operation.PROJECTS,
+                (received, answer) ->
+                        answer.document(
+                                DaemonDocuments.projects(
+                                        Map.of(
+                                                "projects",
+                                                List.of(
+                                                        Map.of(
+                                                                "name",
+                                                                "p",
+                                                                "pending",
+                                                                waiting.get(),
+                                                                "repositories",
+                                                                List.of(
+                                                                        Map.of(
+                                                                                "name",
+                                                                                "r",
+                                                                                "own",
+                                                                                true,
+                                                                                "upstream",
+                                                                                "u",
+                                                                                "pending",
+                                                                                waiting
+                                                                                        .get()))))))));
+        daemon.on(
+                Operation.PENDING,
+                (received, answer) ->
+                        answer.document(
+                                DaemonDocuments.pending(
+                                        Map.of(
+                                                "mirror",
+                                                "/m",
+                                                "mode",
+                                                "gatekeeping",
+                                                "seededFrom",
+                                                "",
+                                                "pending",
+                                                java.util.stream.IntStream.rangeClosed(
+                                                                1, waiting.get())
+                                                        .mapToObj(
+                                                                push ->
+                                                                        Map.of(
+                                                                                "name",
+                                                                                "push-" + push,
+                                                                                "commit",
+                                                                                "9119cf0a6a99d1e2b3c4d5e6f708192a3b4c5d6e",
+                                                                                "subject",
+                                                                                "s",
+                                                                                "waiting",
+                                                                                "w",
+                                                                                "at",
+                                                                                "2026-10-07T16:00:0"
+                                                                                        + push
+                                                                                        + "Z",
+                                                                                "fetch",
+                                                                                "f"))
+                                                        .toList()))));
+        daemon.on(
+                Operation.REVIEW,
+                (received, answer) ->
+                        answer.document(
+                                Map.of("diff", "", "log", "", "asked", "", "files", List.of())));
+        daemon.on(
+                Operation.HELD_ITEMS,
+                (received, answer) -> answer.document(Map.of("items", List.of())));
     }
 
     // The test's own limit ends a wait for what never comes.

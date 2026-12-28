@@ -244,7 +244,7 @@ final class HeldPanel extends SimpleToolWindowPanel {
                         AllIcons.Actions.Refresh) {
                     @Override
                     public void actionPerformed(AnActionEvent event) {
-                        PoreloWatch.get().readHeldNow();
+                        PoreloWatch.get().readHeldAgain();
                     }
 
                     @Override
@@ -349,14 +349,7 @@ final class HeldPanel extends SimpleToolWindowPanel {
                                                                 + machine
                                                                 + " cannot be read; its items are"
                                                                 + " not listed")));
-        held.unreadable()
-                .forEach(
-                        (machine, why) ->
-                                said.add(
-                                        "⚠ The items held on "
-                                                + machine
-                                                + " cannot be read: "
-                                                + why));
+        held.unreadable().values().forEach(silent -> said.add(Held.said(silent)));
         state.setText(String.join("\n", said));
         state.setVisible(!said.isEmpty());
     }

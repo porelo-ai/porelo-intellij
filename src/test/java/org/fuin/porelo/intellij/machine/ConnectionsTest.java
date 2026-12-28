@@ -128,9 +128,7 @@ class ConnectionsTest {
         try (Connections connections = new Connections(() -> dir, ssh, List.of("wsl.exe"), false)) {
             final Path socket = connections.socketOf(server, LimitFactors.DEFAULT);
 
-            assertThat(socket)
-                    .as("the plugin's own end")
-                    .isEqualTo(dir.resolve("porelo-intellij-porelo-walk.sock"));
+            assertThat(socket).as("the plugin's own end").isEqualTo(Tunnel.socketFor(dir, server));
             assertThat(Files.readAllLines(dir.resolve("args"), StandardCharsets.UTF_8))
                     .as("what ssh was given: a forward to the daemon's socket, no command")
                     .contains("-N", "-L", socket + ":/run/user/1017/porelo/porelod.sock")

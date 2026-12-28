@@ -245,7 +245,11 @@ class WaitingTest {
                                 assertThat(failure).hasCauseInstanceOf(java.io.IOException.class));
         assertThat(waiting.silent())
                 .as("what the person is told")
-                .containsExactly(new Waiting.Silent("lab", "does not answer: the words"));
+                .containsExactly(
+                        new Waiting.Silent(
+                                "lab",
+                                Waiting.Silent.State.NO_ANSWER,
+                                "does not answer: the words"));
     }
 
     private static Map<String, Object> file(String path, String rank) {
@@ -308,36 +312,6 @@ class WaitingTest {
 
     @Test
     @DisplayName(
-            "An entry the plugin does not reach is said after the machines that did not answer, with its why")
-    void anEntryItDoesNotReachIsSaid() {
-        final Machine gone = new Machine("gone", dir.resolve("gone.sock"));
-        final Machines.Listed listed =
-                new Machines.Listed(
-                        List.of(gone, machine("one", "2026-10-07T16:00:00Z")),
-                        List.of(
-                                new Machines.Unreachable(
-                                        "Ubuntu on Windows",
-                                        "is a WSL distribution ('Ubuntu'), which this"
-                                                + " plugin does not reach yet")));
-
-        final Waiting waiting = WaitingReader.read(listed, machine -> new Gate(machine.socket()));
-
-        assertThat(waiting.silent())
-                .extracting(Waiting.Silent::machine)
-                .as("who is said, in that order")
-                .containsExactly("gone", "Ubuntu on Windows");
-        assertThat(waiting.silent().getLast().why())
-                .as("why the WSL entry is not reached")
-                .isEqualTo(
-                        "is a WSL distribution ('Ubuntu'), which this plugin does not reach yet");
-        assertThat(waiting.pushes())
-                .extracting(entry -> entry.machine().name())
-                .as("who answered")
-                .containsExactly("one");
-    }
-
-    @Test
-    @DisplayName(
             "A push is new when it was not seen, or when it moved to another commit, and not otherwise")
     void saysWhatIsNew() {
         final Machine machine = new Machine("m", dir.resolve("m.sock"));
@@ -382,14 +356,25 @@ class WaitingTest {
                 .as("decided elsewhere")
                 .isEqualTo(new Waiting.Now.Gone());
         assertThat(
-                        new Waiting(List.of(), List.of(new Waiting.Silent("m", "why")), Set.of("m"))
+                        new Waiting(
+                                        List.of(),
+                                        List.of(
+                                                new Waiting.Silent(
+                                                        "m",
+                                                        Waiting.Silent.State.NO_ANSWER,
+                                                        "why")),
+                                        Set.of("m"))
                                 .now(shown))
                 .as("its machine silent")
                 .isEqualTo(new Waiting.Now.Unknown());
         assertThat(
                         new Waiting(
                                         List.of(moved),
-                                        List.of(new Waiting.Silent("o", "why")),
+                                        List.of(
+                                                new Waiting.Silent(
+                                                        "o",
+                                                        Waiting.Silent.State.NO_ANSWER,
+                                                        "why")),
                                         Set.of("m", "o"))
                                 .now(shown))
                 .as("waiting at another commit, another machine silent")
@@ -404,9 +389,7 @@ class WaitingTest {
         final Machine removed = new Machine("removed", dir.resolve("removed.sock"));
 
         final Waiting read =
-                WaitingReader.read(
-                        new Machines.Listed(List.of(asked), List.of()),
-                        machine -> new Gate(machine.socket()));
+                WaitingReader.read(List.of(asked), machine -> new Gate(machine.socket()));
 
         assertThat(read.now(entry(removed, "p", COMMIT)))
                 .as("a push of a machine taken out of the list")
@@ -417,20 +400,14 @@ class WaitingTest {
     }
 
     @Test
-    @DisplayName(
-            "A push of a machine read again on its own after it was taken out of the list is unknown, not decided")
+    @DisplayName("A push of a machine taken out of the list is unknown, not decided")
     void aPushOfAMachineNoLongerListedIsUnknown() {
         final Machine one = machine("one", "2026-10-07T16:00:00Z");
         final Machine two = machine("two", "2026-10-07T15:00:00Z");
         final Waiting before =
                 WaitingReader.read(List.of(one, two), machine -> new Gate(machine.socket()));
 
-        final Waiting after =
-                before.readOne(
-                        new Machines.Listed(List.of(two), List.of()),
-                        one,
-                        machine -> new Gate(machine.socket()),
-                        FailureLog.NONE);
+        final Waiting after = before.listed(new Machines.Listed(List.of(two), List.of()));
 
         assertThat(after.now(entry(one, "task-one", COMMIT)))
                 .as("a push of the machine taken out")
@@ -473,7 +450,11 @@ class WaitingTest {
         assertThat(
                         new Waiting(
                                         others,
-                                        List.of(new Waiting.Silent("m", "why")),
+                                        List.of(
+                                                new Waiting.Silent(
+                                                        "m",
+                                                        Waiting.Silent.State.NO_ANSWER,
+                                                        "why")),
                                         Set.of("m", "o"))
                                 .now(shown))
                 .as("only others of that name wait, its machine silent")
@@ -530,7 +511,7 @@ class WaitingTest {
         final Waiting before =
                 new Waiting(
                         List.of(old, other),
-                        List.of(new Waiting.Silent("three", "why")),
+                        List.of(new Waiting.Silent("three", Waiting.Silent.State.NO_ANSWER, "why")),
                         Set.of("one", "two", "three"));
         final Waiting.Entry arrived = at(one, "arrived", "2026-10-07T17:00:00Z");
 
@@ -541,7 +522,9 @@ class WaitingTest {
                         "one",
                         new Waiting(
                                 List.of(),
-                                List.of(new Waiting.Silent("one", "gone")),
+                                List.of(
+                                        new Waiting.Silent(
+                                                "one", Waiting.Silent.State.NO_ANSWER, "gone")),
                                 Set.of("one")));
 
         assertThat(after.pushes())
@@ -551,7 +534,16 @@ class WaitingTest {
                 .extracting(Waiting.Silent::machine)
                 .as("who is silent")
                 .containsExactly("three");
-        assertThat(silent.pushes()).as("what waits once one is silent").containsExactly(other);
+        assertThat(silent.pushes())
+                .as("what waits once one is silent: its last answer, kept")
+                .containsExactly(other, old);
+        assertThat(silent.stale(old))
+                .as("what the row of a kept push says")
+                .isEqualTo("one does not answer");
+        assertThat(silent.stale(other)).as("what a row of a machine that answers says").isNull();
+        assertThat(silent.seenAfter(before).pushes())
+                .as("what has been seen, each push once")
+                .containsExactlyInAnyOrder(other, old);
         assertThat(silent.silent())
                 .extracting(Waiting.Silent::machine)
                 .as("who is silent then")
@@ -560,67 +552,68 @@ class WaitingTest {
 
     @Test
     @DisplayName(
-            "A machine read again on its own is not connected to once the interface no longer reaches it, and keeps why")
-    void aMachineNoLongerReachedIsNotReadThroughAnOldConnection() {
+            "Of a machine the list no longer reaches, or names otherwise now, nothing it answered before is shown")
+    void forgetsWhatIsListedNoLonger() {
         final Machine one = new Machine("one", dir.resolve("1.sock"));
         final Machine two = new Machine("two", dir.resolve("2.sock"));
+        final Machine three = new Machine("three", dir.resolve("3.sock"));
         final Waiting.Entry old = at(one, "old", "2026-10-07T15:00:00Z");
         final Waiting.Entry other = at(two, "other", "2026-10-07T16:00:00Z");
-        final String why = "has no ssh configuration from its host card, /x/porelo/ssh/one.conf";
-        final Waiting before = new Waiting(List.of(old, other), List.of(), Set.of("one", "two"));
-        final Machines.Listed listed =
-                new Machines.Listed(List.of(two), List.of(new Machines.Unreachable("one", why)));
-        final List<String> connected = new ArrayList<>();
+        final Waiting.Entry elsewhere = at(three, "elsewhere", "2026-10-07T17:00:00Z");
+        final String why = "has no ssh configuration, /x/porelo/ssh/one.conf";
+        final Waiting before =
+                new Waiting(
+                        List.of(elsewhere, other, old), List.of(), Set.of("one", "two", "three"));
 
         final Waiting after =
-                before.readOne(
-                        listed,
-                        one,
-                        machine -> {
-                            connected.add(machine.name());
-                            throw new IllegalStateException("must not be connected");
-                        },
-                        FailureLog.NONE);
+                before.listed(
+                        new Machines.Listed(
+                                List.of(two, new Machine("three", dir.resolve("new.sock"))),
+                                List.of(new Machines.Unreachable("one", why))));
 
-        assertThat(connected)
-                .as("machines connected to though the interface no longer reaches them")
-                .isEmpty();
-        assertThat(after.pushes())
-                .as("what waits: nothing of the machine no longer reached")
-                .containsExactly(other);
+        assertThat(after.pushes()).as("what waits").containsExactly(other);
         assertThat(after.silent())
-                .extracting(silent -> silent.machine() + ": " + silent.why())
-                .as("why it is not reached, as the list says now")
-                .containsExactly("one: " + why);
+                .extracting(Waiting.Silent::line)
+                .as("why one is not reached, as the list says now")
+                .containsExactly("⚠ one " + why);
     }
 
     @Test
-    @DisplayName("A machine the interface still reaches is read again as it lists it now")
-    void aMachineStillReachedIsReadAgain() {
-        final Machine one = machine("one", "2026-10-07T16:00:00Z");
-        final Machine two = new Machine("two", dir.resolve("2.sock"));
-        final Waiting.Entry other = at(two, "other", "2026-10-07T15:00:00Z");
-        final Waiting before =
-                new Waiting(
-                        List.of(other),
-                        List.of(new Waiting.Silent("one", "did not answer")),
-                        Set.of("one", "two"));
-        final Machines.Listed listed = new Machines.Listed(List.of(one, two), List.of());
+    @DisplayName(
+            "A machine waited on or paused keeps its pushes, and no open review is told anything")
+    void aPausedMachineKeepsItsPushes() {
+        final Machine one = new Machine("one", dir.resolve("1.sock"));
+        final Waiting.Entry shown = at(one, "shown", "2026-10-07T15:00:00Z");
+        final Waiting before = new Waiting(List.of(shown), List.of(), Set.of("one"));
+        final PausedException paused =
+                new PausedException("one", java.time.Instant.parse("2026-10-07T16:00:30Z"), "gone");
 
-        final Machine asTheStreamOpened = new Machine("one", dir.resolve("old.sock"));
-
+        final Waiting waited = before.waitedOn("one");
         final Waiting after =
-                before.readOne(
-                        listed,
-                        asTheStreamOpened,
-                        machine -> new Gate(machine.socket()),
-                        FailureLog.NONE);
+                waited.withMachine(
+                        "one",
+                        WaitingReader.read(
+                                List.of(one),
+                                machine -> {
+                                    throw paused;
+                                }));
 
-        assertThat(after.pushes())
-                .extracting(entry -> entry.machine().name() + "/" + entry.push().name())
-                .as("what waits once one is read again, newest first")
-                .containsExactly("one/task-one", "two/other");
-        assertThat(after.silent()).as("who is silent once one answered").isEmpty();
+        assertThat(waited.silent())
+                .extracting(Waiting.Silent::line)
+                .as("while it is waited on")
+                .containsExactly("one is waited on");
+        assertThat(after.pushes()).as("what waits while it is paused").containsExactly(shown);
+        assertThat(after.silent())
+                .extracting(Waiting.Silent::line)
+                .as("while it is paused")
+                .containsExactly(
+                        "⚠ one is paused until "
+                                + PausedException.clock(
+                                        java.time.Instant.parse("2026-10-07T16:01:00Z"))
+                                + ", as it did not answer: gone");
+        assertThat(after.now(shown))
+                .as("what an open review is told")
+                .isEqualTo(new Waiting.Now.Unknown());
     }
 
     private static Waiting.Entry at(Machine machine, String name, String at) {

@@ -12,8 +12,9 @@ You want to know whether an agent has work for you.
 2. It lists every push that waits at the gates of the machines you reach, by project and repository, newest
    first. Each push says how many of its files reach far, such as a workflow or a build file.
 
-A new push also shows up as a notice within seconds. A machine that does not answer is shown as not reached, with
-the reason, never as having nothing waiting.
+A new push also shows up as a notice within seconds. A machine that does not answer is said below the list, with the
+reason, and what it listed last stays, marked. One that gives no answer several times in a row is paused for a minute,
+then asked again by itself; *Read Again* asks it at once. The other machines are read meanwhile.
 
 ## Read a push
 

@@ -2,57 +2,16 @@ package org.fuin.porelo.intellij.gate;
 
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.stream.Collectors;
 import org.fuin.porelo.intellij.gate.Waiting.Entry;
 import org.fuin.porelo.intellij.gate.Waiting.Silent;
 import org.fuin.porelo.intellij.machine.Machine;
-import org.fuin.porelo.intellij.machine.Machines;
 
 /** Reads the waiting pushes and their rankings from the gates of the listed machines. */
 public final class WaitingReader {
 
     private WaitingReader() {}
-
-    /**
-     * Asks every machine the plugin reaches what waits at its gates, as {@link #read(List, Gates)}
-     * does, and says the entries it keeps but does not reach after the machines that did not
-     * answer.
-     *
-     * @param listed The machines, as porelo-connections' list names them.
-     * @param connect Opens a gate to a machine.
-     * @return What waits, and who did not answer or is not reached.
-     */
-    public static Waiting read(Machines.Listed listed, Gates connect) {
-        return read(listed, connect, Waiting.NONE, FailureLog.NONE);
-    }
-
-    /**
-     * Asks every machine the plugin reaches what waits, as {@link #read(Machines.Listed, Gates)}
-     * does, taking how far a push reaches from what was read before where it is the same push at
-     * the same commit.
-     *
-     * @param listed The machines, as porelo-connections' list names them.
-     * @param connect Opens a gate to a machine.
-     * @param before What was read last.
-     * @param failures Notes a machine that did not answer.
-     * @return What waits, and who did not answer or is not reached.
-     */
-    public static Waiting read(
-            Machines.Listed listed, Gates connect, Waiting before, FailureLog failures) {
-        final Waiting read = read(listed.machines(), connect, before, failures);
-        final List<Silent> silent = new ArrayList<>(read.silent());
-        final Set<String> asked = new HashSet<>(read.asked());
-        listed.unreachable()
-                .forEach(
-                        entry -> {
-                            silent.add(new Silent(entry.name(), entry.why()));
-                            asked.add(entry.name());
-                        });
-        return new Waiting(read.pushes(), silent, asked);
-    }
 
     /**
      * Asks every machine what waits at its gates.
@@ -91,6 +50,9 @@ public final class WaitingReader {
             final List<Entry> read;
             try {
                 read = connect.read(machine, what, gate -> atOnceMore(machine, gate, known));
+            } catch (PausedException ex) {
+                silent.add(Silent.paused(machine.name(), ex));
+                continue;
             } catch (RuntimeException ex) {
                 // An interrupted read is no machine that did not answer; it is given up whole.
                 if (Thread.currentThread().isInterrupted()) {
@@ -98,7 +60,9 @@ public final class WaitingReader {
                 }
                 silent.add(
                         new Silent(
-                                machine.name(), "does not answer: " + failures.failed(what, ex)));
+                                machine.name(),
+                                Silent.State.NO_ANSWER,
+                                "does not answer: " + failures.failed(what, ex)));
                 continue;
             }
             pushes.addAll(read);

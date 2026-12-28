@@ -11,18 +11,23 @@ import com.intellij.util.concurrency.AppExecutorUtil;
 import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
-import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 import org.fuin.porelo.intellij.cache.ReviewCache;
 import org.fuin.porelo.intellij.gate.Gate;
+import org.fuin.porelo.intellij.gate.GateException;
 import org.fuin.porelo.intellij.gate.Gates;
 import org.fuin.porelo.intellij.gate.HeldFile;
 import org.fuin.porelo.intellij.gate.HeldItem;
@@ -38,7 +43,8 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Reads what waits at every machine's gates, once a minute times the daemons' polling factor and on
- * demand, whatever project is open or none, and says when something new waits.
+ * demand, whatever project is open or none, and says when something new waits. The machines are
+ * read side by side, so one that is silent delays no other.
  *
  * <p>Each tunnel it raises is kept while it forwards and closed with the IDE; a tunnel that dropped
  * is raised again at the next read.
@@ -57,10 +63,6 @@ public final class PoreloWatch implements Disposable {
      */
     private final Map<String, LimitFactors> factors = new ConcurrentHashMap<>();
 
-    /** The gates the streams hold open, closed with the IDE, which ends their streams. */
-    private final java.util.Set<Gate> streaming =
-            java.util.concurrent.ConcurrentHashMap.newKeySet();
-
     private volatile boolean disposed;
 
     private final Connections connections =
@@ -75,19 +77,33 @@ public final class PoreloWatch implements Disposable {
     static final Logger LOG = Logger.getInstance(PoreloWatch.class);
 
     private final MachineCalls calls =
-            new MachineCalls(this::opened, this::factorsOf, line -> LOG.info(line));
+            new MachineCalls(
+                    this::opened, this::factorsOf, line -> LOG.info(line), this::pauseChanged);
+
+    private final Turns reads = new Turns("Porelo read of ");
 
     private volatile Snapshot last = Snapshot.NONE;
 
-    private final ProjectStreams projectStreams = new ProjectStreams(this, streaming);
+    private final Streams projectStreams =
+            new Streams(this, "projects", machine -> new ProjectStreams(this, machine));
 
-    private final HeldWatch heldWatch = new HeldWatch(this, streaming);
+    private final HeldWatch heldWatch = new HeldWatch(this);
 
     /**
-     * Held while machines are asked and what they said is told, so an older answer is never told
-     * after a newer one; never taken on the event thread.
+     * Held only while an answer is taken into what is shown, never while a machine, git or a
+     * listener is waited for.
      */
-    private final Object reading = new Object();
+    private final Object merging = new Object();
+
+    /** Held while the list of machines is read and what is no longer listed is ended. */
+    private final Object reconciling = new Object();
+
+    /** Tells the listeners and the notices, in the order the answers were taken in. */
+    private final ExecutorService telling =
+            AppExecutorUtil.createBoundedApplicationPoolExecutor("Porelo watch tells", 1);
+
+    /** The machines that answered since they were listed, whose first answer was summed up. */
+    private final Set<String> answered = new HashSet<>();
 
     /** What has been announced, kept across a read in which its machine did not answer. */
     private Waiting seen = Waiting.NONE;
@@ -132,7 +148,7 @@ public final class PoreloWatch implements Disposable {
     // Scheduled anew after each read, so a polling factor read meanwhile sets the next delay.
     private void tick() {
         try {
-            read();
+            readAll();
         } finally {
             next(every(listedFactors()));
         }
@@ -180,8 +196,7 @@ public final class PoreloWatch implements Disposable {
      * @param listed The names of the machines listed now.
      * @return Their factors.
      */
-    static Collection<LimitFactors> ofListed(
-            Map<String, LimitFactors> read, java.util.Set<String> listed) {
+    static Collection<LimitFactors> ofListed(Map<String, LimitFactors> read, Set<String> listed) {
         return read.entrySet().stream()
                 .filter(entry -> listed.contains(entry.getKey()))
                 .map(Map.Entry::getValue)
@@ -193,7 +208,7 @@ public final class PoreloWatch implements Disposable {
         try {
             return ofListed(
                     factors,
-                    machines().read().machines().stream()
+                    listing.get().read().machines().stream()
                             .map(Machine::name)
                             .collect(java.util.stream.Collectors.toSet()));
         } catch (RuntimeException ex) {
@@ -203,7 +218,28 @@ public final class PoreloWatch implements Disposable {
 
     /** Reads again now, in the background. */
     public void readNow() {
-        AppExecutorUtil.getAppExecutorService().execute(this::read);
+        AppExecutorUtil.getAppExecutorService().execute(this::readAll);
+    }
+
+    /** Reads again now, in the background, and asks a machine that is paused once. */
+    public void readAgain() {
+        AppExecutorUtil.getAppExecutorService()
+                .execute(
+                        () -> {
+                            askPausedNow();
+                            readAll();
+                        });
+    }
+
+    // A list that cannot be read is said by the read that follows.
+    private void askPausedNow() {
+        final List<Machine> listed;
+        try {
+            listed = listing.get().read().machines();
+        } catch (RuntimeException ex) {
+            return;
+        }
+        listed.forEach(calls::askNow);
     }
 
     /**
@@ -216,8 +252,8 @@ public final class PoreloWatch implements Disposable {
     }
 
     /**
-     * Tells a listener every new snapshot, on the thread that read it, until the given parent is
-     * disposed.
+     * Tells a listener that something else is shown, with the last snapshot and on a background
+     * thread, until the given parent is disposed.
      *
      * @param listener Gets each snapshot.
      * @param parent Ends the listening when it is disposed.
@@ -248,9 +284,17 @@ public final class PoreloWatch implements Disposable {
         heldWatch.listenHeld(listener, parent);
     }
 
-    /** Reads every listed machine's held items again now, in the background. */
-    public void readHeldNow() {
-        heldWatch.readHeldNow();
+    /**
+     * Reads every listed machine's held items again now, in the background, and asks a machine that
+     * is paused once.
+     */
+    public void readHeldAgain() {
+        AppExecutorUtil.getAppExecutorService()
+                .execute(
+                        () -> {
+                            askPausedNow();
+                            heldWatch.readAll();
+                        });
     }
 
     /**
@@ -263,7 +307,7 @@ public final class PoreloWatch implements Disposable {
      * @param item The item as it was shown.
      * @param decision What is decided.
      * @throws org.fuin.porelo.intellij.gate.ItemRefusedException If the daemon refused it.
-     * @throws org.fuin.porelo.intellij.gate.GateException If the daemon could not be asked.
+     * @throws GateException If the daemon could not be asked.
      * @throws MachinesException If the machine is no longer listed.
      */
     public void decide(String machine, HeldItem item, HeldItem.Decision decision) {
@@ -285,7 +329,7 @@ public final class PoreloWatch implements Disposable {
      * @return The item as the daemon holds it now.
      * @throws org.fuin.porelo.intellij.gate.ItemRefusedException If the daemon refused it; nothing
      *     was changed.
-     * @throws org.fuin.porelo.intellij.gate.GateException If the daemon could not be asked.
+     * @throws GateException If the daemon could not be asked.
      * @throws MachinesException If the machine is no longer listed.
      */
     HeldItem edit(String machine, HeldItem item, String text) {
@@ -305,8 +349,7 @@ public final class PoreloWatch implements Disposable {
      * @param machine The machine that holds the comment, by name.
      * @param item The comment.
      * @return Its file on both sides.
-     * @throws org.fuin.porelo.intellij.gate.GateException If the daemon could not be asked or
-     *     refused.
+     * @throws GateException If the daemon could not be asked or refused.
      * @throws MachinesException If the machine is no longer listed.
      */
     HeldFile heldFile(String machine, HeldItem item) {
@@ -316,8 +359,8 @@ public final class PoreloWatch implements Disposable {
                 gate -> gate.heldFile(item));
     }
 
-    private static Machine listed(String machine, String nothing) {
-        return machines().read().machines().stream()
+    private Machine listed(String machine, String nothing) {
+        return listing.get().read().machines().stream()
                 .filter(one -> one.name().equals(machine))
                 .findFirst()
                 .orElseThrow(
@@ -398,7 +441,7 @@ public final class PoreloWatch implements Disposable {
      *
      * @param machine The machine.
      * @return The gate; the caller closes it.
-     * @throws org.fuin.porelo.intellij.gate.GateException If the daemon answers no limits line.
+     * @throws GateException If the daemon answers no limits line.
      */
     Gate opened(Machine machine) {
         final LimitFactors known = factorsOf(machine);
@@ -416,92 +459,123 @@ public final class PoreloWatch implements Disposable {
         return factors.getOrDefault(machine.name(), LimitFactors.DEFAULT);
     }
 
-    boolean disposed() {
-        return disposed;
-    }
-
     @Override
     public synchronized void dispose() {
         disposed = true;
         if (schedule != null) {
             schedule.cancel(true);
         }
-        streaming.forEach(Gates::closeQuietly);
+        reads.end();
+        projectStreams.end();
+        heldWatch.end();
+        telling.shutdownNow();
         connections.close();
     }
 
-    private void read() {
-        readAnd(
-                before ->
-                        WaitingReader.read(
-                                listing.get().read(), calls, before.waiting(), Failures.LOG));
-        follow();
+    /**
+     * Reads the list of machines, asks each what waits, and follows their streams, so a push is
+     * announced within seconds of its arrival; the minute's read stays for a machine whose stream
+     * is not open.
+     */
+    private void readAll() {
+        // In turn, so an older list never takes the place of a newer one. No machine is asked here.
+        synchronized (reconciling) {
+            final Machines.Listed listed;
+            try {
+                listed = listing.get().read();
+            } catch (RuntimeException ex) {
+                final String why = Failures.LOG.failed("Reading the machines", ex);
+                take(null, before -> before.unlisted(why), false);
+                return;
+            }
+            final List<Machine> machines = listed.machines();
+            calls.only(machines);
+            take(null, before -> before.listed(listed), false);
+            machines.forEach(this::read);
+            heldWatch.follow(machines);
+            projectStreams.only(machines, gone -> {});
+        }
     }
 
     /**
-     * Reads one machine again, keeping what the others said, as porelo-connections' list names it
-     * now, so a stream opened before its configuration went cannot read it.
+     * Reads what waits on one machine again, in the background: at once, or after the read of it
+     * that is under way. Nothing is read for a machine listed no longer, or otherwise by now.
      */
     void read(Machine machine) {
-        readAnd(
-                before ->
-                        before.waiting()
-                                .readOne(listing.get().read(), machine, calls, Failures.LOG));
+        reads.ask(machine.name(), () -> readOne(machine));
     }
 
-    // The event thread takes the watch's own lock to start it, so nothing that may wait, such as a
-    // machine or git, runs under that one.
-    private void readAnd(Function<Snapshot, Waiting> read) {
-        synchronized (reading) {
-            final Snapshot before = last;
-            publish(before, Snapshot.after(before, () -> read.apply(before)));
+    private void readOne(Machine machine) {
+        if (disposed || !last.machines().contains(machine)) {
+            return;
+        }
+        final String name = machine.name();
+        final Waiting read;
+        try (WaitedOn ignored =
+                new WaitedOn(() -> take(machine, before -> before.waitedOn(name), false))) {
+            read = WaitingReader.read(List.of(machine), calls, last.waiting(), Failures.LOG);
+        } catch (GateException ex) {
+            // Interrupted, as the IDE closes.
+            return;
+        }
+        take(machine, before -> before.with(name, read), read.silent().isEmpty());
+    }
+
+    // Both tabs show a pause as it begins, and are read again once it is over.
+    private void pauseChanged(Machine machine) {
+        read(machine);
+        heldWatch.read(machine);
+        final Instant until = calls.pausedUntil(machine);
+        if (until != null) {
+            // A little later than the pause ends, so the read is let through.
+            final long delay = Duration.between(Instant.now(), until).toMillis() + 50;
+            AppExecutorUtil.getAppScheduledExecutorService()
+                    .schedule(() -> read(machine), Math.max(0, delay), TimeUnit.MILLISECONDS);
         }
     }
 
     /**
-     * Follows the stream of projects of every machine listed, so a push is announced within seconds
-     * of its arrival; the minute's read stays for a machine whose stream is not open.
+     * Takes what was read into what is shown and lets it be told.
+     *
+     * @param machine The machine it is of, or {@code null} for the list itself. What one listed no
+     *     longer, or otherwise by now, said is dropped.
+     * @param change What it changes.
+     * @param answers Whether the machine answered.
      */
-    private void follow() {
-        final List<Machine> listed;
-        try {
-            listed = listing.get().read().machines();
-        } catch (RuntimeException ex) {
-            // Already said by the read.
-            return;
-        }
-        final java.util.Set<String> names =
-                listed.stream().map(Machine::name).collect(java.util.stream.Collectors.toSet());
-        heldWatch.forgetUnlisted(names);
-        for (final Machine machine : listed) {
-            heldWatch.follow(machine);
-            projectStreams.follow(machine);
-        }
-    }
-
-    static boolean listed(Machine machine) {
-        try {
-            return machines().read().machines().contains(machine);
-        } catch (RuntimeException ex) {
-            return false;
-        }
-    }
-
-    private void publish(Snapshot before, Snapshot now) {
-        last = now;
-        // Nothing here may end the scheduled reads: a failed notice or listener is logged.
-        try {
-            NewPushNotices.tell(before, now, seen);
-        } catch (RuntimeException ex) {
-            LOG.warn("Cannot tell what is new", ex);
-        }
-        seen = now.waiting().seenAfter(seen);
-        for (final Consumer<Snapshot> listener : listeners) {
-            try {
-                listener.accept(now);
-            } catch (RuntimeException ex) {
-                LOG.warn("A listener of the watch failed", ex);
+    private void take(@Nullable Machine machine, UnaryOperator<Snapshot> change, boolean answers) {
+        synchronized (merging) {
+            final Snapshot before = last;
+            if (machine != null && !before.machines().contains(machine)) {
+                return;
             }
+            final Snapshot now = change.apply(before);
+            last = now;
+            final Waiting waiting = now.waiting();
+            answered.retainAll(waiting.asked());
+            final boolean first = answers && machine != null && answered.add(machine.name());
+            final List<Waiting.Entry> fresh = waiting.newSince(seen);
+            seen = waiting.seenAfter(seen);
+            if (disposed || !now.differs(before)) {
+                return;
+            }
+            telling.execute(
+                    () -> {
+                        if (first && machine != null) {
+                            quietly(() -> NewPushNotices.first(machine.name(), fresh.size()));
+                        } else {
+                            quietly(() -> NewPushNotices.tell(fresh));
+                        }
+                        listeners.forEach(listener -> quietly(() -> listener.accept(last)));
+                    });
+        }
+    }
+
+    // One that fails must not keep the others from being told.
+    private static void quietly(Runnable tell) {
+        try {
+            tell.run();
+        } catch (RuntimeException ex) {
+            LOG.warn("Telling what waits failed", ex);
         }
     }
 

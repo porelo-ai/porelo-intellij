@@ -61,6 +61,19 @@ final class WaitingTree extends SimpleToolWindowPanel {
     private static final String BY_MACHINE = "org.fuin.porelo.groupByMachine";
 
     WaitingTree(Project project, Disposable parent) {
+        this(project);
+        final PoreloWatch watch = PoreloWatch.get();
+        watch.listen(
+                // What stands when it is shown: a snapshot told earlier may be older by then.
+                ignored ->
+                        ApplicationManager.getApplication().invokeLater(() -> show(watch.last())),
+                parent);
+        show(watch.last());
+        watch.start();
+    }
+
+    // For the tests, which must not read the real machines of the computer they run on.
+    WaitingTree(Project project) {
         super(true, true);
         this.project = project;
         UiNames.WAITING.on(this);
@@ -94,12 +107,7 @@ final class WaitingTree extends SimpleToolWindowPanel {
         content.add(state, BorderLayout.SOUTH);
         setContent(content);
         setToolbar(toolbar());
-        final PoreloWatch watch = PoreloWatch.get();
-        watch.listen(
-                snapshot -> ApplicationManager.getApplication().invokeLater(() -> show(snapshot)),
-                parent);
-        show(watch.last());
-        watch.start();
+        show(Snapshot.NONE);
     }
 
     private JComponent toolbar() {
@@ -112,7 +120,7 @@ final class WaitingTree extends SimpleToolWindowPanel {
                         AllIcons.Actions.Refresh) {
                     @Override
                     public void actionPerformed(AnActionEvent event) {
-                        PoreloWatch.get().readNow();
+                        PoreloWatch.get().readAgain();
                     }
 
                     @Override
@@ -158,8 +166,8 @@ final class WaitingTree extends SimpleToolWindowPanel {
 
     private static Waiting.@Nullable Entry push(TreePath path) {
         return path.getLastPathComponent() instanceof DefaultMutableTreeNode node
-                        && node.getUserObject() instanceof Waiting.Entry entry
-                ? entry
+                        && node.getUserObject() instanceof Row row
+                ? row.entry()
                 : null;
     }
 
@@ -167,17 +175,20 @@ final class WaitingTree extends SimpleToolWindowPanel {
         return PropertiesComponent.getInstance().getBoolean(BY_MACHINE, false);
     }
 
-    private void show(Snapshot snapshot) {
+    // Package-private for the test that builds the tab with a machine paused.
+    void show(Snapshot snapshot) {
         shown = snapshot;
         root.removeAllChildren();
         if (byMachine()) {
             for (final Waiting.MachineGroup machine : snapshot.waiting().byMachine()) {
                 final DefaultMutableTreeNode node = new DefaultMutableTreeNode(machine);
-                machine.groups().forEach(group -> node.add(groupNode(group)));
+                machine.groups().forEach(group -> node.add(groupNode(snapshot.waiting(), group)));
                 root.add(node);
             }
         } else {
-            snapshot.waiting().groups().forEach(group -> root.add(groupNode(group)));
+            snapshot.waiting()
+                    .groups()
+                    .forEach(group -> root.add(groupNode(snapshot.waiting(), group)));
         }
         model.reload();
         TreeUtil.expandAll(tree);
@@ -187,18 +198,29 @@ final class WaitingTree extends SimpleToolWindowPanel {
         } else if (snapshot.unreadable() != null) {
             said.add("The machines cannot be read: " + snapshot.unreadable());
         }
-        snapshot.waiting().silent().stream()
-                .map(silent -> "⚠ " + silent.machine() + " " + silent.why())
-                .forEach(said::add);
+        snapshot.waiting().silent().stream().map(Waiting.Silent::line).forEach(said::add);
         state.setText(String.join("\n", said));
         state.setVisible(!said.isEmpty());
     }
 
-    private static DefaultMutableTreeNode groupNode(Waiting.Group group) {
+    private static DefaultMutableTreeNode groupNode(Waiting waiting, Waiting.Group group) {
         final DefaultMutableTreeNode node = new DefaultMutableTreeNode(group);
-        group.pushes().forEach(entry -> node.add(new DefaultMutableTreeNode(entry)));
+        group.pushes()
+                .forEach(
+                        entry ->
+                                node.add(
+                                        new DefaultMutableTreeNode(
+                                                new Row(entry, waiting.stale(entry)))));
         return node;
     }
+
+    /**
+     * One push as the tree holds it.
+     *
+     * @param entry The push.
+     * @param stale What its machine does instead of answering, or {@code null}.
+     */
+    private record Row(Waiting.Entry entry, @Nullable String stale) {}
 
     /** A group as its label and count, a push as its task, change, age and far-reaching files. */
     private static final class Renderer extends ColoredTreeCellRenderer {
@@ -230,11 +252,15 @@ final class WaitingTree extends SimpleToolWindowPanel {
                 setIcon(AllIcons.Nodes.Module);
                 append(group.label(), SimpleTextAttributes.REGULAR_BOLD_ATTRIBUTES);
                 append("  " + group.pushes().size(), SimpleTextAttributes.GRAYED_ATTRIBUTES);
-            } else if (node.getUserObject() instanceof Waiting.Entry entry) {
+            } else if (node.getUserObject() instanceof Row push) {
+                final Waiting.Entry entry = push.entry();
                 setIcon(AllIcons.Vcs.Branch);
                 append(entry.push().name(), SimpleTextAttributes.REGULAR_ATTRIBUTES);
                 append("  " + entry.push().subject(), SimpleTextAttributes.REGULAR_ATTRIBUTES);
                 append("  " + entry.push().waiting(), SimpleTextAttributes.GRAYED_ATTRIBUTES);
+                if (push.stale() != null) {
+                    append("  " + push.stale(), SimpleTextAttributes.GRAYED_ITALIC_ATTRIBUTES);
+                }
                 if (entry.farReaching() > 0) {
                     append("  ⚠ " + entry.farReaching(), SimpleTextAttributes.ERROR_ATTRIBUTES);
                     setToolTipText(

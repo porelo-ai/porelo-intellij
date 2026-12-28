@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import org.fuin.porelo.intellij.gate.HeldItem;
 import org.fuin.porelo.intellij.gate.HeldList;
+import org.fuin.porelo.intellij.gate.Waiting;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -112,7 +113,16 @@ class HeldTest {
         final Held silent = read.unreadable("m", "nothing answers");
 
         assertThat(silent.items()).as("the items kept").isEqualTo(Map.of("m", List.of(one)));
-        assertThat(silent.unreadable()).as("why").isEqualTo(Map.of("m", "nothing answers"));
+        assertThat(silent.unreadable())
+                .as("why")
+                .isEqualTo(
+                        Map.of(
+                                "m",
+                                new Waiting.Silent(
+                                        "m", Waiting.Silent.State.NO_ANSWER, "nothing answers")));
+        assertThat(silent.unreadable().values().stream().map(Held::said))
+                .as("the line that says it")
+                .containsExactly("⚠ The items held on m cannot be read: nothing answers");
         assertThat(silent.with("m", new HeldList(List.of(), List.of())).unreadable())
                 .as("why, after the next read")
                 .isEmpty();

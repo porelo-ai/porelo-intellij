@@ -52,7 +52,7 @@ machine's daemon answers them once per connection.
 | `services` | how long an answer from the daemon may take (30 seconds; an approval or rejection 10 minutes times the larger of `services` and `machines`, since the daemon then pushes to the forge) and how long a fetch may take |
 | `machines` | how long a tunnel, relay or WSL bridge may take to start and to end |
 | `polling` | how often every machine is read |
-| `retries` | how often a read that got no answer is tried again and the waits between, and the wait before a stream that ended is opened again |
+| `retries` | how often a read that got no answer is tried again and the waits between, the wait before a stream that ended is opened again, and how long a machine that does not answer is paused |
 
 - **Before the daemon can be asked:** a tunnel, relay or bridge starts, and its first answer is waited on, with the
   factors last read from that machine, or all four at 1.0 before the first. One kept open keeps those until it
@@ -60,6 +60,8 @@ machine's daemon answers them once per connection.
 - **Across machines:** every machine is read as seldom as the largest `polling` factor among the listed machines
   asks. A fetch into your own repository, which comes from no one machine, waits by their largest `services`
   factor.
+- **A machine that gives no answer to five calls in a row** is paused for a minute: nothing is sent to it, a decision
+  included, then one call; its answer ends the pause. A refusal is an answer and never pauses a machine.
 - **A daemon that answers no limits line** naming all four factors is not read.
 
 ## Names for end-to-end tests

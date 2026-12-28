@@ -3,6 +3,7 @@ package org.fuin.porelo.intellij.ide;
 import com.intellij.openapi.diagnostic.Logger;
 import org.fuin.porelo.intellij.gate.Causes;
 import org.fuin.porelo.intellij.gate.FailureLog;
+import org.fuin.porelo.intellij.gate.PausedException;
 
 /** Writes what a person is told of a failed call outside the plugin into idea.log as well. */
 final class Failures {
@@ -23,6 +24,10 @@ final class Failures {
      */
     static String logged(Logger log, String what, RuntimeException failure) {
         final String words = Causes.words(failure);
+        if (failure instanceof PausedException) {
+            // Nothing was tried, and the pause has its own line.
+            return words;
+        }
         log.warn(what + " failed: " + line(words));
         return words;
     }

@@ -109,7 +109,7 @@ class RelayTest {
                 Gate gate = new Gate(relay.socket())) {
             assertThat(relay.socket())
                     .as("the plugin's end")
-                    .isEqualTo(dir.resolve("porelo-intellij-build-1.sock"));
+                    .isEqualTo(Tunnel.socketFor(dir, build1));
             assertThat(gate.projects())
                     .extracting(Project::name)
                     .as("the projects read over ssh")
@@ -135,7 +135,7 @@ class RelayTest {
                 .as("what ssh was given, in turn: the probe and the gate's connection")
                 .containsExactlyElementsOf(
                         java.util.stream.Stream.concat(once.stream(), once.stream()).toList());
-        assertThat(dir.resolve("porelo-intellij-build-1.sock"))
+        assertThat(Tunnel.socketFor(dir, build1))
                 .as("the socket once the relay is closed")
                 .doesNotExist();
     }

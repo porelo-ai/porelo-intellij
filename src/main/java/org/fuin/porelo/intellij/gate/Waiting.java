@@ -62,9 +62,12 @@ public record Waiting(List<Entry> pushes, List<Silent> silent, Set<String> asked
     public Waiting seenAfter(Waiting before) {
         final java.util.Set<String> silentNow = new java.util.HashSet<>();
         silent.forEach(machine -> silentNow.add(machine.machine()));
+        final java.util.Set<String> known = new java.util.HashSet<>();
+        pushes.forEach(entry -> known.add(entry.key()));
         final List<Entry> seen = new ArrayList<>(pushes);
         before.pushes().stream()
                 .filter(entry -> silentNow.contains(entry.machine().name()))
+                .filter(entry -> known.add(entry.key()))
                 .forEach(seen::add);
         return new Waiting(seen, silent, asked);
     }
@@ -95,56 +98,104 @@ public record Waiting(List<Entry> pushes, List<Silent> silent, Set<String> asked
     }
 
     /**
-     * Returns what waits once one machine was read again: its pushes and its silence replaced by
-     * what that read says, everything of the other machines as it was.
+     * Returns what waits once one machine was read again: what that read says of it, and everything
+     * of the other machines as it was. A machine that gave no answer keeps the pushes it answered
+     * last, beside the word that it is silent.
      *
      * @param machine The machine's name.
      * @param read What reading that machine alone said.
      * @return What waits now, newest first.
      */
     public Waiting withMachine(String machine, Waiting read) {
+        final boolean kept =
+                read.silent().stream().anyMatch(silence -> silence.machine().equals(machine));
         final List<Entry> merged = new ArrayList<>();
         pushes.stream()
-                .filter(entry -> !entry.machine().name().equals(machine))
+                .filter(entry -> kept || !entry.machine().name().equals(machine))
                 .forEach(merged::add);
         merged.addAll(read.pushes());
         merged.sort(Comparator.comparing((Entry entry) -> entry.push().at()).reversed());
         final List<Silent> quiet = new ArrayList<>();
-        silent.stream().filter(one -> !one.machine().equals(machine)).forEach(quiet::add);
+        // An entry the list itself rules out stays, whatever its namesake answers.
+        silent.stream()
+                .filter(
+                        one ->
+                                one.state() == Silent.State.UNREACHED
+                                        || !one.machine().equals(machine))
+                .forEach(quiet::add);
         quiet.addAll(read.silent());
-        // A machine taken out of the list was not asked, so it is taken out here too.
         final Set<String> machines = new java.util.HashSet<>(asked);
-        machines.remove(machine);
         machines.addAll(read.asked());
         return new Waiting(merged, quiet, machines);
     }
 
     /**
-     * Returns what waits once one machine was read again, as porelo-connections' list names the
-     * machines now: a machine it no longer reaches - its ssh configuration gone, say - is not
-     * connected to, though a connection made before may still stand, and keeps why.
+     * Returns this with the machine waited on, as a read of it takes long.
+     *
+     * @param machine The machine's name.
+     * @return What waits now.
+     */
+    public Waiting waitedOn(String machine) {
+        return withMachine(
+                machine,
+                new Waiting(List.of(), List.of(Silent.waitedOn(machine)), Set.of(machine)));
+    }
+
+    /**
+     * Returns what is known of the machines listed now: nothing of one taken out of the list or
+     * listed otherwise since, and of each the list names but the plugin does not reach, why.
      *
      * @param listed The machines, as porelo-connections' list names them now.
-     * @param machine The machine to read again.
-     * @param connect Opens a gate to a machine.
-     * @param failures Notes the machine when it did not answer.
-     * @return What waits now, newest first.
+     * @return What waits on them.
      */
-    public Waiting readOne(
-            Machines.Listed listed, Machine machine, Gates connect, FailureLog failures) {
-        final String name = machine.name();
-        final List<Machine> now =
-                listed.machines().stream().filter(one -> one.name().equals(name)).toList();
-        if (!now.isEmpty()) {
-            return withMachine(name, WaitingReader.read(now, connect, this, failures));
+    public Waiting listed(Machines.Listed listed) {
+        final Set<String> names =
+                listed.machines().stream()
+                        .map(Machine::name)
+                        .collect(java.util.stream.Collectors.toSet());
+        final List<Silent> quiet = new ArrayList<>();
+        silent.stream()
+                .filter(one -> one.state() != Silent.State.UNREACHED)
+                .filter(one -> names.contains(one.machine()))
+                .forEach(quiet::add);
+        final Set<String> machines = new java.util.HashSet<>(asked);
+        machines.retainAll(names);
+        for (final Machines.Unreachable entry : listed.unreachable()) {
+            quiet.add(new Silent(entry.name(), Silent.State.UNREACHED, entry.why()));
+            machines.add(entry.name());
         }
-        final List<Silent> why =
-                listed.unreachable().stream()
-                        .filter(entry -> entry.name().equals(name))
-                        .map(entry -> new Silent(entry.name(), entry.why()))
-                        .toList();
-        return withMachine(
-                name, new Waiting(List.of(), why, why.isEmpty() ? Set.of() : Set.of(name)));
+        return new Waiting(
+                pushes.stream()
+                        .filter(entry -> listed.machines().contains(entry.machine()))
+                        .toList(),
+                quiet,
+                machines);
+    }
+
+    /**
+     * Returns what a push's row says of its machine, whose last answer it is from.
+     *
+     * @param entry A push that waits.
+     * @return Words that name the machine, or {@code null} when it answers or is only waited on.
+     */
+    public @Nullable String stale(Entry entry) {
+        final String machine = entry.machine().name();
+        for (final Silent one : silent) {
+            if (one.machine().equals(machine)) {
+                switch (one.state()) {
+                    case NO_ANSWER -> {
+                        return machine + " does not answer";
+                    }
+                    case PAUSED -> {
+                        return machine + " is paused";
+                    }
+                    case WAITED_ON, UNREACHED -> {
+                        // Its pushes may be as they were.
+                    }
+                }
+            }
+        }
+        return null;
     }
 
     /**
@@ -415,8 +466,53 @@ public record Waiting(List<Entry> pushes, List<Silent> silent, Set<String> asked
      * A machine that did not answer, or that the plugin does not reach.
      *
      * @param machine What the person calls it.
+     * @param state What is the matter with it.
      * @param why A clause that follows its name: what failed, in the words of whatever failed, or
      *     why it is not reached.
      */
-    public record Silent(String machine, String why) {}
+    public record Silent(String machine, State state, String why) {
+
+        /** What is the matter with a machine that did not answer. */
+        public enum State {
+            /** Its last read failed. */
+            NO_ANSWER,
+            /** A read of it takes long. */
+            WAITED_ON,
+            /** It failed several times in a row and is not asked until a time. */
+            PAUSED,
+            /** The list names it in a way the plugin does not reach. */
+            UNREACHED
+        }
+
+        /**
+         * Says that a read of a machine takes long.
+         *
+         * @param machine What the person calls it.
+         * @return It.
+         */
+        public static Silent waitedOn(String machine) {
+            return new Silent(machine, State.WAITED_ON, "is waited on");
+        }
+
+        /**
+         * Says until when a machine is not asked.
+         *
+         * @param machine What the person calls it.
+         * @param paused The refusal to ask it.
+         * @return It.
+         */
+        public static Silent paused(String machine, PausedException paused) {
+            return new Silent(machine, State.PAUSED, paused.clause());
+        }
+
+        /**
+         * Returns the line that says it below a list.
+         *
+         * @return The machine and what is the matter, marked as a warning unless it is only waited
+         *     on.
+         */
+        public String line() {
+            return (state == State.WAITED_ON ? "" : "⚠ ") + machine + " " + why;
+        }
+    }
 }

@@ -8,6 +8,7 @@ import java.util.Set;
 import org.fuin.porelo.intellij.gate.PendingPush;
 import org.fuin.porelo.intellij.gate.Waiting;
 import org.fuin.porelo.intellij.machine.Machine;
+import org.fuin.porelo.intellij.machine.Machines;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -16,22 +17,21 @@ import org.junit.jupiter.api.io.TempDir;
 class SnapshotTest {
 
     @Test
-    @DisplayName(
-            "A read that fails in any way is said and the last list kept, so the watch never stops reading without a word")
+    @DisplayName("A list of machines that cannot be read is said, and what was read last is kept")
     void aReadThatFailsIsSaid() {
         final Snapshot before =
                 new Snapshot(
                         new Waiting(
-                                List.of(), List.of(new Waiting.Silent("m", "why")), Set.of("m")),
+                                List.of(),
+                                List.of(
+                                        new Waiting.Silent(
+                                                "m", Waiting.Silent.State.NO_ANSWER, "why")),
+                                Set.of("m")),
                         null,
-                        null);
+                        null,
+                        Set.of());
 
-        final Snapshot after =
-                Snapshot.after(
-                        before,
-                        () -> {
-                            throw new IllegalStateException("boom");
-                        });
+        final Snapshot after = before.unlisted("boom");
 
         assertThat(after.unreadable()).as("why nothing was read").contains("boom");
         assertThat(after.waiting()).as("what is shown meanwhile").isEqualTo(before.waiting());
@@ -50,17 +50,23 @@ class SnapshotTest {
                         new PendingPush("push", "c", "s", "w", "at", "f", null),
                         0);
         final Snapshot read =
-                Snapshot.after(Snapshot.NONE, () -> new Waiting(List.of(), List.of(), Set.of("m")));
-        final Snapshot failed =
-                Snapshot.after(
-                        read,
-                        () -> {
-                            throw new IllegalStateException("boom");
-                        });
+                Snapshot.NONE
+                        .listed(new Machines.Listed(List.of(shown.machine()), List.of()))
+                        .with("m", new Waiting(List.of(), List.of(), Set.of("m")));
+        final Snapshot failed = read.unlisted("boom");
 
         assertThat(read.now(shown))
                 .as("read, and it waits no more")
                 .isEqualTo(new Waiting.Now.Gone());
+        assertThat(
+                        read.listed(
+                                        new Machines.Listed(
+                                                List.of(new Machine("m", dir.resolve("new.sock"))),
+                                                List.of()))
+                                .with("m", new Waiting(List.of(), List.of(), Set.of("m")))
+                                .now(shown))
+                .as("another machine listed under its name")
+                .isEqualTo(new Waiting.Now.Unknown());
         assertThat(Snapshot.NONE.now(shown))
                 .as("nothing read yet")
                 .isEqualTo(new Waiting.Now.Unknown());

@@ -152,7 +152,7 @@ class HeldEditTest {
             "A refresh that could not read the machine or the task keeps the edit, since the item"
                     + " may still be held")
     void anUnreadableRefreshKeepsTheEdit() {
-        assertThat(edit.after(new Held(Map.of(), Map.of("m", "gone"), Map.of(), Map.of())))
+        assertThat(edit.after(Held.NONE.unreadable("m", "gone")))
                 .as("the machine does not answer")
                 .isEqualTo(new HeldEdit.GoesOn(null));
         assertThat(edit.after(new Held(Map.of(), Map.of(), Map.of(), Map.of("m", List.of("a")))))

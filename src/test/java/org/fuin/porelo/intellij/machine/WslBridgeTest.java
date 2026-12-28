@@ -120,7 +120,7 @@ class WslBridgeTest {
                 Gate gate = new Gate(bridge.socket())) {
             assertThat(bridge.socket())
                     .as("the plugin's end")
-                    .isEqualTo(dir.resolve("porelo-intellij-Ubuntu-on-Windows.sock"));
+                    .isEqualTo(Tunnel.socketFor(dir, UBUNTU));
             assertThat(gate.projects())
                     .extracting(Project::name)
                     .as("the projects read through wsl.exe")
@@ -133,7 +133,7 @@ class WslBridgeTest {
                 .containsExactly(
                         "-l", "-v", "-d", "Ubuntu", "--exec", "porelo", "daemon", "connect", "-d",
                         "Ubuntu", "--exec", "porelo", "daemon", "connect");
-        assertThat(dir.resolve("porelo-intellij-Ubuntu-on-Windows.sock"))
+        assertThat(Tunnel.socketFor(dir, UBUNTU))
                 .as("the socket once the bridge is closed")
                 .doesNotExist();
     }
@@ -230,9 +230,7 @@ class WslBridgeTest {
                         "Porelo's daemon in 'Ubuntu on Windows' does not answer through -d Ubuntu --exec"
                                 + " porelo daemon connect (exit code 69): porelo: no daemon answers at "
                                 + dir.resolve("nothing-here.sock"));
-        assertThat(dir.resolve("porelo-intellij-Ubuntu-on-Windows.sock"))
-                .as("the plugin's end")
-                .doesNotExist();
+        assertThat(Tunnel.socketFor(dir, UBUNTU)).as("the plugin's end").doesNotExist();
     }
 
     @Test

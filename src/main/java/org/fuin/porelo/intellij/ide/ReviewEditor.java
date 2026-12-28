@@ -153,11 +153,13 @@ final class ReviewEditor extends UserDataHolderBase implements FileEditor {
         component.add(top, BorderLayout.NORTH);
         component.add(split, BorderLayout.CENTER);
         showSelected();
-        final Consumer<Snapshot> follow =
-                snapshot ->
-                        ApplicationManager.getApplication()
-                                .invokeLater(() -> mark(snapshot.now(entry)), ignored -> disposed);
         final PoreloWatch watch = PoreloWatch.get();
+        // What stands when it is marked: a snapshot told earlier may be older by then.
+        final Consumer<Snapshot> follow =
+                told ->
+                        ApplicationManager.getApplication()
+                                .invokeLater(
+                                        () -> mark(watch.last().now(entry)), ignored -> disposed);
         watch.listen(follow, this);
         // What the watch read while the review was read, or before a split of a marked tab: marked
         // here,

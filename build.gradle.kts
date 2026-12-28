@@ -68,10 +68,11 @@ repositories {
 }
 
 // The tests that start a headless IDE, apart from the unit tests: the platform's test framework on the unit tests'
-// class path counts the JDK's own threads as leaked.
+// class path counts the JDK's own threads as leaked. They share the unit tests' helpers.
 val ideTest: SourceSet = sourceSets.create("ideTest") {
-    compileClasspath += sourceSets.main.get().output + configurations.testCompileClasspath.get()
-    runtimeClasspath += sourceSets.main.get().output
+    compileClasspath += sourceSets.main.get().output + sourceSets.test.get().output +
+        configurations.testCompileClasspath.get()
+    runtimeClasspath += sourceSets.main.get().output + sourceSets.test.get().output
 }
 configurations[ideTest.implementationConfigurationName].extendsFrom(configurations.testImplementation.get())
 configurations[ideTest.runtimeOnlyConfigurationName].extendsFrom(configurations.testRuntimeOnly.get())
@@ -81,7 +82,9 @@ configurations[ideTest.runtimeOnlyConfigurationName].extendsFrom(configurations.
 val liveTest: SourceSet = sourceSets.create("liveTest") {
     compileClasspath += sourceSets.main.get().output + sourceSets.test.get().output +
         configurations.testCompileClasspath.get()
-    runtimeClasspath += sourceSets.main.get().output + sourceSets.test.get().output
+    // The IDE's own classes too, which the test of the whole watch runs without an IDE.
+    runtimeClasspath += sourceSets.main.get().output + sourceSets.test.get().output +
+        configurations.testCompileClasspath.get()
 }
 configurations[liveTest.implementationConfigurationName].extendsFrom(configurations.testImplementation.get())
 configurations[liveTest.runtimeOnlyConfigurationName].extendsFrom(configurations.testRuntimeOnly.get())

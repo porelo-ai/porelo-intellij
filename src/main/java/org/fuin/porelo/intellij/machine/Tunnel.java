@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 import org.fuin.porelo.wire.LimitFactors;
 
 /**
@@ -87,12 +88,21 @@ public final class Tunnel implements AutoCloseable {
      *
      * @param runtimeDirectory The person's runtime directory.
      * @param machine The machine.
-     * @return {@code <runtime>/porelo-intellij-<name>.sock}, the name with every character but
-     *     letters, digits, {@code _} and {@code -} made {@code -}.
+     * @return {@code <runtime>/porelo-intellij-<name>-<which>.sock}, the name with every character
+     *     but letters, digits, {@code _} and {@code -} made {@code -}. It differs for another
+     *     machine under the same name, so a call that got the path before the list changed never
+     *     reaches that one with its decision.
      */
     public static Path socketFor(Path runtimeDirectory, Machine machine) {
         return runtimeDirectory.resolve(
-                "porelo-intellij-" + machine.name().replaceAll("[^A-Za-z0-9_-]", "-") + ".sock");
+                "porelo-intellij-"
+                        + machine.name().replaceAll("[^A-Za-z0-9_-]", "-")
+                        + "-"
+                        + UUID.nameUUIDFromBytes(
+                                        machine.toString().getBytes(StandardCharsets.UTF_8))
+                                .toString()
+                                .substring(0, 8)
+                        + ".sock");
     }
 
     /**

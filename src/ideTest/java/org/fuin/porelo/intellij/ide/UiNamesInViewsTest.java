@@ -92,8 +92,8 @@ class UiNamesInViewsTest {
                     0);
 
     /**
-     * The tabs start the IDE's one watch, whose reads run on virtual threads: the JDK's scheduler
-     * threads stay for the JVM's life, as they would in the IDE.
+     * What the views read runs on virtual threads: the JDK's scheduler threads stay for the JVM's
+     * life, as they would in the IDE.
      */
     @BeforeAll
     static void virtualThreadsStay() {
@@ -111,7 +111,7 @@ class UiNamesInViewsTest {
                 () -> {
                     final CheckedDisposable parent = Disposer.newCheckedDisposable("waiting");
                     try {
-                        final WaitingTree tab = new WaitingTree(PROJECT.get(), parent);
+                        final WaitingTree tab = new WaitingTree(PROJECT.get());
                         showToolbars(tab, UiNames.WAITING_READ_AGAIN, UiNames.WAITING_BY_MACHINE);
 
                         assertNames(UiNames.View.WAITING, List.of(names(tab)));
@@ -559,7 +559,7 @@ class UiNamesInViewsTest {
                         // one.
                         final Content waiting =
                                 ContentFactory.getInstance().createContent(null, "Held", false);
-                        waiting.setComponent(new WaitingTree(project, parent));
+                        waiting.setComponent(new WaitingTree(project));
                         tabs.addContent(waiting);
                         final Content held =
                                 ContentFactory.getInstance().createContent(null, "Waiting", false);

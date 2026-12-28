@@ -15,6 +15,9 @@ description: porelo-intellij's test tasks: documents, live tests against a real 
   and `PORELO_LIVE_SSH_CONFIG`, `PORELO_LIVE_FILES` for a push of more files than one message holds,
   `PORELO_LIVE_LIMITS` for the limits line the daemon's `config.yml` gives (a push that large may need
   `services` above 1.0 on a slow machine),
+  `PORELO_LIVE_SECOND_HOST` and `PORELO_LIVE_SECOND_SOCKET` for a second machine, a host of the same ssh
+  configuration, whose daemon the test stops and starts, `PORELO_LIVE_CUT_TASK` for a task whose push is approved over
+  a connection that is cut (it may be forwarded, so it is set up anew for each run),
   `PORELO_LIVE_FREE_BRANCH` for the taken-branch test, `PORELO_LIVE_SOURCES_TASK` for a task first started from two
   addresses (the test releases its push, so it is set up anew for each run), `PORELO_LIVE_CHECKOUT` and
   `PORELO_LIVE_CHECKOUT_TASK` for a task started in a checkout whose origin is a bare repository beside it (the test

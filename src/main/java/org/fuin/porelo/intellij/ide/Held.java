@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.TreeMap;
 import org.fuin.porelo.intellij.gate.HeldItem;
 import org.fuin.porelo.intellij.gate.HeldList;
+import org.fuin.porelo.intellij.gate.Waiting;
 
 /**
  * The items every machine's tasks hold for the owner account's decision, as last read, the machines
@@ -14,13 +15,14 @@ import org.fuin.porelo.intellij.gate.HeldList;
  * said, never shown as holding nothing.
  *
  * @param items Each machine's held items, by machine name.
- * @param unreadable Why a machine's items could not be read, by machine name.
+ * @param unreadable The machines whose items could not be read, by name; of one that gave no answer
+ *     the reason holds the failure's words alone.
  * @param unknown The tasks whose count of held items is unknown, by machine name.
  * @param journals The tasks whose held items could not be read, by machine name.
  */
 public record Held(
         Map<String, List<HeldItem>> items,
-        Map<String, String> unreadable,
+        Map<String, Waiting.Silent> unreadable,
         Map<String, List<String>> unknown,
         Map<String, List<String>> journals) {
 
@@ -118,7 +120,7 @@ public record Held(
      */
     Held with(String machine, HeldList read) {
         final Map<String, List<HeldItem>> now = new LinkedHashMap<>(items);
-        final Map<String, String> why = new LinkedHashMap<>(unreadable);
+        final Map<String, Waiting.Silent> why = new LinkedHashMap<>(unreadable);
         final Map<String, List<String>> tasks = new LinkedHashMap<>(journals);
         now.put(machine, read.items());
         why.remove(machine);
@@ -159,8 +161,30 @@ public record Held(
      * @return The new state.
      */
     Held unreadable(String machine, String reason) {
-        final Map<String, String> why = new LinkedHashMap<>(unreadable);
-        why.put(machine, reason);
+        return silent(new Waiting.Silent(machine, Waiting.Silent.State.NO_ANSWER, reason));
+    }
+
+    /**
+     * Returns the line that says why a machine's items are old or missing.
+     *
+     * @param silent The machine and what is the matter with it.
+     * @return For one waited on or paused, the words the list of waiting pushes says too.
+     */
+    static String said(Waiting.Silent silent) {
+        return silent.state() == Waiting.Silent.State.NO_ANSWER
+                ? "⚠ The items held on " + silent.machine() + " cannot be read: " + silent.why()
+                : silent.line();
+    }
+
+    /**
+     * Returns this with one machine waited on, paused or silent; what was read before is kept.
+     *
+     * @param machine The machine and what is the matter with it.
+     * @return The new state.
+     */
+    Held silent(Waiting.Silent machine) {
+        final Map<String, Waiting.Silent> why = new LinkedHashMap<>(unreadable);
+        why.put(machine.machine(), machine);
         return new Held(items, why, unknown, journals);
     }
 
@@ -172,7 +196,7 @@ public record Held(
      */
     Held without(String machine) {
         final Map<String, List<HeldItem>> now = new LinkedHashMap<>(items);
-        final Map<String, String> why = new LinkedHashMap<>(unreadable);
+        final Map<String, Waiting.Silent> why = new LinkedHashMap<>(unreadable);
         final Map<String, List<String>> tasks = new LinkedHashMap<>(unknown);
         final Map<String, List<String>> unread = new LinkedHashMap<>(journals);
         now.remove(machine);
