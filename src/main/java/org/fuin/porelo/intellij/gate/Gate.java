@@ -270,6 +270,20 @@ public final class Gate implements AutoCloseable {
         return replies.editItem(item, text);
     }
 
+    /**
+     * Reads the file a held comment stands on, whole on both sides of the change it was written
+     * for.
+     *
+     * @param item The comment.
+     * @return The file.
+     * @throws IllegalArgumentException If the item names no lines, as a reply; nothing is asked.
+     * @throws ItemRefusedException If the daemon does not hold the item any more.
+     * @throws GateException If the daemon answered another commit, or what is no file.
+     */
+    public HeldFile heldFile(HeldItem item) {
+        return replies.heldFile(item);
+    }
+
     @Override
     public void close() {
         transport.close();

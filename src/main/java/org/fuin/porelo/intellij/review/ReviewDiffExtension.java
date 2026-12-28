@@ -11,13 +11,15 @@ import com.intellij.openapi.Disposable;
 import com.intellij.openapi.util.Disposer;
 import java.util.concurrent.atomic.AtomicBoolean;
 import kotlin.Unit;
+import kotlinx.coroutines.CoroutineScope;
 import kotlinx.coroutines.Job;
 import kotlinx.coroutines.JobKt;
 import org.jspecify.annotations.Nullable;
 
 /**
  * Lets comment threads into a diff viewer only when its request carries a {@link ReviewContext} and
- * its {@link Threads}: every other diff in the IDE is left as it is.
+ * its {@link Threads}, and marks only when it carries {@link Marks}: every other diff in the IDE is
+ * left as it is.
  */
 public final class ReviewDiffExtension extends DiffExtension {
 
@@ -29,6 +31,52 @@ public final class ReviewDiffExtension extends DiffExtension {
         if (review != null && threads != null && viewer instanceof DiffViewerBase base) {
             attach(base, review, threads);
         }
+        final @Nullable Marks marks = request.getUserData(Marks.KEY);
+        if (marks != null && viewer instanceof DiffViewerBase base) {
+            attach(base, marks);
+        }
+    }
+
+    /** Shows marks in every editor of a viewer until the viewer is disposed. */
+    private static Job attach(DiffViewerBase viewer, Marks marks) {
+        return Coroutines.runUntilDisposed(
+                viewer,
+                (scope, resume) ->
+                        DiffViewerUtilKt.showCodeReview(
+                                viewer,
+                                (editorScope, editor, side, toEditor, fromEditor, toUnified) -> {
+                                    final MarksModel model = new MarksModel(editor, toEditor);
+                                    final Runnable unfollow = marks.follow(model::show);
+                                    final Disposable stop =
+                                            once(
+                                                    () -> {
+                                                        unfollow.run();
+                                                        model.clear();
+                                                    });
+                                    stopWith(viewer, editorScope, stop);
+                                    return model;
+                                },
+                                (inlayScope, inlay) -> {
+                                    throw new IllegalStateException("Marks have no inlays");
+                                },
+                                resume));
+    }
+
+    /**
+     * Stops a follower as the viewer is disposed, before its editors are gone; the scope itself
+     * ends later, on the UI thread.
+     */
+    private static void stopWith(
+            DiffViewerBase viewer, CoroutineScope editorScope, Disposable stop) {
+        if (!Disposer.tryRegister(viewer, stop)) {
+            Disposer.dispose(stop);
+        }
+        JobKt.getJob(editorScope.getCoroutineContext())
+                .invokeOnCompletion(
+                        ignored -> {
+                            Disposer.dispose(stop);
+                            return Unit.INSTANCE;
+                        });
     }
 
     /**
@@ -46,17 +94,7 @@ public final class ReviewDiffExtension extends DiffExtension {
                                             new EditorModel(review, threads, toEditor, fromEditor);
                                     final Disposable stop =
                                             once(threads.follow(review, model::show));
-                                    // Stopped as the viewer is disposed, before its editors are
-                                    // gone; the scope itself ends later, on the UI thread.
-                                    if (!Disposer.tryRegister(viewer, stop)) {
-                                        Disposer.dispose(stop);
-                                    }
-                                    JobKt.getJob(editorScope.getCoroutineContext())
-                                            .invokeOnCompletion(
-                                                    ignored -> {
-                                                        Disposer.dispose(stop);
-                                                        return Unit.INSTANCE;
-                                                    });
+                                    stopWith(viewer, editorScope, stop);
                                     return model;
                                 },
                                 (inlayScope, inlay) ->

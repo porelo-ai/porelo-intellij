@@ -6,13 +6,16 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import org.fuin.porelo.intellij.gate.Gate;
+import org.fuin.porelo.intellij.gate.HeldFile;
 import org.fuin.porelo.intellij.gate.HeldItem;
 import org.fuin.porelo.intellij.gate.ItemRefusedException;
 import org.fuin.porelo.intellij.machine.Machine;
 import org.fuin.porelo.intellij.machine.Tunnel;
+import org.fuin.porelo.intellij.usecase.ReadReview;
 import org.fuin.porelo.wire.LimitFactors;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -24,8 +27,9 @@ import org.junit.jupiter.api.io.TempDir;
  * {@code ./gradlew liveTest}, never in the build.
  *
  * <p>The machine named as for {@link LiveGateTest} has a task {@code PORELO_LIVE_HELD_TASK} whose
- * run holds at least one outgoing comment, undecided. The test changes the text of the first one
- * and refuses it, so nothing reaches the forge; it is not run twice on the same item.
+ * run holds at least one outgoing comment, undecided. The test reads the file of the first one,
+ * changes its text and refuses it, so nothing reaches the forge; it is not run twice on the same
+ * item.
  */
 @Tag("live")
 class LiveHeldItemsTest {
@@ -40,7 +44,7 @@ class LiveHeldItemsTest {
 
     @Test
     @DisplayName(
-            "A real task's held item is counted in the watch, listed, changed, kept from the digest"
+            "A real task's held item is counted in the watch, listed, its file read, changed, kept from the digest"
                     + " it had before and refused once")
     void decidesARealHeldItem() throws Exception {
         final Machine machine =
@@ -64,10 +68,22 @@ class LiveHeldItemsTest {
                         .containsAll(held);
                 final HeldItem item =
                         held.stream()
-                                .filter(one -> one.editable())
+                                .filter(one -> one.editable() && one.anchor() != null)
                                 .findFirst()
                                 .orElseThrow(
-                                        () -> new AssertionError("no outgoing item in " + held));
+                                        () -> new AssertionError("no outgoing comment in " + held));
+
+                final HeldItem.Anchor anchor = Objects.requireNonNull(item.anchor());
+                final HeldFile file = gate.heldFile(item);
+                assertThat(file.commit()).as("the file's commit").isEqualTo(item.commit());
+                assertThat(file.on(anchor.side()))
+                        .as("the file on the comment's side")
+                        .isInstanceOfSatisfying(
+                                HeldFile.Content.Whole.class,
+                                whole ->
+                                        assertThat(ReadReview.lineCount(whole.bytes()))
+                                                .as("its lines, which hold the comment's")
+                                                .isGreaterThanOrEqualTo(anchor.endLine()));
 
                 final HeldItem edited = gate.editItem(item, "Changed by hand\nin two lines");
                 assertThat(edited.digest()).as("its new digest").isNotEqualTo(item.digest());

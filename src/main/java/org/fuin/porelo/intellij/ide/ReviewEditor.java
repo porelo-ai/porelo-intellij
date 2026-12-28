@@ -358,8 +358,8 @@ final class ReviewEditor extends UserDataHolderBase implements FileEditor {
         final SimpleDiffRequest request =
                 new SimpleDiffRequest(
                         path,
-                        content(side.base(), path),
-                        content(side.pushed(), path),
+                        content(project, side.base(), path),
+                        content(project, side.pushed(), path),
                         read.changes().branch() + " " + shortId(read.changes().base()),
                         file.entry().push().name() + " " + shortId(read.changes().commit()));
         request.putUserData(Threads.KEY, threads);
@@ -374,7 +374,15 @@ final class ReviewEditor extends UserDataHolderBase implements FileEditor {
         diff.setRequest(request);
     }
 
-    private DiffContent content(byte @Nullable [] bytes, String path) {
+    /**
+     * Returns a file's bytes as the diff viewer shows them, in the encoding the IDE finds.
+     *
+     * @param project The project of the window.
+     * @param bytes The file, or {@code null} for a side that has none.
+     * @param path Its path, whose name says what it is.
+     * @return The content.
+     */
+    static DiffContent content(Project project, byte @Nullable [] bytes, String path) {
         if (bytes == null) {
             return DiffContentFactory.getInstance().createEmpty();
         }

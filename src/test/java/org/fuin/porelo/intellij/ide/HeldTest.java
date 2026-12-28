@@ -305,6 +305,22 @@ class HeldTest {
     }
 
     @Test
+    @DisplayName(
+            "A comment's row starts with its file's name and first line, and says when that is a line of the old side")
+    void showsACommentsRowByItsPlace() {
+        assertThat(Held.row(placed("src/shop/Cart.java", "new", 19, 21)))
+                .as("a comment on new lines")
+                .isEqualTo("Cart.java:19");
+        assertThat(Held.row(placed("Cart.java", "old", 19, 19)))
+                .as("a comment on a line that is gone")
+                .isEqualTo("Cart.java:19 (old)");
+    }
+
+    private static HeldItem placed(String path, String side, int first, int last) {
+        return HeldCodeTest.comment("1", "a", 1, new HeldItem.Anchor(path, side, first, last));
+    }
+
+    @Test
     @DisplayName("A reply's row starts with its operation, and shows its text's first line")
     void showsARepliesRowByItsFirstLine() {
         final HeldItem reply = operated("reply", "4021");

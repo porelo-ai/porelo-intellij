@@ -18,6 +18,7 @@
                     factoryClass="org.fuin.porelo.intellij.ide.PoreloToolWindowFactory"/>
         <notificationGroup id="Porelo" displayType="BALLOON"/>
         <fileEditorProvider implementation="org.fuin.porelo.intellij.ide.ReviewEditorProvider"/>
+        <fileEditorProvider implementation="org.fuin.porelo.intellij.ide.HeldCodeEditorProvider"/>
         <diff.DiffExtension implementation="org.fuin.porelo.intellij.review.ReviewDiffExtension"/>
     </extensions>
 

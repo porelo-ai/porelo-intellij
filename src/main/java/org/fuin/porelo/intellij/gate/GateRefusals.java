@@ -82,6 +82,12 @@ final class GateRefusals {
                 return refused;
             }
         }
+        if (operation == Operation.HELD_ITEM_FILE) {
+            final @Nullable ItemRefusedException refused = fileRefusal(ex);
+            if (refused != null) {
+                return refused;
+            }
+        }
         // An error the plugin has no words for, or one that came without its fields.
         return new GateException(
                 operation.call()
@@ -128,6 +134,16 @@ final class GateRefusals {
                                     + shown(large.limit())
                                     + "; nothing was "
                                     + done);
+            default -> null;
+        };
+    }
+
+    // Only the code is missing then: each ends a sentence that says so, and decides nothing.
+    private static @Nullable ItemRefusedException fileRefusal(ContractException ex) {
+        return switch (ex) {
+            case NoSuchItem gone -> item(ex, gone.id(), " is not held any more.");
+            case AlreadyDecided decided -> item(ex, decided.id(), " was already decided.");
+            case Lapsed lapsed -> item(ex, lapsed.id(), " lapsed with the run that held it.");
             default -> null;
         };
     }

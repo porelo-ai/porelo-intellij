@@ -19,7 +19,7 @@ public final class PoreloToolWindowFactory implements ToolWindowFactory, DumbAwa
         waiting.setComponent(new WaitingTree(project, waiting));
         toolWindow.getContentManager().addContent(waiting);
         final Content held = ContentFactory.getInstance().createContent(null, HeldPanel.TAB, false);
-        held.setComponent(new HeldPanel(held));
+        held.setComponent(new HeldPanel(project, held));
         toolWindow.getContentManager().addContent(held);
     }
 }

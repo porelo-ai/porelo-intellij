@@ -76,6 +76,18 @@ public enum UiNames {
     /** The button that gives the changed text up; shown while it is changed. */
     HELD_CANCEL(View.HELD, "porelo.held.cancel", true),
 
+    /** The editor tab with the code a held item refers to. */
+    HELD_CODE(View.HELD_CODE, "porelo.heldCode", false),
+
+    /** The line above the code that names the file. */
+    HELD_CODE_FILE(View.HELD_CODE, "porelo.heldCode.file", false),
+
+    /** The words in place of code: that it is read, or why there is none; hidden beside code. */
+    HELD_CODE_STATE(View.HELD_CODE, "porelo.heldCode.state", false),
+
+    /** The diff of the file a held comment stands on; hidden while there is no code to show. */
+    HELD_CODE_DIFF(View.HELD_CODE, "porelo.heldCode.diff", false),
+
     /** A review's editor. */
     REVIEW(View.REVIEW, "porelo.review", false),
 
@@ -175,6 +187,8 @@ public enum UiNames {
         WAITING,
         /** The tool window's tab of held items. */
         HELD,
+        /** The editor tab with the code a held item refers to. */
+        HELD_CODE,
         /** A review's editor. */
         REVIEW,
         /** A comment thread, in a diff or in the review's list of threads not at a line. */

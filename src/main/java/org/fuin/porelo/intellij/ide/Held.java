@@ -335,13 +335,21 @@ public record Held(
     }
 
     /**
-     * Returns how an item's row starts, before its mark: a resolve by the thread it marks, anything
-     * else by its operation.
+     * Returns how an item's row starts, before its mark: a comment by its file's name and first
+     * line, which on the old side says so, a resolve by the thread it marks, anything else by its
+     * operation.
      *
      * @param item The item.
      * @return The row's first words.
      */
     static String row(HeldItem item) {
+        final HeldItem.Anchor anchor = item.anchor();
+        if (anchor != null) {
+            return anchor.path().substring(anchor.path().lastIndexOf('/') + 1)
+                    + ":"
+                    + anchor.startLine()
+                    + (anchor.side().equals("old") ? " (old)" : "");
+        }
         return item.operation().equals("resolve") ? where(item) : item.operation();
     }
 

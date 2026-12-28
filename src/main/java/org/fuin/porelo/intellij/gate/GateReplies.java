@@ -22,6 +22,9 @@ import org.fuin.porelo.contracts.daemon.gate.CommentsRequest;
 import org.fuin.porelo.contracts.daemon.gate.DecideItemDecision;
 import org.fuin.porelo.contracts.daemon.gate.DecideItemRequest;
 import org.fuin.porelo.contracts.daemon.gate.EditItemRequest;
+import org.fuin.porelo.contracts.daemon.gate.HeldItemFileAnswer;
+import org.fuin.porelo.contracts.daemon.gate.HeldItemFileRequest;
+import org.fuin.porelo.contracts.daemon.gate.HeldItemFileSide;
 import org.fuin.porelo.contracts.daemon.gate.HeldItemsAnswer;
 import org.fuin.porelo.contracts.daemon.gate.HeldItemsRequest;
 import org.fuin.porelo.contracts.daemon.gate.Operation;
@@ -517,6 +520,48 @@ final class GateReplies {
         return changed;
     }
 
+    HeldFile heldFile(HeldItem item) {
+        if (item.anchor() == null) {
+            throw new IllegalArgumentException(
+                    "A " + item.operation() + " item names no lines of a file");
+        }
+        final HeldItemFileRequest request = new HeldItemFileRequest(item.task(), item.id());
+        final HeldItemFileAnswer answer =
+                transport.read(
+                        Operation.HELD_ITEM_FILE,
+                        limits -> transport.gate().heldItemFile(request, limits));
+        if (!answer.commit().equals(item.linesCommit())) {
+            throw new GateException(
+                    "The daemon answered the file at "
+                            + shown(answer.commit())
+                            + ", not at the commit of the comment's lines, "
+                            + shown(item.linesCommit()));
+        }
+        return new HeldFile(
+                answer.commit(), answer.base(), content(answer.old()), content(answer.new_()));
+    }
+
+    private static HeldFile.@Nullable Content content(@Nullable HeldItemFileSide side) {
+        if (side == null) {
+            return null;
+        }
+        final @Nullable String withheld = side.withheld();
+        final @Nullable String content = side.content();
+        if (withheld != null && content == null) {
+            return new HeldFile.Content.Withheld(shown(withheld));
+        }
+        if (withheld != null || content == null) {
+            throw new GateException(
+                    "The daemon answered a side of a file with neither or both of its content and"
+                            + " why it is withheld");
+        }
+        try {
+            return new HeldFile.Content.Whole(java.util.Base64.getDecoder().decode(content));
+        } catch (IllegalArgumentException ex) {
+            throw new GateException("The daemon answered a file that is not in base64", ex);
+        }
+    }
+
     private static List<Project> projectsOf(
             List<org.fuin.porelo.contracts.daemon.common.Project> answered) {
         final List<Project> projects = new ArrayList<>();
@@ -641,7 +686,8 @@ final class GateReplies {
             throw new GateException(
                     "The daemon answered a comment on lines " + start + " to " + end);
         }
-        return new HeldItem.Anchor(present(item.path(), "path"), side, start, end);
+        return new HeldItem.Anchor(
+                present(item.path(), "path"), side, start, end, item.originalCommit());
     }
 
     private static List<Review.File> filesOf(List<ReviewFile> answered) {

@@ -427,7 +427,7 @@ public final class ReadReview {
      * @param bytes The file.
      * @return Its lines; none for an empty file.
      */
-    static int lineCount(byte[] bytes) {
+    public static int lineCount(byte[] bytes) {
         int lines = 0;
         for (final byte at : bytes) {
             if (at == '\n') {

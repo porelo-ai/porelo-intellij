@@ -136,7 +136,7 @@ class UiNamesInViewsTest {
                 () -> {
                     final CheckedDisposable parent = Disposer.newCheckedDisposable("held");
                     try {
-                        final HeldPanel tab = new HeldPanel(parent);
+                        final HeldPanel tab = heldPanel(parent);
                         showToolbars(tab, UiNames.HELD_READ_AGAIN);
                         tab.show(
                                 new Held(
@@ -196,7 +196,7 @@ class UiNamesInViewsTest {
                 () -> {
                     final CheckedDisposable parent = Disposer.newCheckedDisposable("edited");
                     try {
-                        final HeldPanel tab = new HeldPanel(parent);
+                        final HeldPanel tab = heldPanel(parent);
                         tab.show(held(comment));
                         final Tree tree = named(tab, UiNames.HELD_TREE, Tree.class);
                         PlatformTestUtil.waitWithEventsDispatching(
@@ -243,7 +243,7 @@ class UiNamesInViewsTest {
                 () -> {
                     final CheckedDisposable parent = Disposer.newCheckedDisposable("undelivered");
                     try {
-                        final HeldPanel tab = new HeldPanel(parent);
+                        final HeldPanel tab = heldPanel(parent);
                         tab.show(held(undelivered(comment, "refused", "NotInProfile")));
                         final Tree tree = named(tab, UiNames.HELD_TREE, Tree.class);
                         PlatformTestUtil.waitWithEventsDispatching(
@@ -288,6 +288,17 @@ class UiNamesInViewsTest {
                 item.mark(),
                 item.edited(),
                 new HeldItem.Undelivered(outcome, reason));
+    }
+
+    /** The panel without a daemon to read a comment's file from, and without its editor tab. */
+    private static HeldPanel heldPanel(CheckedDisposable parent) {
+        return new HeldPanel(
+                PROJECT.get(),
+                parent,
+                (machine, item) -> {
+                    throw new IllegalStateException("no daemon");
+                },
+                file -> {});
     }
 
     private static Held held(HeldItem... items) {
@@ -570,7 +581,7 @@ class UiNamesInViewsTest {
                         tabs.addContent(waiting);
                         final Content held =
                                 ContentFactory.getInstance().createContent(null, "Waiting", false);
-                        held.setComponent(new HeldPanel(parent));
+                        held.setComponent(heldPanel(parent));
                         tabs.addContent(held);
 
                         assertThat(PoreloTabs.select(tabs, HeldPanel.class))

@@ -8,6 +8,7 @@ import com.intellij.openapi.actionSystem.AnActionEvent;
 import com.intellij.openapi.actionSystem.DefaultActionGroup;
 import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.application.ModalityState;
+import com.intellij.openapi.fileEditor.FileEditorManager;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.ui.SimpleToolWindowPanel;
 import com.intellij.ui.ColoredTreeCellRenderer;
@@ -20,15 +21,21 @@ import com.intellij.util.ui.JBUI;
 import com.intellij.util.ui.tree.TreeUtil;
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JPanel;
 import javax.swing.JTree;
+import javax.swing.SwingUtilities;
 import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.DefaultTreeModel;
+import javax.swing.tree.TreeNode;
 import javax.swing.tree.TreePath;
 import javax.swing.tree.TreeSelectionModel;
 import org.fuin.porelo.intellij.gate.HeldItem;
@@ -72,6 +79,9 @@ final class HeldPanel extends SimpleToolWindowPanel {
 
     private transient @Nullable Chosen chosen;
 
+    /** The code the chosen item refers to, in the editor area. */
+    private final transient HeldCode code;
+
     private transient boolean deciding;
 
     /** The item whose text the person is changing; {@code null} while none is. */
@@ -110,8 +120,34 @@ final class HeldPanel extends SimpleToolWindowPanel {
      */
     private record MachineNode(String machine, int count) {}
 
-    HeldPanel(Disposable parent) {
+    HeldPanel(Project project, Disposable parent) {
+        this(
+                project,
+                parent,
+                (machine, item) -> PoreloWatch.get().heldFile(machine, item),
+                // The keyboard stays in the list, which the person goes through.
+                file -> FileEditorManager.getInstance(project).openFile(file, false));
+    }
+
+    // For the tests, which have no daemon to read a file from and whose IDE opens no editor tabs.
+    HeldPanel(
+            Project project,
+            Disposable parent,
+            HeldCode.Reader reader,
+            Consumer<HeldCodeFile> open) {
         super(true, true);
+        final HeldCodeFile file = new HeldCodeFile();
+        code =
+                new HeldCode(
+                        reader,
+                        ApplicationManager.getApplication()::executeOnPooledThread,
+                        then ->
+                                ApplicationManager.getApplication()
+                                        .invokeLater(
+                                                then, ModalityState.any(), project.getDisposed()),
+                        () -> open.accept(file),
+                        this::pick);
+        file.shows(code);
         UiNames.HELD.on(this);
         UiNames.HELD_TREE.on(tree).getAccessibleContext().setAccessibleName("Held items");
         UiNames.HELD_FACTS.on(facts).getAccessibleContext().setAccessibleName("Held item facts");
@@ -134,7 +170,28 @@ final class HeldPanel extends SimpleToolWindowPanel {
                 event -> {
                     // The list is off while a text is changed, so no choice throws it away.
                     if (!rebuilding && editing == null) {
-                        choose(chosenAt(tree.getSelectionPath()));
+                        final @Nullable Chosen one = chosenAt(tree.getSelectionPath());
+                        choose(one);
+                        if (one == null) {
+                            code.chooseNone();
+                        } else {
+                            code.choose(one.machine(), one.item());
+                        }
+                    }
+                });
+        // A click on the row that is chosen already is no new selection.
+        tree.addMouseListener(
+                new MouseAdapter() {
+                    @Override
+                    public void mouseClicked(MouseEvent event) {
+                        final @Nullable TreePath at =
+                                TreeUtil.getPathForLocation(tree, event.getX(), event.getY());
+                        if (tree.isEnabled()
+                                && SwingUtilities.isLeftMouseButton(event)
+                                && at != null
+                                && at.equals(tree.getSelectionPath())) {
+                            code.openAgain();
+                        }
                     }
                 });
         facts.setFont(JBUI.Fonts.label());
@@ -278,6 +335,8 @@ final class HeldPanel extends SimpleToolWindowPanel {
             // The same text, but not the same decisions, such as after a failed release.
             choose(kept);
         }
+        final @Nullable Chosen now = chosen;
+        code.listed(held, now == null ? null : now.item());
         final List<String> said = new ArrayList<>();
         if (decided != null) {
             said.add(decided);
@@ -312,6 +371,25 @@ final class HeldPanel extends SimpleToolWindowPanel {
                 && before.item().task().equals(now.item().task())
                 && before.item().id().equals(now.item().id())
                 && before.item().digest().equals(now.item().digest());
+    }
+
+    /** Selects an item in the list, as a click on its mark beside the code asks for. */
+    private void pick(String machine, HeldItem item) {
+        // The list is off while a text is changed, and so are the marks.
+        if (editing != null) {
+            return;
+        }
+        final Chosen wanted = new Chosen(machine, item);
+        // Through the nodes, not the rows: a folded task has no rows for its items.
+        for (final TreeNode node : Collections.list(root.depthFirstEnumeration())) {
+            final TreePath path = new TreePath(model.getPathToRoot(node));
+            final @Nullable Chosen one = chosenAt(path);
+            if (one != null && same(wanted, one)) {
+                tree.setSelectionPath(path);
+                tree.scrollPathToVisible(path);
+                return;
+            }
+        }
     }
 
     private static @Nullable Chosen chosenAt(@Nullable TreePath path) {

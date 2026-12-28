@@ -35,6 +35,21 @@ class LinesTest {
     }
 
     @Test
+    @DisplayName(
+            "A line is found behind a carriage return that stands alone, which ends a line in an editor only")
+    void aLoneCarriageReturnMovesTheLinesBehindIt() {
+        final byte[] file =
+                "one\rstill one\r\ntwo\nthree\r".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+
+        assertThat(Lines.inEditor(file, 0)).as("the first line").isZero();
+        assertThat(Lines.inEditor(file, 1)).as("the line behind it").isEqualTo(2);
+        assertThat(Lines.inEditor(file, 2)).as("the next one").isEqualTo(3);
+        assertThat(Lines.inEditor("a\r\nb\n".getBytes(java.nio.charset.StandardCharsets.UTF_8), 1))
+                .as("a line behind a Windows line end")
+                .isEqualTo(1);
+    }
+
+    @Test
     @DisplayName("Lines not on their side, or a side that is neither old nor new, are refused")
     void linesNotOnTheirSideAreRefused() {
         assertThatThrownBy(() -> Lines.toViewer("new", 0, 1, 5))

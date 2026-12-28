@@ -64,6 +64,9 @@ You want to check what a task reviewing a pull request would write to the forge.
 
 1. Open the *Held* tab in the *Porelo* tool window. It lists the held items by machine and task.
 2. Choose an item. Its exact text appears, with where it would go: the file and lines, or the thread it answers.
+   For a comment, the editor area shows its file before and after the change, with the comment's lines in yellow.
+   A bubble in the gutter marks every held comment on that file, with a number where several start on one line. Click
+   it to choose the comment, and again for the next one there.
 3. Decide it on its own:
    - an item going out: *Release* it to the forge, or *Refuse* it;
    - a forge comment held back from the task: *Pass* it to the task, or *Dismiss* it.

@@ -60,6 +60,28 @@ public final class Lines {
     }
 
     /**
+     * Returns where a line of a file starts in an editor, which also ends a line at a carriage
+     * return that stands alone, as git and the daemon do not: without it a file that holds one
+     * would show every later line further up than it is.
+     *
+     * @param file The file, in an encoding that keeps ASCII as it is.
+     * @param line The line, from 0, counted by line feeds; one past the last is the end.
+     * @return The editor's line, from 0.
+     */
+    public static int inEditor(byte[] file, int line) {
+        int feeds = 0;
+        int alone = 0;
+        for (int at = 0; at < file.length && feeds < line; at++) {
+            if (file[at] == '\n') {
+                feeds++;
+            } else if (file[at] == '\r' && at + 1 < file.length && file[at + 1] != '\n') {
+                alone++;
+            }
+        }
+        return line + alone;
+    }
+
+    /**
      * A place in the diff viewer.
      *
      * @param side The side.

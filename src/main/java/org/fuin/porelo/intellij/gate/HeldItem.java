@@ -85,6 +85,16 @@ public record HeldItem(
     }
 
     /**
+     * Returns the commit a comment's lines are of: another than the one it was held for when its
+     * thread is outdated, where the same lines are other code.
+     *
+     * @return Its full id.
+     */
+    public String linesCommit() {
+        return anchor == null || anchor.originalCommit() == null ? commit : anchor.originalCommit();
+    }
+
+    /**
      * Returns whether a person may change its text: only of a comment or a reply that goes out and
      * does not stand at its place already.
      *
@@ -103,8 +113,24 @@ public record HeldItem(
      * @param side {@code old} for the base's file, {@code new} for the reviewed commit's.
      * @param startLine The first line, counted from 1.
      * @param endLine The last line, inclusive.
+     * @param originalCommit The full id of the commit the lines are of, for a comment of a thread
+     *     the forge calls outdated; {@code null} when they are of the commit it was held for.
      */
-    public record Anchor(String path, String side, int startLine, int endLine) {}
+    public record Anchor(
+            String path, String side, int startLine, int endLine, @Nullable String originalCommit) {
+
+        /**
+         * Creates the place of a comment whose lines are of the commit it was held for.
+         *
+         * @param path The file, relative to the repository.
+         * @param side {@code old} or {@code new}.
+         * @param startLine The first line, counted from 1.
+         * @param endLine The last line, inclusive.
+         */
+        public Anchor(String path, String side, int startLine, int endLine) {
+            this(path, side, startLine, endLine, null);
+        }
+    }
 
     /**
      * How the release of an item ended that did not arrive.

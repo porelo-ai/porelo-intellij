@@ -278,6 +278,24 @@ class GateHeldTest {
     }
 
     @Test
+    @DisplayName("An outdated comment's lines are of the commit the daemon names for them")
+    void readsAnOutdatedCommentsCommit() {
+        final Map<String, Object> outdated = comment();
+        outdated.put("originalCommit", "e".repeat(40));
+        daemon.on(
+                Operation.HELD_ITEMS,
+                (received, answering) ->
+                        answering.document(Map.of("items", List.of(outdated, comment()))));
+
+        try (Gate gate = new Gate(daemon.socket())) {
+            assertThat(gate.heldItems(null).items())
+                    .as("the commits of the outdated comment's lines and of the other's")
+                    .extracting(HeldItem::linesCommit)
+                    .containsExactly("e".repeat(40), COMMIT);
+        }
+    }
+
+    @Test
     @DisplayName("A comment is read with its file, side, lines and proposed replacement, exactly")
     void readsACommentsAnchorAndSuggestion() {
         final Map<String, Object> item = comment();
@@ -971,6 +989,91 @@ class GateHeldTest {
                     .isInstanceOf(GateException.class)
                     .hasMessageContaining("another item than 7");
         }
+    }
+
+    @Test
+    @DisplayName(
+            "A held comment's file is read by its task and id: bytes, an absent side and a withheld one are told apart")
+    void readsACommentsFile() {
+        final AtomicReference<Map<String, Object>> asked = new AtomicReference<>();
+        final Map<String, Object> answer = new HashMap<>();
+        answer.put("commit", COMMIT);
+        answer.put("base", COMMIT);
+        answer.put("new", Map.of("content", "Zvxy"));
+        daemon.on(
+                Operation.HELD_ITEM_FILE,
+                (received, answering) -> {
+                    asked.set(received.document());
+                    answering.document(answer);
+                });
+
+        try (Gate gate = new Gate(daemon.socket())) {
+            final HeldItem comment = onLines("7");
+            final HeldFile file = gate.heldFile(comment);
+            assertThat(file.after())
+                    .as("the new side, whose bytes are no UTF-8")
+                    .isInstanceOfSatisfying(
+                            HeldFile.Content.Whole.class,
+                            whole -> assertThat(whole.bytes()).containsExactly('f', 0xfc, 'r'));
+            assertThat(file.before()).as("a side without the file").isNull();
+
+            answer.put("old", Map.of("withheld", "tooLarge"));
+            assertThat(gate.heldFile(comment).before())
+                    .as("a side that is withheld")
+                    .isEqualTo(new HeldFile.Content.Withheld("tooLarge"));
+
+            final HeldItem outdated =
+                    onLines("7", new HeldItem.Anchor("a/A.java", "new", 1, 1, "e".repeat(40)));
+            assertThatThrownBy(() -> gate.heldFile(outdated))
+                    .as("an outdated comment's file at the commit it was held for")
+                    .isInstanceOf(GateException.class);
+            answer.put("commit", "e".repeat(40));
+            assertThat(gate.heldFile(outdated).commit())
+                    .as("the commit of an outdated comment's lines")
+                    .isEqualTo("e".repeat(40));
+            answer.put("commit", COMMIT);
+
+            answer.put("old", Map.of());
+            assertThatThrownBy(() -> gate.heldFile(comment))
+                    .as("a side with neither")
+                    .isInstanceOf(GateException.class);
+            answer.remove("old");
+            answer.put("commit", "0".repeat(40));
+            assertThatThrownBy(() -> gate.heldFile(comment))
+                    .as("another commit's file")
+                    .isInstanceOf(GateException.class)
+                    .hasMessageContaining("not at the commit of the comment's lines");
+        }
+        assertThat(asked.get())
+                .as("what was asked")
+                .isEqualTo(Map.of("task", "review-7", "id", "7"));
+    }
+
+    private static HeldItem onLines(String id) {
+        return onLines(id, new HeldItem.Anchor("a/A.java", "new", 1, 1));
+    }
+
+    private static HeldItem onLines(String id, HeldItem.Anchor anchor) {
+        final HeldItem item = held(id, HeldItem.Direction.OUTGOING, "d");
+        return new HeldItem(
+                item.id(),
+                item.task(),
+                item.place(),
+                item.direction(),
+                item.destination(),
+                "comment",
+                anchor,
+                null,
+                null,
+                COMMIT,
+                item.text(),
+                item.digest(),
+                null,
+                item.at(),
+                item.run(),
+                null,
+                false,
+                null);
     }
 
     @Test

@@ -23,6 +23,7 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import org.fuin.porelo.intellij.cache.ReviewCache;
 import org.fuin.porelo.intellij.gate.Gate;
+import org.fuin.porelo.intellij.gate.HeldFile;
 import org.fuin.porelo.intellij.gate.HeldItem;
 import org.fuin.porelo.intellij.gate.Waiting;
 import org.fuin.porelo.intellij.gate.WaitingReader;
@@ -306,6 +307,22 @@ public final class PoreloWatch implements Disposable {
             return changed;
         } finally {
             heldWatch.readHeld(listed);
+        }
+    }
+
+    /**
+     * Reads the file a held comment stands on. Asks the daemon, so never on the UI thread.
+     *
+     * @param machine The machine that holds the comment, by name.
+     * @param item The comment.
+     * @return Its file on both sides.
+     * @throws org.fuin.porelo.intellij.gate.GateException If the daemon could not be asked or
+     *     refused.
+     * @throws MachinesException If the machine is no longer listed.
+     */
+    HeldFile heldFile(String machine, HeldItem item) {
+        try (Gate gate = gate(listed(machine, "nothing was read"))) {
+            return gate.heldFile(item);
         }
     }
 
