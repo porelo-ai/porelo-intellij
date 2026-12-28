@@ -4,6 +4,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import org.fuin.porelo.intellij.gate.FailureLog;
 import org.fuin.porelo.intellij.gate.Waiting;
 import org.jspecify.annotations.Nullable;
 
@@ -19,13 +20,17 @@ public final class IntoRepository {
 
     private final Caches caches;
 
+    private final FailureLog failures;
+
     /**
      * Fetches with the caches given.
      *
      * @param caches The plugin's cache.
+     * @param failures Notes a root that could not be updated.
      */
-    public IntoRepository(Caches caches) {
+    public IntoRepository(Caches caches, FailureLog failures) {
         this.caches = caches;
+        this.failures = failures;
     }
 
     /**
@@ -85,7 +90,16 @@ public final class IntoRepository {
                 }
                 caches.local().forget(root.root(), entry.push().name());
             } catch (RuntimeException ex) {
-                failed.add(new Failed(root, String.valueOf(ex.getMessage())));
+                failed.add(
+                        new Failed(
+                                root,
+                                failures.failed(
+                                        "Updating "
+                                                + root.root()
+                                                + " after "
+                                                + entry.push().name()
+                                                + " was decided",
+                                        ex)));
             }
         }
         return failed;

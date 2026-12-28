@@ -695,13 +695,21 @@ class GateTest {
     @DisplayName(
             "The name offered after a numbered branch is the next number, never the same one again")
     void theNameOfferedCountsOn() {
-        assertThat(new BranchExistsException("porelo/app-2", "a").next())
+        assertThat(
+                        new BranchExistsException(
+                                        "porelo/app-2", "a", new IllegalStateException("refused"))
+                                .next())
                 .as("after -2")
                 .isEqualTo("porelo/app-3");
-        assertThat(new BranchExistsException("porelo/app-9", "a").next())
+        assertThat(
+                        new BranchExistsException(
+                                        "porelo/app-9", "a", new IllegalStateException("refused"))
+                                .next())
                 .as("after -9")
                 .isEqualTo("porelo/app-10");
-        assertThat(new BranchExistsException("fix-", "a").next())
+        assertThat(
+                        new BranchExistsException("fix-", "a", new IllegalStateException("refused"))
+                                .next())
                 .as("a dash with no number")
                 .isEqualTo("fix--2");
     }
@@ -1010,7 +1018,12 @@ class GateTest {
     @DisplayName(
             "The name offered for a taken branch counts on past what a long holds, so approving never crashes on it")
     void theNameOfferedCountsOnPastALong() {
-        assertThat(new BranchExistsException("b-99999999999999999999", "a").next())
+        assertThat(
+                        new BranchExistsException(
+                                        "b-99999999999999999999",
+                                        "a",
+                                        new IllegalStateException("refused"))
+                                .next())
                 .as("the name offered after a long number")
                 .isEqualTo("b-100000000000000000000");
     }

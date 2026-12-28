@@ -261,7 +261,7 @@ final class Decisions {
      */
     static Outcome failed(String title, RuntimeException failure) {
         return new Outcome(
-                Notices.escaped(title + " failed: " + failure.getMessage()),
+                Notices.escaped(title + " failed: " + Failures.LOG.failed(title, failure)),
                 NotificationType.ERROR,
                 false);
     }
@@ -325,7 +325,7 @@ final class Decisions {
     }
 
     private static Decide decide() {
-        return new Decide(PoreloWatch.get()::gate);
+        return new Decide(PoreloWatch.get()::gate, Failures.LOG);
     }
 
     private static void tell(Project project, String text, NotificationType type) {

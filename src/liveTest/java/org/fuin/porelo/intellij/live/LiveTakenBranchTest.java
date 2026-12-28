@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import org.fuin.porelo.intellij.gate.FailureLog;
 import org.fuin.porelo.intellij.gate.Waiting;
 import org.fuin.porelo.intellij.gate.WaitingReader;
 import org.fuin.porelo.intellij.machine.Machine;
@@ -61,7 +62,8 @@ class LiveTakenBranchTest {
                             .findFirst()
                             .orElseThrow(() -> new AssertionError("no push of " + task));
             assertThat(entry.push().commit()).as("the commit that waits").isEqualTo(commit);
-            final Decide decide = new Decide(any -> LiveGates.opened(tunnel.socket()));
+            final Decide decide =
+                    new Decide(any -> LiveGates.opened(tunnel.socket()), FailureLog.NONE);
             final List<String> refused = new ArrayList<>();
             String branch = "porelo/" + task;
             Decide.Approval forwarded = null;

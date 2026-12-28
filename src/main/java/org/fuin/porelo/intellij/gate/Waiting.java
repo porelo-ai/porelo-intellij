@@ -128,15 +128,19 @@ public record Waiting(List<Entry> pushes, List<Silent> silent, Set<String> asked
      * @param listed The machines, as porelo-connections' list names them now.
      * @param machine The machine to read again.
      * @param connect Opens a gate to a machine.
+     * @param failures Notes the machine when it did not answer.
      * @return What waits now, newest first.
      */
     public Waiting readOne(
-            Machines.Listed listed, Machine machine, Function<Machine, Gate> connect) {
+            Machines.Listed listed,
+            Machine machine,
+            Function<Machine, Gate> connect,
+            FailureLog failures) {
         final String name = machine.name();
         final List<Machine> now =
                 listed.machines().stream().filter(one -> one.name().equals(name)).toList();
         if (!now.isEmpty()) {
-            return withMachine(name, WaitingReader.read(now, connect, this));
+            return withMachine(name, WaitingReader.read(now, connect, this, failures));
         }
         final List<Silent> why =
                 listed.unreachable().stream()

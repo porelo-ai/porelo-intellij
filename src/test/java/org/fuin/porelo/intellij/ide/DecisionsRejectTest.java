@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.fuin.porelo.contracts.daemon.gate.Operation;
 import org.fuin.porelo.contracts.http.standin.HttpStandIn;
+import org.fuin.porelo.intellij.gate.FailureLog;
 import org.fuin.porelo.intellij.gate.Gate;
 import org.fuin.porelo.intellij.gate.PendingPush;
 import org.fuin.porelo.intellij.gate.Waiting;
@@ -84,7 +85,7 @@ class DecisionsRejectTest {
     }
 
     private Decide decide() {
-        return new Decide(machine -> new Gate(daemon.socket()));
+        return new Decide(machine -> new Gate(daemon.socket()), FailureLog.NONE);
     }
 
     private Waiting.Entry entry() {

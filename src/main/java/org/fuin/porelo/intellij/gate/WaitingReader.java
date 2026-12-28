@@ -27,7 +27,7 @@ public final class WaitingReader {
      * @return What waits, and who did not answer or is not reached.
      */
     public static Waiting read(Machines.Listed listed, Function<Machine, Gate> connect) {
-        return read(listed, connect, Waiting.NONE);
+        return read(listed, connect, Waiting.NONE, FailureLog.NONE);
     }
 
     /**
@@ -38,11 +38,15 @@ public final class WaitingReader {
      * @param listed The machines, as porelo-connections' list names them.
      * @param connect Opens a gate to a machine.
      * @param before What was read last.
+     * @param failures Notes a machine that did not answer.
      * @return What waits, and who did not answer or is not reached.
      */
     public static Waiting read(
-            Machines.Listed listed, Function<Machine, Gate> connect, Waiting before) {
-        final Waiting read = read(listed.machines(), connect, before);
+            Machines.Listed listed,
+            Function<Machine, Gate> connect,
+            Waiting before,
+            FailureLog failures) {
+        final Waiting read = read(listed.machines(), connect, before, failures);
         final List<Silent> silent = new ArrayList<>(read.silent());
         final Set<String> asked = new HashSet<>(read.asked());
         listed.unreachable()
@@ -67,7 +71,7 @@ public final class WaitingReader {
      * @return What waits, and who did not answer.
      */
     public static Waiting read(List<Machine> machines, Function<Machine, Gate> connect) {
-        return read(machines, connect, Waiting.NONE);
+        return read(machines, connect, Waiting.NONE, FailureLog.NONE);
     }
 
     /**
@@ -77,10 +81,14 @@ public final class WaitingReader {
      * @param machines The machines.
      * @param connect Opens a gate to a machine.
      * @param before What was read last.
+     * @param failures Notes a machine that did not answer.
      * @return What waits, and who did not answer.
      */
     public static Waiting read(
-            List<Machine> machines, Function<Machine, Gate> connect, Waiting before) {
+            List<Machine> machines,
+            Function<Machine, Gate> connect,
+            Waiting before,
+            FailureLog failures) {
         final java.util.Map<String, Integer> known = new java.util.HashMap<>();
         before.pushes().forEach(entry -> known.put(entry.key(), entry.farReaching()));
         final List<Entry> pushes = new ArrayList<>();
@@ -96,7 +104,12 @@ public final class WaitingReader {
                 if (Thread.currentThread().isInterrupted()) {
                     throw new GateException("Interrupted while reading what waits", ex);
                 }
-                silent.add(new Silent(machine.name(), "does not answer: " + ex.getMessage()));
+                silent.add(
+                        new Silent(
+                                machine.name(),
+                                "does not answer: "
+                                        + failures.failed(
+                                                "Reading what waits on " + machine.name(), ex)));
                 continue;
             } finally {
                 if (gate != null) {

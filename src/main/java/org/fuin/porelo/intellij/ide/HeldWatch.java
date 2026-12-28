@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
+import org.fuin.porelo.intellij.gate.Causes;
 import org.fuin.porelo.intellij.gate.Gate;
 import org.fuin.porelo.intellij.gate.HeldItem;
 import org.fuin.porelo.intellij.gate.HeldList;
@@ -117,7 +118,7 @@ final class HeldWatch {
                             });
                 } catch (RuntimeException ex) {
                     PoreloWatch.LOG.info("The stream of tasks of " + machine.name() + " ended", ex);
-                    ended = said(ex);
+                    ended = Causes.words(ex);
                 } finally {
                     if (gate != null) {
                         streaming.remove(gate);
@@ -159,7 +160,9 @@ final class HeldWatch {
                 updateHeld(before -> before.with(machine.name(), read));
                 return true;
             } catch (RuntimeException ex) {
-                updateHeld(before -> before.unreadable(machine.name(), said(ex)));
+                final String why =
+                        Failures.LOG.failed("Reading the items held on " + machine.name(), ex);
+                updateHeld(before -> before.unreadable(machine.name(), why));
                 return false;
             }
         }
@@ -170,10 +173,6 @@ final class HeldWatch {
         synchronized (heldReads.computeIfAbsent(machine.name(), name -> new Object())) {
             updateHeld(before -> before.changed(machine.name(), item));
         }
-    }
-
-    private static String said(RuntimeException ex) {
-        return ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage();
     }
 
     private static boolean named(String name) {

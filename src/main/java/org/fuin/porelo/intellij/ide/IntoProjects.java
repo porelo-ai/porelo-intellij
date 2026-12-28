@@ -146,7 +146,14 @@ final class IntoProjects {
                                             Notices.cannotFetch(
                                                     entry.push().name(),
                                                     project.getName(),
-                                                    ex.getMessage()),
+                                                    Failures.LOG.failed(
+                                                            "Fetching "
+                                                                    + entry.push().name()
+                                                                    + " of "
+                                                                    + entry.machine().name()
+                                                                    + " into "
+                                                                    + project.getName(),
+                                                            ex)),
                                             NotificationType.WARNING,
                                             null);
                                     return;
@@ -238,7 +245,7 @@ final class IntoProjects {
     }
 
     private static IntoRepository repository() {
-        return new IntoRepository(PoreloWatch.get().caches());
+        return new IntoRepository(PoreloWatch.get().caches(), Failures.LOG);
     }
 
     private static void tell(

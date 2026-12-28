@@ -12,6 +12,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.fuin.porelo.contracts.daemon.gate.Operation;
 import org.fuin.porelo.contracts.http.standin.HttpStandIn;
 import org.fuin.porelo.intellij.DaemonDocuments;
+import org.fuin.porelo.intellij.gate.Causes;
+import org.fuin.porelo.intellij.gate.FailureLog;
 import org.fuin.porelo.intellij.gate.Gate;
 import org.fuin.porelo.intellij.gate.GateException;
 import org.fuin.porelo.intellij.gate.PendingPush;
@@ -43,6 +45,9 @@ class DecideTest {
 
     private final AtomicReference<Map<String, Object>> asked = new AtomicReference<>();
 
+    /** What was noted of each refusal that came to a result. */
+    private final List<String> noted = new CopyOnWriteArrayList<>();
+
     @BeforeEach
     void startTheDaemon() throws IOException {
         daemon = HttpStandIn.at(dir.resolve("porelod.sock"));
@@ -71,6 +76,12 @@ class DecideTest {
                                 "porelo/app already holds 4d2e9a1, from earlier work. Nothing was"
                                         + " forwarded.",
                                 "porelo/app-2"));
+        assertThat(noted)
+                .as("what is noted of the refusal, which only the question tells the person")
+                .singleElement()
+                .asString()
+                .startsWith("Approving app on ")
+                .contains("BranchExists (409)");
     }
 
     @Test
@@ -136,7 +147,8 @@ class DecideTest {
                                         + COMMIT
                                         + " to "
                                         + NOW
-                                        + " after it was shown; nothing was forwarded"));
+                                        + " after it was shown; nothing was forwarded"
+                                        + " (MovedSinceReview (409))"));
     }
 
     @Test
@@ -195,13 +207,15 @@ class DecideTest {
                                         + COMMIT
                                         + " to "
                                         + NOW
-                                        + " after it was shown; nothing was discarded"));
+                                        + " after it was shown; nothing was discarded"
+                                        + " (NewerPushWaits (409))"));
     }
 
     @Test
     @DisplayName("A daemon that cannot be reached decides nothing and says so")
     void anUnreachableDaemonIsThrown() {
-        final Decide unreachable = new Decide(machine -> new Gate(dir.resolve("nobody.sock")));
+        final Decide unreachable =
+                new Decide(machine -> new Gate(dir.resolve("nobody.sock")), FailureLog.NONE);
 
         assertThatThrownBy(() -> unreachable.reject(entry(), "why"))
                 .as("rejecting at a daemon that is not there")
@@ -233,7 +247,8 @@ class DecideTest {
                             final Gate gate = new Gate(daemon.socket());
                             opened.add(gate);
                             return gate;
-                        });
+                        },
+                        FailureLog.NONE);
 
         decide.approve(entry(), "porelo/app");
         decide.reject(entry(), "why");
@@ -262,6 +277,7 @@ class DecideTest {
         final Decide failingClose =
                 new Decide(
                         machine -> new Gate(daemon.socket()),
+                        FailureLog.NONE,
                         gate -> {
                             closed.add(gate);
                             gate.close();
@@ -278,7 +294,12 @@ class DecideTest {
     }
 
     private Decide decide() {
-        return new Decide(machine -> new Gate(daemon.socket()));
+        return new Decide(
+                machine -> new Gate(daemon.socket()),
+                (what, failure) -> {
+                    noted.add(what + ": " + Causes.words(failure));
+                    return FailureLog.NONE.failed(what, failure);
+                });
     }
 
     private Waiting.Entry entry() {

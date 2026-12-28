@@ -18,9 +18,10 @@ public final class ItemRefusedException extends GateException {
      * @param reason The daemon's error, without its interface, such as {@code DigestChanged}.
      * @param id The item's id, as the error named it, or {@code ""} where it named none.
      * @param message Why, in words.
+     * @param cause What the daemon refused with.
      */
-    public ItemRefusedException(String reason, String id, String message) {
-        super(message);
+    public ItemRefusedException(String reason, String id, String message, Throwable cause) {
+        super(message, cause);
         this.reason = reason;
         this.id = id;
     }

@@ -11,6 +11,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.fuin.porelo.intellij.cache.Changes;
 import org.fuin.porelo.intellij.cache.ReviewCache;
+import org.fuin.porelo.intellij.gate.FailureLog;
 import org.fuin.porelo.intellij.gate.Gate;
 import org.fuin.porelo.intellij.gate.GateException;
 import org.fuin.porelo.intellij.gate.MovedSinceReviewException;
@@ -37,15 +38,19 @@ public final class ReadReview {
 
     private final Caches caches;
 
+    private final FailureLog failures;
+
     /**
      * Reads at the gates and into the caches given.
      *
      * @param gates Opens a machine's gate.
      * @param caches The plugin's cache.
+     * @param failures Notes threads that could not be read.
      */
-    public ReadReview(Gates gates, Caches caches) {
+    public ReadReview(Gates gates, Caches caches, FailureLog failures) {
         this.gates = gates;
         this.caches = caches;
+        this.failures = failures;
     }
 
     /**
@@ -147,7 +152,8 @@ public final class ReadReview {
                                     entry.repository(),
                                     entry.push().name(),
                                     changes.commit(),
-                                    changes.base()));
+                                    changes.base()),
+                            failures);
         }
         return new Read(review, changes, files, place(files, comments.notes()), comments.unread());
     }
@@ -205,9 +211,11 @@ public final class ReadReview {
      * @param gate The push's daemon.
      * @param entry The push.
      * @param reader Reads each page.
+     * @param failures Notes a page that failed.
      * @return What was read, or why nothing was.
      */
-    static Comments comments(Gate gate, Waiting.Entry entry, NoteReader reader) {
+    static Comments comments(
+            Gate gate, Waiting.Entry entry, NoteReader reader, FailureLog failures) {
         final List<Note> notes = new ArrayList<>();
         try {
             final List<String> pages =
@@ -241,7 +249,14 @@ public final class ReadReview {
                 // Cancelled: the read ends, nothing is said unread.
                 throw ex;
             }
-            return new Comments(List.of(), String.valueOf(ex.getMessage()));
+            return new Comments(
+                    List.of(),
+                    failures.failed(
+                            "Reading the threads of "
+                                    + entry.push().name()
+                                    + " on "
+                                    + entry.machine().name(),
+                            ex));
         }
         return new Comments(notes, null);
     }

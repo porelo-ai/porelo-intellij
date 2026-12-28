@@ -1,6 +1,5 @@
 package org.fuin.porelo.intellij.gate;
 
-import static org.fuin.porelo.intellij.gate.GateRefusals.causeOf;
 import static org.fuin.porelo.intellij.gate.GateRefusals.refusal;
 
 import java.nio.file.Path;
@@ -57,7 +56,7 @@ final class GateTransport {
             // The socket's owner is not checked, as Windows names no peer.
             this.http = HttpClient.of(new HttpClient.Settings(socket, answer, null)).connect();
         } catch (CallFailedException ex) {
-            throw new GateException("Nothing answers at " + socket + ": " + causeOf(ex), ex);
+            throw new GateException("Nothing answers at " + socket + ": " + Causes.words(ex), ex);
         }
     }
 
@@ -215,7 +214,7 @@ final class GateTransport {
     }
 
     private static GateException failed(ContractOperation operation, CallFailedException ex) {
-        return failed(operation.call() + " failed: " + causeOf(ex), ex);
+        return failed(operation.call() + " failed: " + Causes.words(ex), ex);
     }
 
     private static GateException failed(String message, CallFailedException ex) {

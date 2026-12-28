@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
 import org.fuin.porelo.contracts.daemon.gate.Operation;
+import org.fuin.porelo.contracts.http.ContractException;
 import org.fuin.porelo.contracts.http.standin.HttpStandIn;
 import org.fuin.porelo.intellij.DaemonDocuments;
 import org.junit.jupiter.api.AfterEach;
@@ -1155,7 +1156,33 @@ class GateHeldTest {
                                             "words of mine"))
                     .as("the refusal " + reason)
                     .isInstanceOf(ItemRefusedException.class)
-                    .hasMessage(words);
+                    .hasMessage(words)
+                    .hasCauseInstanceOf(ContractException.class)
+                    .hasRootCauseMessage(reason + (reason.startsWith("T") ? " (422)" : " (409)"));
+        }
+    }
+
+    @Test
+    @DisplayName(
+            "A refused edit whose fields hold the comment's text says it in no word, for a log keeps them")
+    void keepsTheTextOutOfTheWords() {
+        final String text = "words of mine";
+        daemon.on(
+                Operation.EDIT_ITEM,
+                (received, answering) ->
+                        answering.error("NoRoom", 409, Map.of("text", text, "id", "7")));
+
+        try (Gate gate = new Gate(daemon.socket())) {
+            assertThatThrownBy(
+                            () -> gate.editItem(held("7", HeldItem.Direction.OUTGOING, "d"), text))
+                    .as("a refusal the plugin has no words for")
+                    .isInstanceOf(GateException.class)
+                    .satisfies(
+                            refused ->
+                                    assertThat(Causes.words(refused))
+                                            .as("its words and its causes'")
+                                            .contains("NoRoom (409)")
+                                            .doesNotContain(text));
         }
     }
 }

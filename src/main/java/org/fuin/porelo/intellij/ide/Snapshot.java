@@ -40,7 +40,8 @@ public record Snapshot(Waiting waiting, @Nullable String unreadable, @Nullable I
             return new Snapshot(read.get(), null, Instant.now());
         } catch (RuntimeException ex) {
             // Whatever failed is said: a scheduled read that threw would never run again.
-            return new Snapshot(before.waiting(), String.valueOf(ex.getMessage()), Instant.now());
+            return new Snapshot(
+                    before.waiting(), Failures.LOG.failed("Reading what waits", ex), Instant.now());
         }
     }
 }

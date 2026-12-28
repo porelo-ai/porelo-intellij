@@ -432,7 +432,10 @@ public final class PoreloWatch implements Disposable {
     }
 
     private void read() {
-        readAnd(before -> WaitingReader.read(listing.get().read(), this::gate, before.waiting()));
+        readAnd(
+                before ->
+                        WaitingReader.read(
+                                listing.get().read(), this::gate, before.waiting(), Failures.LOG));
         follow();
     }
 
@@ -441,7 +444,10 @@ public final class PoreloWatch implements Disposable {
      * now, so a stream opened before its configuration went cannot read it.
      */
     void read(Machine machine) {
-        readAnd(before -> before.waiting().readOne(listing.get().read(), machine, this::gate));
+        readAnd(
+                before ->
+                        before.waiting()
+                                .readOne(listing.get().read(), machine, this::gate, Failures.LOG));
     }
 
     // The event thread takes the watch's own lock to start it, so nothing that may wait, such as a

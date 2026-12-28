@@ -480,7 +480,13 @@ final class HeldPanel extends SimpleToolWindowPanel {
                                         PoreloWatch.get().edit(edit.machine(), edit.item(), typed);
                                 said = HeldEdit.saved(changed);
                             } catch (RuntimeException ex) {
-                                said = said(ex);
+                                said =
+                                        Failures.LOG.failed(
+                                                "Changing item "
+                                                        + edit.item().id()
+                                                        + " on "
+                                                        + edit.machine(),
+                                                ex);
                             }
                             final @Nullable HeldItem now = changed;
                             final String words = said;
@@ -503,10 +509,6 @@ final class HeldPanel extends SimpleToolWindowPanel {
                         });
     }
 
-    private static String said(RuntimeException ex) {
-        return ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage();
-    }
-
     private void decide(Chosen one, HeldItem.Decision decision) {
         deciding = true;
         decided = null;
@@ -522,7 +524,14 @@ final class HeldPanel extends SimpleToolWindowPanel {
                                 said = Arrival.decided(one.item(), decision);
                             } catch (RuntimeException ex) {
                                 // The daemon's refusal is said in its words; nothing was decided.
-                                said = said(ex);
+                                said =
+                                        Failures.LOG.failed(
+                                                decision.label()
+                                                        + " of item "
+                                                        + one.item().id()
+                                                        + " on "
+                                                        + one.machine(),
+                                                ex);
                             }
                             final String words = said;
                             ApplicationManager.getApplication()

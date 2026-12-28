@@ -5,6 +5,7 @@ import java.util.function.Consumer;
 import org.fuin.porelo.intellij.gate.Approved;
 import org.fuin.porelo.intellij.gate.BranchCheckedOutException;
 import org.fuin.porelo.intellij.gate.BranchExistsException;
+import org.fuin.porelo.intellij.gate.FailureLog;
 import org.fuin.porelo.intellij.gate.Gate;
 import org.fuin.porelo.intellij.gate.MovedSinceReviewException;
 import org.fuin.porelo.intellij.gate.NewerPushWaitsException;
@@ -22,18 +23,22 @@ public final class Decide {
 
     private final Consumer<Gate> close;
 
+    private final FailureLog failures;
+
     /**
      * Decides at the gates given.
      *
      * @param gates Opens a machine's gate.
+     * @param failures Notes a refusal that comes to a result of its own; any other is thrown.
      */
-    public Decide(Gates gates) {
-        this(gates, Gate::close);
+    public Decide(Gates gates, FailureLog failures) {
+        this(gates, failures, Gate::close);
     }
 
     // The close given, so a test shows a decision stands when closing its connection fails.
-    Decide(Gates gates, Consumer<Gate> close) {
+    Decide(Gates gates, FailureLog failures, Consumer<Gate> close) {
         this.gates = gates;
+        this.failures = failures;
         this.close = close;
     }
 
@@ -142,10 +147,12 @@ public final class Decide {
                             approved.endUnkept())
                     : new Forwarded(forwarded, onto, approved.endUnkept(), approved.pullRequest());
         } catch (MovedSinceReviewException ex) {
-            return new Moved(String.valueOf(ex.getMessage()));
+            return new Moved(failures.failed(approving(entry), ex));
         } catch (BranchExistsException ex) {
+            failures.failed(approving(entry), ex);
             return new BranchTaken(String.valueOf(ex.getMessage()), ex.next());
         } catch (BranchCheckedOutException ex) {
+            failures.failed(approving(entry), ex);
             return new BranchTaken(String.valueOf(ex.getMessage()), ex.branch());
         } finally {
             closeQuietly(gate);
@@ -172,10 +179,17 @@ public final class Decide {
                             entry.push().commit(),
                             reason.strip()));
         } catch (NewerPushWaitsException ex) {
-            return new Moved(String.valueOf(ex.getMessage()));
+            return new Moved(
+                    failures.failed(
+                            "Rejecting " + entry.push().name() + " on " + entry.machine().name(),
+                            ex));
         } finally {
             closeQuietly(gate);
         }
+    }
+
+    private static String approving(Waiting.Entry entry) {
+        return "Approving " + entry.push().name() + " on " + entry.machine().name();
     }
 
     // What was decided stands, even if closing the connection then fails.

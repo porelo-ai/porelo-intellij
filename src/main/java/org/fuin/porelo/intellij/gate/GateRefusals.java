@@ -38,17 +38,18 @@ final class GateRefusals {
         if (ex instanceof MovedSinceReview moved) {
             return threads
                     ? new MovedSinceReviewException(
-                            moved.name(), moved.reviewed(), moved.now(), "nothing was stored")
-                    : new MovedSinceReviewException(moved.name(), moved.reviewed(), moved.now());
+                            moved.name(), moved.reviewed(), moved.now(), "nothing was stored", ex)
+                    : new MovedSinceReviewException(
+                            moved.name(), moved.reviewed(), moved.now(), ex);
         }
         if (ex instanceof NewerPushWaits newer) {
-            return new NewerPushWaitsException(newer.name(), newer.reviewed(), newer.now());
+            return new NewerPushWaitsException(newer.name(), newer.reviewed(), newer.now(), ex);
         }
         if (ex instanceof BranchExists taken) {
-            return new BranchExistsException(taken.branch(), taken.at());
+            return new BranchExistsException(taken.branch(), taken.at(), ex);
         }
         if (ex instanceof BranchCheckedOut busy) {
-            return new BranchCheckedOutException(busy.branch(), busy.checkout());
+            return new BranchCheckedOutException(busy.branch(), busy.checkout(), ex);
         }
         if (ex instanceof BranchMoved moved) {
             // No other name is offered: the work would then miss its branch.
@@ -64,7 +65,7 @@ final class GateRefusals {
             final @Nullable String words = threadRefusal(ex);
             if (words != null) {
                 return new ReviewRefusedException(
-                        ex.error(), words + "; nothing was stored or changed");
+                        ex.error(), words + "; nothing was stored or changed", ex);
             }
         }
         if (operation == Operation.EDIT_ITEM && ex instanceof DigestChanged changed) {
@@ -88,12 +89,20 @@ final class GateRefusals {
                 return refused;
             }
         }
-        // An error the plugin has no words for, or one that came without its fields.
+        // An error the plugin has no words for, or one that came without its fields. A held item's
+        // text can be among those of its calls, so they are named by the error alone.
+        final boolean holdsText =
+                operation == Operation.DECIDE_ITEM
+                        || operation == Operation.EDIT_ITEM
+                        || operation == Operation.HELD_ITEMS
+                        || operation == Operation.HELD_ITEM_FILE;
         return new GateException(
                 operation.call()
                         + " was refused: "
                         + shown(ex.error())
-                        + (ex.parameters().isEmpty() ? "" : " " + shown(ex.parameters())),
+                        + (holdsText || ex.parameters().isEmpty()
+                                ? ""
+                                : " " + shown(ex.parameters())),
                 ex);
     }
 
@@ -125,7 +134,8 @@ final class GateRefusals {
                             "The text breaks the daemon's rule "
                                     + shown(refused.rule())
                                     + "; nothing was "
-                                    + done);
+                                    + done,
+                            ex);
             case TooLarge large ->
                     new ItemRefusedException(
                             ex.error(),
@@ -133,7 +143,8 @@ final class GateRefusals {
                             "The text is over the daemon's limit of "
                                     + shown(large.limit())
                                     + "; nothing was "
-                                    + done);
+                                    + done,
+                            ex);
             default -> null;
         };
     }
@@ -149,7 +160,7 @@ final class GateRefusals {
     }
 
     private static ItemRefusedException item(ContractException ex, String id, String words) {
-        return new ItemRefusedException(ex.error(), id, "Item " + shown(id) + words);
+        return new ItemRefusedException(ex.error(), id, "Item " + shown(id) + words, ex);
     }
 
     private static @Nullable String threadRefusal(ContractException ex) {
@@ -173,12 +184,5 @@ final class GateRefusals {
     static String shown(Object answer) {
         final String text = String.valueOf(answer);
         return text.length() <= 300 ? text : text.substring(0, 300) + "...";
-    }
-
-    static String causeOf(Throwable ex) {
-        final @Nullable Throwable cause = ex.getCause();
-        return cause == null || cause.getMessage() == null
-                ? String.valueOf(ex.getMessage())
-                : ex.getMessage() + " (" + cause.getMessage() + ")";
     }
 }

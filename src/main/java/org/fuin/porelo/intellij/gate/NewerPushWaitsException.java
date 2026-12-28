@@ -22,8 +22,10 @@ public final class NewerPushWaitsException extends GateException {
      * @param reviewed The commit that was shown.
      * @param now The commit that waits under the name now; {@code null} when nothing waits any
      *     more.
+     * @param cause What the daemon refused with.
      */
-    public NewerPushWaitsException(String name, String reviewed, @Nullable String now) {
+    public NewerPushWaitsException(
+            String name, String reviewed, @Nullable String now, Throwable cause) {
         super(
                 now == null
                         ? name
@@ -35,7 +37,8 @@ public final class NewerPushWaitsException extends GateException {
                                 + reviewed
                                 + " to "
                                 + now
-                                + " after it was shown; nothing was discarded");
+                                + " after it was shown; nothing was discarded",
+                cause);
         this.reviewed = reviewed;
         this.now = now;
     }

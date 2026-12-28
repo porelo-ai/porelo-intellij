@@ -24,7 +24,8 @@ class ReviewTabTest {
                         new MovedSinceReviewException(
                                 "app",
                                 "0123456789abcdef0123456789abcdef01234567",
-                                "9119cf0a6a99d1e2b3c4d5e6f708192a3b4c5d6e"));
+                                "9119cf0a6a99d1e2b3c4d5e6f708192a3b4c5d6e",
+                                new IllegalStateException("refused")));
 
         assertThatThrownBy(
                         () ->

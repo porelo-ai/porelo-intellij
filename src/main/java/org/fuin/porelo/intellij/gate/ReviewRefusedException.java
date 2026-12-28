@@ -15,9 +15,10 @@ public final class ReviewRefusedException extends GateException {
      *
      * @param reason The daemon's error, without its interface, such as {@code AnchorOutsideBlob}.
      * @param message Why, in words.
+     * @param cause What the daemon refused with.
      */
-    public ReviewRefusedException(String reason, String message) {
-        super(message);
+    public ReviewRefusedException(String reason, String message, Throwable cause) {
+        super(message, cause);
         this.reason = reason;
     }
 

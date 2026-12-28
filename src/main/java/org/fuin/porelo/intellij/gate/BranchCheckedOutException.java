@@ -15,14 +15,16 @@ public final class BranchCheckedOutException extends GateException {
      *
      * @param branch The branch that is checked out.
      * @param checkout Where it is checked out, on the daemon's machine.
+     * @param cause What the daemon refused with.
      */
-    public BranchCheckedOutException(String branch, String checkout) {
+    public BranchCheckedOutException(String branch, String checkout, Throwable cause) {
         super(
                 branch
                         + " is checked out in "
                         + checkout
                         + ". Nothing was written. Name another branch, or check out another one"
-                        + " there and approve again.");
+                        + " there and approve again.",
+                cause);
         this.branch = branch;
     }
 

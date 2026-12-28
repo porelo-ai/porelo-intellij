@@ -8,6 +8,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.fuin.porelo.intellij.gate.FailureLog;
 import org.fuin.porelo.intellij.gate.Waiting;
 import org.fuin.porelo.intellij.gate.WaitingReader;
 import org.fuin.porelo.intellij.gate.WorkTarget;
@@ -69,7 +70,8 @@ class LiveCheckoutTest {
             assertThat(entry.checkout(path -> true))
                     .as("the checkout as one of this computer's, for a machine over ssh")
                     .isNull();
-            final Decide decide = new Decide(any -> LiveGates.opened(tunnel.socket()));
+            final Decide decide =
+                    new Decide(any -> LiveGates.opened(tunnel.socket()), FailureLog.NONE);
             final String before = git("symbolic-ref", "--short", "HEAD");
             final String head = git("rev-parse", "HEAD");
             final String origin = git("ls-remote", "origin");

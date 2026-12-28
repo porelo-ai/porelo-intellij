@@ -22,9 +22,12 @@ public final class BranchExistsException extends GateException {
      *
      * @param branch The branch that is taken.
      * @param at The commit it holds.
+     * @param cause What the daemon refused with.
      */
-    public BranchExistsException(String branch, String at) {
-        super(branch + " already holds " + at + ", from earlier work. Nothing was forwarded.");
+    public BranchExistsException(String branch, String at, Throwable cause) {
+        super(
+                branch + " already holds " + at + ", from earlier work. Nothing was forwarded.",
+                cause);
         this.branch = branch;
         this.at = at;
     }

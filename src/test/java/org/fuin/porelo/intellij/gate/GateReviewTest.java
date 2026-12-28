@@ -14,6 +14,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 import org.fuin.porelo.contracts.daemon.gate.Operation;
+import org.fuin.porelo.contracts.http.ContractException;
 import org.fuin.porelo.contracts.http.standin.HttpStandIn;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -306,8 +307,55 @@ class GateReviewTest {
                             refused ->
                                     assertThat(refused.reason()).as("the reason").isEqualTo(error))
                     .hasMessageContaining(words)
-                    .hasMessageContaining("nothing was stored or changed");
+                    .hasMessageContaining("nothing was stored or changed")
+                    .hasCauseInstanceOf(ContractException.class)
+                    .hasRootCauseMessage(error + " (409)");
         }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("refusedDecisions")
+    @DisplayName("Each named refusal of a decision keeps the daemon's own answer as its cause")
+    void aRefusedDecisionKeepsTheDaemonsAnswer(
+            String error, Map<String, Object> fields, Class<? extends GateException> type) {
+        for (final Operation call : List.of(Operation.APPROVE, Operation.REJECT)) {
+            daemon.on(call, (received, answering) -> answering.error(error, 409, fields));
+        }
+
+        try (Gate gate = new Gate(daemon.socket())) {
+            assertThatThrownBy(
+                            () -> {
+                                if (error.equals("NewerPushWaits")) {
+                                    gate.reject("porelo", "core", "app", COMMIT, "why");
+                                } else {
+                                    gate.approve("porelo", "core", "app", null, COMMIT);
+                                }
+                            })
+                    .as("the refusal %s", error)
+                    .isInstanceOf(type)
+                    .hasCauseInstanceOf(ContractException.class)
+                    .hasRootCauseMessage(error + " (409)");
+        }
+    }
+
+    static Stream<Arguments> refusedDecisions() {
+        return Stream.of(
+                Arguments.of(
+                        "MovedSinceReview",
+                        Map.of("name", "app", "reviewed", COMMIT, "now", BASE),
+                        MovedSinceReviewException.class),
+                Arguments.of(
+                        "NewerPushWaits",
+                        Map.of("name", "app", "reviewed", COMMIT, "now", BASE),
+                        NewerPushWaitsException.class),
+                Arguments.of(
+                        "BranchExists",
+                        Map.of("branch", "porelo/app", "at", "4d2e9a1"),
+                        BranchExistsException.class),
+                Arguments.of(
+                        "BranchCheckedOut",
+                        Map.of("branch", "porelo/app", "checkout", "/w/app"),
+                        BranchCheckedOutException.class));
     }
 
     static Stream<Arguments> refusals() {

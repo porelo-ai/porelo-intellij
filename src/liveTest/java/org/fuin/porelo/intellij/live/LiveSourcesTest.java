@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import java.nio.file.Path;
 import java.util.List;
 import org.fuin.porelo.intellij.gate.Approved;
+import org.fuin.porelo.intellij.gate.FailureLog;
 import org.fuin.porelo.intellij.gate.Waiting;
 import org.fuin.porelo.intellij.gate.WaitingReader;
 import org.fuin.porelo.intellij.machine.Machine;
@@ -60,7 +61,7 @@ class LiveSourcesTest {
                             .orElseThrow(() -> new AssertionError("no push of " + task));
 
             final Decide.Approval approval =
-                    new Decide(any -> LiveGates.opened(tunnel.socket()))
+                    new Decide(any -> LiveGates.opened(tunnel.socket()), FailureLog.NONE)
                             .approve(entry, "porelo/" + task);
 
             assertThat(approval).isInstanceOf(Decide.Released.class);

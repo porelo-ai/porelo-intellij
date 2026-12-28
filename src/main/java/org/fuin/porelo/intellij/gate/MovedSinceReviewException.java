@@ -18,9 +18,10 @@ public final class MovedSinceReviewException extends GateException {
      * @param name The push.
      * @param reviewed The commit that was shown.
      * @param now The commit the push holds now.
+     * @param cause What the daemon refused with.
      */
-    public MovedSinceReviewException(String name, String reviewed, String now) {
-        this(name, reviewed, now, "nothing was forwarded");
+    public MovedSinceReviewException(String name, String reviewed, String now, Throwable cause) {
+        this(name, reviewed, now, "nothing was forwarded", cause);
     }
 
     /**
@@ -30,9 +31,13 @@ public final class MovedSinceReviewException extends GateException {
      * @param reviewed The commit that was shown.
      * @param now The commit the push holds now.
      * @param undone What did not happen, such as {@code "nothing was stored"}.
+     * @param cause What the daemon refused with.
      */
-    public MovedSinceReviewException(String name, String reviewed, String now, String undone) {
-        super(name + " moved from " + reviewed + " to " + now + " after it was shown; " + undone);
+    public MovedSinceReviewException(
+            String name, String reviewed, String now, String undone, Throwable cause) {
+        super(
+                name + " moved from " + reviewed + " to " + now + " after it was shown; " + undone,
+                cause);
         this.reviewed = reviewed;
         this.now = now;
     }

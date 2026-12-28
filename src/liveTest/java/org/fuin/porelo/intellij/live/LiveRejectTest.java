@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import org.fuin.porelo.intellij.cache.ReviewCache;
+import org.fuin.porelo.intellij.gate.FailureLog;
 import org.fuin.porelo.intellij.gate.Gate;
 import org.fuin.porelo.intellij.gate.NewerPushWaitsException;
 import org.fuin.porelo.intellij.gate.Review;
@@ -71,7 +72,10 @@ class LiveRejectTest {
 
             final ReviewCache cache = new ReviewCache(dir.resolve("cache"), Map.of());
             final ReadReview.Read read =
-                    new ReadReview(any -> LiveGates.opened(tunnel.socket()), only(cache))
+                    new ReadReview(
+                                    any -> LiveGates.opened(tunnel.socket()),
+                                    only(cache),
+                                    FailureLog.NONE)
                             .read(entry);
             assertThat(read.review().files())
                     .filteredOn(one -> one.path().equals(file))

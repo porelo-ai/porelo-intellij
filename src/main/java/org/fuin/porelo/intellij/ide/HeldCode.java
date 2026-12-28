@@ -300,9 +300,9 @@ final class HeldCode {
             return new Shown.Words(
                     item.id(),
                     NO_CODE
-                            + (ex.getMessage() == null
-                                    ? ex.getClass().getSimpleName()
-                                    : ex.getMessage()));
+                            + Failures.LOG.failed(
+                                    "Reading the file of item " + item.id() + " on " + of.machine(),
+                                    ex));
         }
         final @Nullable String why = unplaced(item, file);
         return why == null ? new Shown.Code(of, file) : new Shown.Words(item.id(), why);

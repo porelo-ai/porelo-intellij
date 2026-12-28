@@ -8,6 +8,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import org.fuin.porelo.intellij.gate.FailureLog;
 import org.fuin.porelo.intellij.gate.Gate;
 import org.fuin.porelo.intellij.gate.Project;
 import org.fuin.porelo.intellij.gate.Waiting;
@@ -91,7 +92,8 @@ class LiveNoticeTest {
                             WaitingReader.read(
                                     List.of(machine),
                                     any -> LiveGates.opened(tunnel.socket()),
-                                    before));
+                                    before,
+                                    FailureLog.NONE));
             final Duration known = Duration.ofNanos(System.nanoTime() - pushed);
 
             assertThat(after.newSince(before)).as("what is new once the stream said so").hasSize(1);

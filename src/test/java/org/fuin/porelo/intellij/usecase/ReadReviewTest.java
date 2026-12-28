@@ -13,6 +13,7 @@ import java.util.Objects;
 import org.fuin.porelo.contracts.daemon.gate.Operation;
 import org.fuin.porelo.contracts.http.standin.HttpStandIn;
 import org.fuin.porelo.intellij.cache.Changes;
+import org.fuin.porelo.intellij.gate.FailureLog;
 import org.fuin.porelo.intellij.gate.Gate;
 import org.fuin.porelo.intellij.gate.GateException;
 import org.fuin.porelo.intellij.gate.PendingPush;
@@ -340,7 +341,8 @@ class ReadReviewTest {
                                 page ->
                                         new Page(
                                                 List.of(line("t-" + page, page, "new", 3, 3)),
-                                                "complete"));
+                                                "complete"),
+                                FailureLog.NONE);
             }
 
             assertThat(comments.notes())
@@ -373,7 +375,7 @@ class ReadReviewTest {
                                                 String.valueOf(index + 1)));
                     });
             try (Gate gate = startedGate(daemon)) {
-                return ReadReview.comments(gate, entry(), reader);
+                return ReadReview.comments(gate, entry(), reader, FailureLog.NONE);
             }
         }
     }
@@ -405,7 +407,10 @@ class ReadReviewTest {
                                                     rankedFile("notes.txt", "M", "ORDINARY")))));
 
             final ReadReview.Read read =
-                    new ReadReview(machine -> new Gate(daemon.socket()), mirror.caches())
+                    new ReadReview(
+                                    machine -> new Gate(daemon.socket()),
+                                    mirror.caches(),
+                                    FailureLog.NONE)
                             .read(mirror.entry());
 
             assertThat(read.changes().base())
@@ -468,7 +473,10 @@ class ReadReviewTest {
                     (received, answering) -> answering.document(Map.of("sarif", page)));
 
             final ReadReview.Read read =
-                    new ReadReview(machine -> new Gate(daemon.socket()), mirror.caches())
+                    new ReadReview(
+                                    machine -> new Gate(daemon.socket()),
+                                    mirror.caches(),
+                                    FailureLog.NONE)
                             .read(mirror.entry());
 
             assertThat(read.unread()).as("why the threads were not read").isNull();
@@ -527,7 +535,8 @@ class ReadReviewTest {
                             () ->
                                     new ReadReview(
                                                     machine -> new Gate(daemon.socket()),
-                                                    mirror.caches())
+                                                    mirror.caches(),
+                                                    FailureLog.NONE)
                                             .read(mirror.entry()))
                     .as("reading a push that moved")
                     .isInstanceOf(ReadReview.MovedWhileRead.class)
@@ -560,7 +569,8 @@ class ReadReviewTest {
                                             ReadReview.comments(
                                                     gate,
                                                     entry(),
-                                                    page -> new Page(List.of(), "complete")))
+                                                    page -> new Page(List.of(), "complete"),
+                                                    FailureLog.NONE))
                             .as("reading the threads of a cancelled read")
                             .isInstanceOf(GateException.class);
                 } finally {

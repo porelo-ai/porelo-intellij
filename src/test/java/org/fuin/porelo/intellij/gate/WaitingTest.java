@@ -219,6 +219,35 @@ class WaitingTest {
         assertThat(pages).as("pages asked for: the moved one and the one after").hasValue(2);
     }
 
+    @Test
+    @DisplayName("A machine that does not answer leaves its cause where failures are noted")
+    void aSilentMachineIsNoted(@TempDir Path nowhere) {
+        final List<RuntimeException> noted = new java.util.ArrayList<>();
+
+        final Waiting waiting =
+                WaitingReader.read(
+                        List.of(new Machine("lab", nowhere.resolve("nobody.sock"))),
+                        machine -> new Gate(machine.socket()),
+                        Waiting.NONE,
+                        (what, failure) -> {
+                            assertThat(what)
+                                    .as("what was tried")
+                                    .isEqualTo("Reading what waits on lab");
+                            noted.add(failure);
+                            return "the words";
+                        });
+
+        assertThat(noted)
+                .as("the failure noted, with what the connection said")
+                .singleElement()
+                .satisfies(
+                        failure ->
+                                assertThat(failure).hasCauseInstanceOf(java.io.IOException.class));
+        assertThat(waiting.silent())
+                .as("what the person is told")
+                .containsExactly(new Waiting.Silent("lab", "does not answer: the words"));
+    }
+
     private static Map<String, Object> file(String path, String rank) {
         return Map.of(
                 "path", path, "status", "M", "added", 1, "removed", 1, "rank", rank, "reason", "");
@@ -400,7 +429,8 @@ class WaitingTest {
                 before.readOne(
                         new Machines.Listed(List.of(two), List.of()),
                         one,
-                        machine -> new Gate(machine.socket()));
+                        machine -> new Gate(machine.socket()),
+                        FailureLog.NONE);
 
         assertThat(after.now(entry(one, "task-one", COMMIT)))
                 .as("a push of the machine taken out")
@@ -549,7 +579,8 @@ class WaitingTest {
                         machine -> {
                             connected.add(machine.name());
                             throw new IllegalStateException("must not be connected");
-                        });
+                        },
+                        FailureLog.NONE);
 
         assertThat(connected)
                 .as("machines connected to though the interface no longer reaches them")
@@ -579,7 +610,11 @@ class WaitingTest {
         final Machine asTheStreamOpened = new Machine("one", dir.resolve("old.sock"));
 
         final Waiting after =
-                before.readOne(listed, asTheStreamOpened, machine -> new Gate(machine.socket()));
+                before.readOne(
+                        listed,
+                        asTheStreamOpened,
+                        machine -> new Gate(machine.socket()),
+                        FailureLog.NONE);
 
         assertThat(after.pushes())
                 .extracting(entry -> entry.machine().name() + "/" + entry.push().name())
