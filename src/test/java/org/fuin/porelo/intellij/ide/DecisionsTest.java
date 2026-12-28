@@ -264,4 +264,33 @@ class DecisionsTest {
                 .as("the question after a taken branch")
                 .contains("<html><a href=\"file:///x\">here</a>", "<html><b>Fix</b>");
     }
+
+    @Test
+    @DisplayName("After a lost answer only a push that waits no more takes its review with it")
+    void aLostAnswerClosesOnlyWhatWaitsNoMore() {
+        assertThat(Decisions.approved("Approving app", new Decide.Lost("a <b>", true), null))
+                .as("a push that waits no more")
+                .isEqualTo(new Decisions.Outcome("a &lt;b&gt;", NotificationType.WARNING, true));
+        assertThat(Decisions.rejected("Rejecting app", new Decide.Lost("still waits", false)))
+                .as("a push that may still be decided")
+                .isEqualTo(new Decisions.Outcome("still waits", NotificationType.WARNING, false));
+    }
+
+    @Test
+    @DisplayName(
+            "Projects that cannot be updated after a decision that stood are said on their own, never as the decision's failure")
+    void aFailedUpdateIsNotTheDecisions() {
+        final java.util.List<String> said = new java.util.ArrayList<>();
+
+        Decisions.afterwards(
+                () -> {
+                    throw new IllegalStateException("the project is <closed>");
+                },
+                said::add);
+
+        assertThat(said)
+                .as("what is said, and nothing thrown")
+                .containsExactly(
+                        "Updating the open projects after the decision failed: the project is &lt;closed&gt;");
+    }
 }

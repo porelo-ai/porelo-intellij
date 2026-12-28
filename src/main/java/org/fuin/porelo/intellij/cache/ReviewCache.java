@@ -502,11 +502,19 @@ public final class ReviewCache {
         final List<String> command = new ArrayList<>(List.of(arguments).subList(0, end));
         command.addAll(trusting(arguments[end + 1]));
         command.addAll(List.of(arguments).subList(end, arguments.length));
-        final Result result = run(place, null, sshConfig, command.toArray(String[]::new));
-        if (result.exit() != 0) {
-            throw failed(arguments, result);
+        try {
+            final Result result = run(place, null, sshConfig, command.toArray(String[]::new));
+            if (result.exit() != 0) {
+                throw failed(arguments, result);
+            }
+            return result.text();
+        } catch (CacheException ex) {
+            // A cancelled git got nothing either, but says nothing of the mirror.
+            if (Thread.currentThread().isInterrupted()) {
+                throw ex;
+            }
+            throw new UnfetchedException(ex);
         }
-        return result.text();
     }
 
     /**

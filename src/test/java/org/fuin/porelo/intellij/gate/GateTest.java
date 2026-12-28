@@ -10,6 +10,7 @@ import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.fuin.porelo.contracts.daemon.gate.Operation;
 import org.fuin.porelo.contracts.http.HttpClient;
@@ -21,6 +22,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
@@ -922,7 +924,12 @@ class GateTest {
         assertThatThrownBy(() -> new Gate(nowhere))
                 .as("connecting to nothing")
                 .isInstanceOf(GateException.class)
-                .hasMessageContaining("Nothing answers at " + nowhere);
+                .hasMessageStartingWith("Nothing answers at " + nowhere)
+                .satisfies(
+                        ex ->
+                                assertThat(ex.getMessage().split("Nothing answers at", -1))
+                                        .as("how often it says so, around it")
+                                        .hasSize(2));
     }
 
     @Test
@@ -1679,5 +1686,58 @@ class GateTest {
                                     + " forwarded; the work has to be brought up to date with it"
                                     + " first.");
         }
+    }
+
+    @Test
+    @Timeout(30)
+    @DisplayName("A stream whose first answer never comes ends as a silent daemon does")
+    void aStreamThatNeverAnswersEnds() {
+        daemon.on(
+                org.fuin.porelo.contracts.daemon.projects.Operation.WATCH_PROJECTS,
+                (received, answering) -> answering.nothing());
+
+        try (Gate gate = new Gate(daemon.socket(), Duration.ofMillis(300))) {
+            assertThatThrownBy(() -> gate.watch(projects -> {}))
+                    .as("following a daemon that says nothing")
+                    .isInstanceOfSatisfying(
+                            UnansweredException.class,
+                            lost -> assertThat(lost.silent()).as("whether it was silent").isTrue())
+                    .hasMessageContaining("did not answer within");
+        }
+    }
+
+    @Test
+    @Timeout(30)
+    @DisplayName("A stream that answered once may be quiet for longer than an answer may take")
+    void aQuietStreamGoesOn() {
+        daemon.on(
+                org.fuin.porelo.contracts.daemon.projects.Operation.WATCH_PROJECTS,
+                (received, answering) -> {
+                    answering.more(DaemonDocuments.projects(Map.of("projects", List.of())));
+                    try {
+                        Thread.sleep(1000);
+                    } catch (InterruptedException ex) {
+                        Thread.currentThread().interrupt();
+                    }
+                    answering.last(DaemonDocuments.projects(Map.of("projects", List.of())));
+                });
+        final AtomicInteger answers = new AtomicInteger();
+
+        try (Gate gate = new Gate(daemon.socket(), Duration.ofMillis(300))) {
+            gate.watch(projects -> answers.incrementAndGet());
+        }
+
+        assertThat(answers).as("the answers that came").hasValue(2);
+    }
+
+    @Test
+    @DisplayName("An approval waits by the larger of the services and the machines factor")
+    void anApprovalWaitsByTheLargerFactor() {
+        assertThat(GateTransport.forwarding(LimitFactors.parse("services=2.0,machines=3.0")))
+                .as("with slow machines")
+                .isEqualTo(Duration.ofMinutes(30));
+        assertThat(GateTransport.forwarding(LimitFactors.parse("services=2.0,machines=0.5")))
+                .as("with slow services")
+                .isEqualTo(Duration.ofMinutes(20));
     }
 }

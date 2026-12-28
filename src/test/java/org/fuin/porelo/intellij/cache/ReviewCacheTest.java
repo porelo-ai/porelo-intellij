@@ -203,8 +203,23 @@ class ReviewCacheTest {
                                         "app",
                                         pushed))
                 .as("a push that moved")
-                .isInstanceOf(CacheException.class)
+                .isExactlyInstanceOf(CacheException.class)
                 .hasMessageContaining("app now holds " + now + ", not " + pushed);
+    }
+
+    @Test
+    @DisplayName("A mirror git gets nothing from is told apart from a push that moved")
+    void anUnreachedMirrorIsToldApart() {
+        assertThatThrownBy(
+                        () ->
+                                cache.fetch(
+                                        cache.repository("m", "p", "r"),
+                                        mirror.resolveSibling("nowhere.git").toString(),
+                                        null,
+                                        "app",
+                                        pushed))
+                .as("fetching from a mirror that is not there")
+                .isInstanceOf(UnfetchedException.class);
     }
 
     @Test

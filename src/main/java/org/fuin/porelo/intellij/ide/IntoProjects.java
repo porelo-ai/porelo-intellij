@@ -135,7 +135,18 @@ final class IntoProjects {
                                     Cancellable.run(
                                             indicator,
                                             () -> {
-                                                repository().fetch(entry, root);
+                                                PoreloWatch.get()
+                                                        .calls()
+                                                        .fetch(
+                                                                entry.machine(),
+                                                                "Fetching "
+                                                                        + entry.push().name()
+                                                                        + " from "
+                                                                        + entry.machine().name(),
+                                                                () -> {
+                                                                    repository().fetch(entry, root);
+                                                                    return root;
+                                                                });
                                                 return root;
                                             });
                                 } catch (ProcessCanceledException ex) {

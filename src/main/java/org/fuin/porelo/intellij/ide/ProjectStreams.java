@@ -1,8 +1,11 @@
 package org.fuin.porelo.intellij.ide;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import org.fuin.porelo.intellij.gate.Causes;
 import org.fuin.porelo.intellij.gate.Gate;
+import org.fuin.porelo.intellij.gate.Gates;
 import org.fuin.porelo.intellij.gate.Waiting;
 import org.fuin.porelo.intellij.machine.Machine;
 import org.jspecify.annotations.Nullable;
@@ -35,17 +38,20 @@ final class ProjectStreams {
     }
 
     private void stream(Machine machine) {
+        final Reopening reopening = new Reopening();
+        // Kept across a stream that is opened again, so what moved meanwhile is read.
+        final java.util.concurrent.atomic.AtomicReference<
+                        @Nullable List<org.fuin.porelo.intellij.gate.Project>>
+                seen = new java.util.concurrent.atomic.AtomicReference<>();
         try {
             while (!watch.disposed() && PoreloWatch.listed(machine)) {
                 Gate gate = null;
                 try {
-                    gate = watch.gate(machine);
+                    gate = watch.opened(machine);
                     streaming.add(gate);
-                    final java.util.concurrent.atomic.AtomicReference<
-                                    @Nullable List<org.fuin.porelo.intellij.gate.Project>>
-                            seen = new java.util.concurrent.atomic.AtomicReference<>();
                     gate.watch(
                             projects -> {
+                                reopening.delivered();
                                 final List<org.fuin.porelo.intellij.gate.Project> before =
                                         seen.getAndSet(projects);
                                 if (before != null && Waiting.pendingMoved(before, projects)) {
@@ -54,11 +60,14 @@ final class ProjectStreams {
                             });
                 } catch (RuntimeException ex) {
                     PoreloWatch.LOG.info(
-                            "The stream of projects of " + machine.name() + " ended", ex);
+                            "The stream of projects of "
+                                    + machine.name()
+                                    + " ended: "
+                                    + Failures.line(Causes.words(ex)));
                 } finally {
                     if (gate != null) {
                         streaming.remove(gate);
-                        PoreloWatch.closeQuietly(gate);
+                        Gates.closeQuietly(gate);
                     }
                 }
                 if (watch.disposed()) {
@@ -66,7 +75,14 @@ final class ProjectStreams {
                 }
                 // A stream that ended may be a daemon that went; reading it again says so.
                 watch.read(machine);
-                Thread.sleep(PoreloWatch.reopen(watch.factorsOf(machine)).toMillis());
+                final Duration wait = reopening.next(watch.factorsOf(machine));
+                PoreloWatch.LOG.info(
+                        "The stream of projects of "
+                                + machine.name()
+                                + " waits "
+                                + wait.toSeconds()
+                                + " s before it is opened again");
+                Thread.sleep(wait.toMillis());
             }
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();

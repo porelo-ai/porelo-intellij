@@ -114,6 +114,8 @@ dependencies {
     implementation(libs.porelo.contracts.daemon)
     // The person's machine list is porelo-connections', read with its own reader, bundled likewise.
     implementation(libs.porelo.connections)
+    // Tries a lost read again and pauses a machine that does not answer; the one third-party jar in the zip.
+    implementation(libs.failsafe)
     compileOnly(libs.jspecify)
     errorprone(libs.errorprone)
     errorprone(libs.nullaway)
@@ -129,8 +131,7 @@ dependencies {
     "ideTestRuntimeOnly"(libs.junit4)
 }
 
-// The zip ships no third-party jar, so none travels without its license: jspecify comes with every Porelo library
-// here, and the IDE carries it itself; compiling and the tests keep it.
+// Every IDE carries jspecify itself, so the zip leaves it out; compiling and the tests keep it.
 configurations.runtimeClasspath {
     exclude(group = "org.jspecify", module = "jspecify")
 }
@@ -203,6 +204,13 @@ intellijPlatform {
 spotless {
     java {
         googleJavaFormat(libs.versions.google.java.format.get()).aosp()
+    }
+}
+
+// Failsafe's jar holds no license text, so the text of its source at the same version ships beside it.
+tasks.prepareSandbox {
+    from(layout.projectDirectory.file("licenses/failsafe-${libs.versions.failsafe.get()}-LICENSE.txt")) {
+        into(pluginName.map { "$it/lib" })
     }
 }
 

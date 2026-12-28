@@ -260,7 +260,7 @@ public final class Tunnel implements AutoCloseable {
         final long deadline = System.nanoTime() + ready.toNanos();
         while (System.nanoTime() < deadline) {
             if (!ssh.isAlive()) {
-                throw new MachinesException(
+                throw new UnreachedException(
                         "ssh to '"
                                 + machine.name()
                                 + "' ended with exit code "
@@ -274,7 +274,7 @@ public final class Tunnel implements AutoCloseable {
             }
             pause();
         }
-        throw new MachinesException(
+        throw new UnreachedException(
                 "ssh to '"
                         + machine.name()
                         + "' did not forward "

@@ -4,6 +4,7 @@ import com.intellij.notification.Notification;
 import com.intellij.notification.NotificationAction;
 import com.intellij.openapi.Disposable;
 import com.intellij.util.concurrency.AppExecutorUtil;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -11,6 +12,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 import org.fuin.porelo.intellij.gate.Causes;
 import org.fuin.porelo.intellij.gate.Gate;
+import org.fuin.porelo.intellij.gate.Gates;
 import org.fuin.porelo.intellij.gate.HeldItem;
 import org.fuin.porelo.intellij.gate.HeldList;
 import org.fuin.porelo.intellij.gate.HeldState;
@@ -94,18 +96,20 @@ final class HeldWatch {
      * read.
      */
     private void streamHeld(Machine machine) {
+        final Reopening reopening = new Reopening();
         try {
             while (!watch.disposed() && PoreloWatch.listed(machine)) {
                 Gate gate = null;
                 @Nullable String ended = null;
                 try {
-                    gate = watch.gate(machine);
+                    gate = watch.opened(machine);
                     streaming.add(gate);
                     // A stream opened again reads once, since what it missed is unknown.
                     final java.util.concurrent.atomic.AtomicReference<@Nullable HeldState>
                             answered = new java.util.concurrent.atomic.AtomicReference<>();
                     gate.watchHeld(
                             state -> {
+                                reopening.delivered();
                                 final Map<String, @Nullable Integer> counts = state.counts();
                                 final Map<String, Integer> before =
                                         heldCounts.getOrDefault(machine.name(), Map.of());
@@ -117,12 +121,16 @@ final class HeldWatch {
                                 announceHeld(machine.name(), Held.rose(before, counts));
                             });
                 } catch (RuntimeException ex) {
-                    PoreloWatch.LOG.info("The stream of tasks of " + machine.name() + " ended", ex);
                     ended = Causes.words(ex);
+                    PoreloWatch.LOG.info(
+                            "The stream of tasks of "
+                                    + machine.name()
+                                    + " ended: "
+                                    + Failures.line(ended));
                 } finally {
                     if (gate != null) {
                         streaming.remove(gate);
-                        PoreloWatch.closeQuietly(gate);
+                        Gates.closeQuietly(gate);
                     }
                 }
                 if (watch.disposed()) {
@@ -138,7 +146,14 @@ final class HeldWatch {
                                             machine.name(),
                                             "its count of held items cannot be followed: " + why));
                 }
-                Thread.sleep(PoreloWatch.reopen(watch.factorsOf(machine)).toMillis());
+                final Duration wait = reopening.next(watch.factorsOf(machine));
+                PoreloWatch.LOG.info(
+                        "The stream of tasks of "
+                                + machine.name()
+                                + " waits "
+                                + wait.toSeconds()
+                                + " s before it is opened again");
+                Thread.sleep(wait.toMillis());
             }
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
@@ -155,13 +170,14 @@ final class HeldWatch {
     // One read per machine at a time, so an older answer is never published after a newer one.
     boolean readHeld(Machine machine) {
         synchronized (heldReads.computeIfAbsent(machine.name(), name -> new Object())) {
-            try (Gate gate = watch.gate(machine)) {
-                final HeldList read = gate.heldItems(null);
+            final String what = "Reading the items held on " + machine.name();
+            try {
+                final HeldList read =
+                        watch.calls().read(machine, what, gate -> gate.heldItems(null));
                 updateHeld(before -> before.with(machine.name(), read));
                 return true;
             } catch (RuntimeException ex) {
-                final String why =
-                        Failures.LOG.failed("Reading the items held on " + machine.name(), ex);
+                final String why = Failures.LOG.failed(what, ex);
                 updateHeld(before -> before.unreadable(machine.name(), why));
                 return false;
             }

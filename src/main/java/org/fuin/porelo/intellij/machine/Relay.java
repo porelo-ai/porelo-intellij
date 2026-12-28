@@ -305,7 +305,7 @@ public final class Relay implements AutoCloseable {
                             + outcome.wrong());
         }
         if (!outcome.answered()) {
-            throw new MachinesException(
+            throw new UnreachedException(
                     "Porelo's daemon in '"
                             + machine.name()
                             + "' does not answer through "

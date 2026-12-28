@@ -14,8 +14,10 @@ import org.fuin.porelo.intellij.cache.ReviewCache;
 import org.fuin.porelo.intellij.gate.FailureLog;
 import org.fuin.porelo.intellij.gate.Gate;
 import org.fuin.porelo.intellij.gate.GateException;
+import org.fuin.porelo.intellij.gate.Gates;
 import org.fuin.porelo.intellij.gate.MovedSinceReviewException;
 import org.fuin.porelo.intellij.gate.Review;
+import org.fuin.porelo.intellij.gate.UnansweredException;
 import org.fuin.porelo.intellij.gate.Waiting;
 import org.fuin.porelo.intellij.review.Lines;
 import org.fuin.porelo.intellij.sarif.Note;
@@ -106,13 +108,17 @@ public final class ReadReview {
      */
     public Read read(Waiting.Entry entry) {
         final Review review;
-        try (Gate gate = gates.open(entry.machine())) {
+        try {
             review =
-                    gate.review(
-                            entry.project(),
-                            entry.repository(),
-                            entry.push().name(),
-                            entry.push().commit());
+                    gates.read(
+                            entry.machine(),
+                            "Reading " + entry.push().name() + " on " + entry.machine().name(),
+                            gate ->
+                                    gate.review(
+                                            entry.project(),
+                                            entry.repository(),
+                                            entry.push().name(),
+                                            entry.push().commit()));
         } catch (MovedSinceReviewException moved) {
             throw new MovedWhileRead(entry.push().name(), moved);
         }
@@ -120,12 +126,16 @@ public final class ReadReview {
         final Path repository =
                 cache.repository(entry.machine().name(), entry.project(), entry.repository());
         final Changes changes =
-                cache.fetch(
-                        repository,
-                        entry.source(mirror -> Files.isDirectory(Path.of(mirror))),
-                        entry.machine().sshConfig(),
-                        entry.push().name(),
-                        entry.push().commit());
+                gates.fetch(
+                        entry.machine(),
+                        "Fetching " + entry.push().name() + " from " + entry.machine().name(),
+                        () ->
+                                cache.fetch(
+                                        repository,
+                                        entry.source(mirror -> Files.isDirectory(Path.of(mirror))),
+                                        entry.machine().sshConfig(),
+                                        entry.push().name(),
+                                        entry.push().commit()));
         final List<Ranked> ordered = ordered(review, changes);
         final List<String> paths = ordered.stream().map(one -> one.change().path()).toList();
         // One git per side, not two for every file.
@@ -141,21 +151,34 @@ public final class ReadReview {
                             base.get(one.change().path()),
                             pushed.get(one.change().path())));
         }
-        final Comments comments;
-        try (Gate gate = gates.open(entry.machine())) {
-            comments =
-                    comments(
-                            gate,
-                            entry,
-                            new ProfileNoteReader(
-                                    entry.project(),
-                                    entry.repository(),
-                                    entry.push().name(),
-                                    changes.commit(),
-                                    changes.base()),
-                            failures);
-        }
+        final Comments comments =
+                threads(
+                        entry,
+                        new ProfileNoteReader(
+                                entry.project(),
+                                entry.repository(),
+                                entry.push().name(),
+                                changes.commit(),
+                                changes.base()));
         return new Read(review, changes, files, place(files, comments.notes()), comments.unread());
+    }
+
+    // Threads no answer came for are said to be unread only once asking again brought none.
+    private Comments threads(Waiting.Entry entry, NoteReader reader) {
+        final String what = threadsOf(entry);
+        try {
+            return gates.read(
+                    entry.machine(), what, gate -> comments(gate, entry, reader, failures));
+        } catch (UnansweredException ex) {
+            if (Thread.currentThread().isInterrupted()) {
+                throw ex;
+            }
+            return new Comments(List.of(), failures.failed(what, ex));
+        }
+    }
+
+    private static String threadsOf(Waiting.Entry entry) {
+        return "Reading the threads of " + entry.push().name() + " on " + entry.machine().name();
     }
 
     /**
@@ -244,19 +267,15 @@ public final class ReadReview {
                     notes.add(note);
                 }
             }
+        } catch (UnansweredException ex) {
+            // The caller may ask again.
+            throw ex;
         } catch (GateException | SarifRefusedException ex) {
             if (Thread.currentThread().isInterrupted()) {
                 // Cancelled: the read ends, nothing is said unread.
                 throw ex;
             }
-            return new Comments(
-                    List.of(),
-                    failures.failed(
-                            "Reading the threads of "
-                                    + entry.push().name()
-                                    + " on "
-                                    + entry.machine().name(),
-                            ex));
+            return new Comments(List.of(), failures.failed(threadsOf(entry), ex));
         }
         return new Comments(notes, null);
     }

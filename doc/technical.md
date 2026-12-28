@@ -49,10 +49,10 @@ machine's daemon answers them once per connection.
 
 | Factor | Scales |
 |---|---|
-| `services` | how long an answer from the daemon may take (30 seconds; an approval or rejection 10 minutes, since the daemon then pushes to the forge) and how long a fetch may take |
+| `services` | how long an answer from the daemon may take (30 seconds; an approval or rejection 10 minutes times the larger of `services` and `machines`, since the daemon then pushes to the forge) and how long a fetch may take |
 | `machines` | how long a tunnel, relay or WSL bridge may take to start and to end |
 | `polling` | how often every machine is read |
-| `retries` | the pause before a stream that ended is opened again |
+| `retries` | how often a read that got no answer is tried again and the waits between, and the wait before a stream that ended is opened again |
 
 - **Before the daemon can be asked:** a tunnel, relay or bridge starts, and its first answer is waited on, with the
   factors last read from that machine, or all four at 1.0 before the first. One kept open keeps those until it

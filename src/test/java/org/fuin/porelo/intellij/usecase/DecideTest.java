@@ -349,4 +349,114 @@ class DecideTest {
                 .isEqualTo(new Decide.Forwarded("app", "porelo/app", null, null));
         assertThat(asked.get()).as("what the daemon was asked").doesNotContainKey("branch");
     }
+
+    @Test
+    @DisplayName(
+            "An approval whose answer is lost is sent once, and what waits then says what is known and no more")
+    void aLostApprovalSaysWhatWaits() {
+        daemon.on(Operation.APPROVE, (received, answering) -> answering.breakOff());
+
+        waits();
+        final Decide.Approval decided = decide().approve(entry(), "");
+        waits(COMMIT);
+        final Decide.Approval open = decide().approve(entry(), "");
+        waits(NOW);
+        final Decide.Approval moved = decide().approve(entry(), "");
+        daemon.on(
+                Operation.PENDING,
+                (received, answering) ->
+                        answering.error("NoSuchProject", 404, Map.of("project", "p")));
+        final Decide.Approval unknown = decide().approve(entry(), "");
+
+        assertThat(decided)
+                .as("once the push waits no more")
+                .isInstanceOfSatisfying(
+                        Decide.Lost.class,
+                        lost -> {
+                            assertThat(lost.waitsNoMore()).as("whether it waits no more").isTrue();
+                            assertThat(lost.words())
+                                    .startsWith("The answer to Approve was lost: ")
+                                    .endsWith(
+                                            "app waits no more, so it was decided; whether by this"
+                                                    + " Approve is not known.");
+                        });
+        assertThat(open)
+                .as("while the push still waits at the commit shown")
+                .isInstanceOfSatisfying(
+                        Decide.Lost.class,
+                        lost -> {
+                            assertThat(lost.waitsNoMore()).as("whether it waits no more").isFalse();
+                            assertThat(lost.words())
+                                    .contains("app still waits, so it is not decided yet.")
+                                    .contains("some of its sources may have their part already");
+                        });
+        assertThat(moved)
+                .as("once the push waits at another commit")
+                .isInstanceOfSatisfying(
+                        Decide.Moved.class,
+                        lost -> assertThat(lost.words()).contains("app waits at " + NOW));
+        assertThat(unknown)
+                .as("when what waits cannot be read")
+                .isInstanceOfSatisfying(
+                        Decide.Lost.class,
+                        lost -> {
+                            assertThat(lost.waitsNoMore()).as("whether it waits no more").isFalse();
+                            assertThat(lost.words())
+                                    .contains("is not known")
+                                    .contains("NoSuchProject");
+                        });
+        assertThat(sent(Operation.APPROVE.path()))
+                .as("approvals sent in four decisions")
+                .isEqualTo(4);
+    }
+
+    @Test
+    @DisplayName("A rejection whose answer is lost is sent once and names no sources")
+    void aLostRejectionIsSentOnce() {
+        daemon.on(Operation.REJECT, (received, answering) -> answering.breakOff());
+        waits(COMMIT);
+
+        assertThat(decide().reject(entry(), "why"))
+                .as("what is said of it")
+                .isInstanceOfSatisfying(
+                        Decide.Lost.class,
+                        lost ->
+                                assertThat(lost.words())
+                                        .contains("The daemon may still be rejecting it.")
+                                        .doesNotContain("sources"));
+        assertThat(sent(Operation.REJECT.path())).as("rejections sent").isEqualTo(1);
+    }
+
+    private long sent(String path) {
+        return daemon.received().stream().filter(call -> call.target().equals(path)).count();
+    }
+
+    /** Lets the push wait at the commit given, or not at all. */
+    private void waits(String... commits) {
+        daemon.on(
+                Operation.PENDING,
+                (received, answering) ->
+                        answering.document(
+                                DaemonDocuments.pending(
+                                        Map.of(
+                                                "mirror",
+                                                "/m",
+                                                "mode",
+                                                "gatekeeping",
+                                                "seededFrom",
+                                                "",
+                                                "pending",
+                                                java.util.stream.Stream.of(commits)
+                                                        .map(
+                                                                commit ->
+                                                                        Map.of(
+                                                                                "name", "app",
+                                                                                "commit", commit,
+                                                                                "subject", "s",
+                                                                                "waiting", "w",
+                                                                                "at",
+                                                                                        "2026-10-07T16:00:00Z",
+                                                                                "fetch", "f"))
+                                                        .toList()))));
+    }
 }

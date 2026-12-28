@@ -110,7 +110,7 @@ class TunnelTest {
     void saysWhatSshSaid() {
         assertThatThrownBy(() -> Tunnel.raise(BUILD1, dir, ssh("refuse"), LimitFactors.DEFAULT))
                 .as("a refused host key")
-                .isInstanceOf(MachinesException.class)
+                .isInstanceOf(UnreachedException.class)
                 .hasMessageContaining("exit code 255")
                 .hasMessageContaining("Host key verification failed.");
     }
@@ -121,7 +121,7 @@ class TunnelTest {
     void endsSshThatNeverForwards() throws InterruptedException {
         assertThatThrownBy(() -> Tunnel.raise(BUILD1, dir, ssh("hang"), Duration.ofMillis(1500)))
                 .as("a tunnel that does not come up")
-                .isInstanceOf(MachinesException.class)
+                .isInstanceOf(UnreachedException.class)
                 .hasMessageContaining(
                         "did not forward /run/user/1001/porelo/porelod.sock within 1500 ms");
         List<ProcessHandle> left = fakeSsh(dir);

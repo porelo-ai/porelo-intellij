@@ -126,7 +126,9 @@ final class ReviewTab {
         final PoreloWatch watch = PoreloWatch.get();
         final ReadReview.Read read =
                 readAgainIfMoved(
-                        () -> new ReadReview(watch::gate, watch.caches(), Failures.LOG).read(entry),
+                        () ->
+                                new ReadReview(watch.calls(), watch.caches(), Failures.LOG)
+                                        .read(entry),
                         watch::readNow);
         return new Shown(read, IntoProjects.holding(entry));
     }

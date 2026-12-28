@@ -1185,4 +1185,28 @@ class GateHeldTest {
                                             .doesNotContain(text));
         }
     }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"DecideItem, false", "EditItem, true"})
+    @DisplayName("A held item's decision or new text whose answer is lost is sent once")
+    void aLostWriteIsSentOnce(String call, boolean edits) {
+        daemon.otherwise((received, answering) -> answering.breakOff());
+        final HeldItem item = held("7", HeldItem.Direction.OUTGOING, "d");
+
+        try (Gate gate = new Gate(daemon.socket())) {
+            assertThatThrownBy(
+                            () -> {
+                                if (edits) {
+                                    gate.editItem(item, "x");
+                                } else {
+                                    gate.decideItem(item, HeldItem.Decision.RELEASE);
+                                }
+                            })
+                    .as("a call the daemon got and did not answer")
+                    .isInstanceOfSatisfying(
+                            UnansweredException.class,
+                            lost -> assertThat(lost.sent()).as("whether it may have run").isTrue());
+        }
+        assertThat(daemon.received()).as("calls sent").hasSize(1);
+    }
 }

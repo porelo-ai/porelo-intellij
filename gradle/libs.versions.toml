@@ -11,6 +11,7 @@ junit = "5.14.2"
 porelo-wire = "0.5.2-SNAPSHOT"
 porelo-connections = "0.1.0-SNAPSHOT"
 porelo-contracts = "0.1.0-SNAPSHOT"
+failsafe = "3.3.2"
 jspecify = "1.0.1"
 errorprone-plugin = "5.1.1"
 errorprone = "2.50.0"
@@ -32,6 +33,7 @@ porelo-contracts-http = { module = "org.fuin.porelo:porelo-contracts-http", vers
 porelo-contracts-daemon = { module = "org.fuin.porelo:porelo-contracts-daemon", version.ref = "porelo-contracts" }
 porelo-contracts-standin = { module = "org.fuin.porelo:porelo-contracts-http-stand-in", version.ref = "porelo-contracts" }
 porelo-connections = { module = "org.fuin.porelo:porelo-connections", version.ref = "porelo-connections" }
+failsafe = { module = "dev.failsafe:failsafe", version.ref = "failsafe" }
 jspecify = { module = "org.jspecify:jspecify", version.ref = "jspecify" }
 errorprone = { module = "com.google.errorprone:error_prone_core", version.ref = "errorprone" }
 nullaway = { module = "com.uber.nullaway:nullaway", version.ref = "nullaway" }

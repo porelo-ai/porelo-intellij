@@ -107,13 +107,14 @@ final class GateReplies {
         final @Nullable WatchProjectsAnswer last =
                 transport.watch(
                         org.fuin.porelo.contracts.daemon.projects.Operation.WATCH_PROJECTS,
-                        limits ->
+                        (limits, first) ->
                                 transport
                                         .projects()
                                         .watchProjects(
                                                 new WatchProjectsRequest(),
                                                 limits,
                                                 answered -> {
+                                                    first.run();
                                                     each.accept(
                                                             projectsOf(
                                                                     answered.value().projects()));
@@ -411,13 +412,14 @@ final class GateReplies {
         final @Nullable WatchAnswer last =
                 transport.watch(
                         org.fuin.porelo.contracts.daemon.taskcontrol.Operation.WATCH,
-                        limits ->
+                        (limits, first) ->
                                 transport
                                         .tasks()
                                         .watch(
                                                 new WatchRequest(),
                                                 limits,
                                                 answered -> {
+                                                    first.run();
                                                     each.accept(heldOf(answered.value()));
                                                     return true;
                                                 }));

@@ -7,9 +7,12 @@ import org.fuin.porelo.intellij.gate.BranchCheckedOutException;
 import org.fuin.porelo.intellij.gate.BranchExistsException;
 import org.fuin.porelo.intellij.gate.FailureLog;
 import org.fuin.porelo.intellij.gate.Gate;
+import org.fuin.porelo.intellij.gate.Gates;
 import org.fuin.porelo.intellij.gate.MovedSinceReviewException;
 import org.fuin.porelo.intellij.gate.NewerPushWaitsException;
+import org.fuin.porelo.intellij.gate.PendingPush;
 import org.fuin.porelo.intellij.gate.Rejected;
+import org.fuin.porelo.intellij.gate.UnansweredException;
 import org.fuin.porelo.intellij.gate.Waiting;
 import org.jspecify.annotations.Nullable;
 
@@ -47,6 +50,9 @@ public final class Decide {
 
     /** What a rejection came to. */
     public sealed interface Rejection {}
+
+    /** What either may come to when this call decided nothing, or nobody knows whether it did. */
+    private sealed interface Undecided extends Approval, Rejection {}
 
     /**
      * The push was dropped.
@@ -115,7 +121,16 @@ public final class Decide {
      *
      * @param words What the person reads, naming the commit it holds now.
      */
-    public record Moved(String words) implements Approval, Rejection {}
+    public record Moved(String words) implements Undecided {}
+
+    /**
+     * The answer was lost after the call had gone, so whether it was decided is not known from it.
+     * The call is not sent again; what waits was read instead.
+     *
+     * @param words What the person reads: what was lost, what the daemon says waits, and no more.
+     * @param waitsNoMore Whether the push waits no more, by whomever it was decided.
+     */
+    public record Lost(String words, boolean waitsNoMore) implements Undecided {}
 
     /**
      * Approves exactly the commit that was shown.
@@ -154,6 +169,17 @@ public final class Decide {
         } catch (BranchCheckedOutException ex) {
             failures.failed(approving(entry), ex);
             return new BranchTaken(String.valueOf(ex.getMessage()), ex.branch());
+        } catch (UnansweredException ex) {
+            if (!ex.sent()) {
+                throw ex;
+            }
+            // The daemon serves the sources one after another before it says anything.
+            return lost(
+                    entry,
+                    "Approve",
+                    failures.failed(approving(entry), ex),
+                    " The daemon may still be approving it, and some of its sources may have"
+                            + " their part already.");
         } finally {
             closeQuietly(gate);
         }
@@ -179,10 +205,16 @@ public final class Decide {
                             entry.push().commit(),
                             reason.strip()));
         } catch (NewerPushWaitsException ex) {
-            return new Moved(
-                    failures.failed(
-                            "Rejecting " + entry.push().name() + " on " + entry.machine().name(),
-                            ex));
+            return new Moved(failures.failed(rejecting(entry), ex));
+        } catch (UnansweredException ex) {
+            if (!ex.sent()) {
+                throw ex;
+            }
+            return lost(
+                    entry,
+                    "Reject",
+                    failures.failed(rejecting(entry), ex),
+                    " The daemon may still be rejecting it.");
         } finally {
             closeQuietly(gate);
         }
@@ -190,6 +222,65 @@ public final class Decide {
 
     private static String approving(Waiting.Entry entry) {
         return "Approving " + entry.push().name() + " on " + entry.machine().name();
+    }
+
+    private static String rejecting(Waiting.Entry entry) {
+        return "Rejecting " + entry.push().name() + " on " + entry.machine().name();
+    }
+
+    /**
+     * Reads what waits after an answer was lost.
+     *
+     * @param entry The push.
+     * @param call What was asked, as its button names it.
+     * @param words How the answer was lost.
+     * @param underWay What may still be under way while the push waits.
+     * @return What was found, claiming no more.
+     */
+    private Undecided lost(Waiting.Entry entry, String call, String words, String underWay) {
+        final String name = entry.push().name();
+        final String lost = "The answer to " + call + " was lost: " + words + ". ";
+        final String what = "Reading whether " + name + " still waits on " + entry.machine().name();
+        final Gate.Pending pending;
+        try {
+            pending =
+                    gates.read(
+                            entry.machine(),
+                            what,
+                            gate -> gate.pending(entry.project(), entry.repository()));
+        } catch (RuntimeException ex) {
+            return new Lost(
+                    lost
+                            + "Whether "
+                            + name
+                            + " was decided is not known, as what waits cannot be read: "
+                            + failures.failed(what, ex),
+                    false);
+        }
+        for (final PendingPush push : pending.pushes()) {
+            if (!push.name().equals(name)) {
+                continue;
+            }
+            if (push.commit().equals(entry.push().commit())) {
+                return new Lost(
+                        lost + name + " still waits, so it is not decided yet." + underWay, false);
+            }
+            return new Moved(
+                    lost
+                            + name
+                            + " waits at "
+                            + push.commit()
+                            + " now, not at "
+                            + entry.push().commit()
+                            + ", which was shown");
+        }
+        return new Lost(
+                lost
+                        + name
+                        + " waits no more, so it was decided; whether by this "
+                        + call
+                        + " is not known.",
+                true);
     }
 
     // What was decided stands, even if closing the connection then fails.

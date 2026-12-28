@@ -6,7 +6,7 @@
 | The WSL way on Windows | WSL is the local way on a Windows machine, deliberately not ssh, so `WslBridge` stays though no Windows machine has run it yet | [The WSL way on Windows](#the-wsl-way-on-windows) |
 | Three poms the digest check leaves out | Gradle reads them unchecked as version candidates and takes the release, whose files are checked | [Three poms the digest check leaves out](#three-poms-the-digest-check-leaves-out) |
 | Which repository's snapshot wins | The first repository that holds a Porelo snapshot serves it - the host's registry before the central source - not the newest | [Which repository's snapshot wins](#which-repositorys-snapshot-wins) |
-| Third-party jars in the zip | The plugin's zip bundles Porelo's own jars alone, so no third-party code ships without its license texts | [Third-party jars in the zip](#third-party-jars-in-the-zip) |
+| Third-party jars in the zip | The plugin's zip bundles Porelo's own jars and Failsafe, whose license text ships beside it, and no other jar | [Third-party jars in the zip](#third-party-jars-in-the-zip) |
 | The IDEs in the Actions cache | The cache keeps the IDEs' archives alone, under the IDE versions, and GitHub's eviction removes old entries | [The IDEs in the Actions cache](#the-ides-in-the-actions-cache) |
 
 ## A host's daemon socket
@@ -44,11 +44,13 @@ build rather than falling through to the central source.
 ## Third-party jars in the zip
 
 The plugin ships as a zip, not as a package, and its `lib/` holds `porelo-intellij`, `porelo-wire`,
-`porelo-contracts-base`, `porelo-contracts-http`, `porelo-contracts-daemon` and `porelo-connections` alone. jspecify, which they pull in, is left out of the runtime
-classpath: every IntelliJ IDEA the plugin supports carries it itself, and its annotations change nothing at run time.
-`BundledJarsTest` reads the zip the build made and fails on any other jar. The shared notices generator is not used, since it writes a JDK's section the zip
-does not ship and reads a bill of materials this build does not make; a third-party jar the plugin must bundle would
-change the answer, and the zip would then carry its license and notice texts.
+`porelo-contracts-base`, `porelo-contracts-http`, `porelo-contracts-daemon`, `porelo-connections` and one third-party jar,
+Failsafe. It tries a lost read again and pauses a machine that does not answer; the IDE runs for days, so the pause's state
+machine is taken from a library that has been in use for years and pulls in nothing else. Its jar holds no license text, so
+`licenses/` keeps the one of its source at that version, which has no notice file, and the build puts it beside the jar; a
+move of the version takes the text of the new one. jspecify, which Porelo's jars pull in, is left out of the runtime classpath: every IntelliJ IDEA the plugin supports carries it itself, and its annotations change nothing at run time.
+`BundledJarsTest` reads the zip the build made and fails on any other jar and on a missing or changed license text. The shared notices generator is not used, since it writes a JDK's section the zip
+does not ship and reads a bill of materials this build does not make; several more third-party jars would change that.
 
 ## The IDEs in the Actions cache
 

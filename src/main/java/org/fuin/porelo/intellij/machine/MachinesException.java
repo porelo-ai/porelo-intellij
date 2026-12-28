@@ -1,7 +1,7 @@
 package org.fuin.porelo.intellij.machine;
 
 /** The machines cannot be read or reached; the message says where and why. */
-public final class MachinesException extends RuntimeException {
+public class MachinesException extends RuntimeException {
 
     private static final long serialVersionUID = 1L;
 

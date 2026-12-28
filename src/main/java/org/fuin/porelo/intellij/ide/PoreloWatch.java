@@ -23,6 +23,7 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import org.fuin.porelo.intellij.cache.ReviewCache;
 import org.fuin.porelo.intellij.gate.Gate;
+import org.fuin.porelo.intellij.gate.Gates;
 import org.fuin.porelo.intellij.gate.HeldFile;
 import org.fuin.porelo.intellij.gate.HeldItem;
 import org.fuin.porelo.intellij.gate.Waiting;
@@ -52,11 +53,6 @@ public final class PoreloWatch implements Disposable {
     private static final Duration EVERY = Duration.ofSeconds(60);
 
     /**
-     * How long a machine's stream that ended waits before it is opened again, before the factor.
-     */
-    private static final Duration REOPEN = Duration.ofSeconds(10);
-
-    /**
      * The factors each machine's daemon answered last, by name, for what starts before it is asked.
      */
     private final Map<String, LimitFactors> factors = new ConcurrentHashMap<>();
@@ -77,6 +73,9 @@ public final class PoreloWatch implements Disposable {
     private final List<Consumer<Snapshot>> listeners = new CopyOnWriteArrayList<>();
 
     static final Logger LOG = Logger.getInstance(PoreloWatch.class);
+
+    private final MachineCalls calls =
+            new MachineCalls(this::opened, this::factorsOf, line -> LOG.info(line));
 
     private volatile Snapshot last = Snapshot.NONE;
 
@@ -202,16 +201,6 @@ public final class PoreloWatch implements Disposable {
         }
     }
 
-    /**
-     * Returns how long a machine's stream that ended waits before it is opened again.
-     *
-     * @param machine The factors its daemon answered last.
-     * @return Ten seconds times its retries factor.
-     */
-    static Duration reopen(LimitFactors machine) {
-        return machine.retryPause(REOPEN);
-    }
-
     /** Reads again now, in the background. */
     public void readNow() {
         AppExecutorUtil.getAppExecutorService().execute(this::read);
@@ -279,7 +268,7 @@ public final class PoreloWatch implements Disposable {
      */
     public void decide(String machine, HeldItem item, HeldItem.Decision decision) {
         final Machine listed = listed(machine, "nothing was decided");
-        try (Gate gate = gate(listed)) {
+        try (Gate gate = calls.open(listed)) {
             gate.decideItem(item, decision);
         } finally {
             heldWatch.readHeld(listed);
@@ -301,7 +290,7 @@ public final class PoreloWatch implements Disposable {
      */
     HeldItem edit(String machine, HeldItem item, String text) {
         final Machine listed = listed(machine, "nothing was changed");
-        try (Gate gate = gate(listed)) {
+        try (Gate gate = calls.open(listed)) {
             final HeldItem changed = gate.editItem(item, text);
             heldWatch.changed(listed, changed);
             return changed;
@@ -321,9 +310,10 @@ public final class PoreloWatch implements Disposable {
      * @throws MachinesException If the machine is no longer listed.
      */
     HeldFile heldFile(String machine, HeldItem item) {
-        try (Gate gate = gate(listed(machine, "nothing was read"))) {
-            return gate.heldFile(item);
-        }
+        return calls.read(
+                listed(machine, "nothing was read"),
+                "Reading the file of item " + item.id() + " on " + machine,
+                gate -> gate.heldFile(item));
     }
 
     private static Machine listed(String machine, String nothing) {
@@ -394,20 +384,29 @@ public final class PoreloWatch implements Disposable {
     }
 
     /**
-     * Opens a gate to a machine, through a tunnel when it needs one, and reads the factors its
+     * Returns the way every machine is asked: again after a wait where no answer came.
+     *
+     * @return The calls.
+     */
+    MachineCalls calls() {
+        return calls;
+    }
+
+    /**
+     * Opens a gate to a machine once, through a tunnel when it needs one, and reads the factors its
      * daemon answers, which its later waits and this machine's next start follow.
      *
      * @param machine The machine.
      * @return The gate; the caller closes it.
      * @throws org.fuin.porelo.intellij.gate.GateException If the daemon answers no limits line.
      */
-    public Gate gate(Machine machine) {
+    Gate opened(Machine machine) {
         final LimitFactors known = factorsOf(machine);
         final Gate gate = new Gate(connections.socketOf(machine, known), known);
         try {
             factors.put(machine.name(), gate.limits());
         } catch (RuntimeException ex) {
-            closeQuietly(gate);
+            Gates.closeQuietly(gate);
             throw ex;
         }
         return gate;
@@ -427,7 +426,7 @@ public final class PoreloWatch implements Disposable {
         if (schedule != null) {
             schedule.cancel(true);
         }
-        streaming.forEach(PoreloWatch::closeQuietly);
+        streaming.forEach(Gates::closeQuietly);
         connections.close();
     }
 
@@ -435,7 +434,7 @@ public final class PoreloWatch implements Disposable {
         readAnd(
                 before ->
                         WaitingReader.read(
-                                listing.get().read(), this::gate, before.waiting(), Failures.LOG));
+                                listing.get().read(), calls, before.waiting(), Failures.LOG));
         follow();
     }
 
@@ -447,7 +446,7 @@ public final class PoreloWatch implements Disposable {
         readAnd(
                 before ->
                         before.waiting()
-                                .readOne(listing.get().read(), machine, this::gate, Failures.LOG));
+                                .readOne(listing.get().read(), machine, calls, Failures.LOG));
     }
 
     // The event thread takes the watch's own lock to start it, so nothing that may wait, such as a
@@ -485,15 +484,6 @@ public final class PoreloWatch implements Disposable {
             return machines().read().machines().contains(machine);
         } catch (RuntimeException ex) {
             return false;
-        }
-    }
-
-    // A stream's gate is closed to end it; closing what already ended is no news.
-    static void closeQuietly(Gate gate) {
-        try {
-            gate.close();
-        } catch (RuntimeException ex) {
-            // See above.
         }
     }
 

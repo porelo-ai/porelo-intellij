@@ -1,0 +1,2 @@
+title: A read whose connection to a machine is lost, or whose daemon stays silent, is tried again after a growing wait; Approve and Reject are sent once, and when their answer is lost the plugin reads what still waits and says what it finds
+type: changed

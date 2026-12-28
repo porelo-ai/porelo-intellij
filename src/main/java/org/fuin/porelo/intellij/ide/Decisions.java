@@ -9,6 +9,7 @@ import com.intellij.openapi.progress.Task;
 import com.intellij.openapi.project.Project;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import org.fuin.porelo.intellij.gate.Approved;
 import org.fuin.porelo.intellij.gate.Rejected;
@@ -71,9 +72,8 @@ final class Decisions {
                 () -> {
                     final Decide.Approval approval = decide().approve(entry, branch);
                     switch (approval) {
-                        case Decide.Forwarded forwarded ->
-                                IntoProjects.decided(project, entry, true);
-                        case Decide.Released released -> IntoProjects.decided(project, entry, true);
+                        case Decide.Forwarded forwarded -> updateProjects(project, entry, true);
+                        case Decide.Released released -> updateProjects(project, entry, true);
                         case Decide.BranchTaken taken ->
                                 // The person chooses again, with the next name offered; an
                                 // existing branch is never forced.
@@ -88,8 +88,11 @@ final class Decisions {
                                                                 taken.next(),
                                                                 true),
                                                 project.getDisposed());
-                        case Decide.Moved moved -> {
+                        case Decide.Moved ignored -> {
                             // Nothing more here: the outcome closes the review.
+                        }
+                        case Decide.Lost ignored -> {
+                            // Whether anything went is not known, so no project is updated.
                         }
                     }
                     return approved(title, approval, entry.push().target());
@@ -130,7 +133,7 @@ final class Decisions {
                                 entry,
                                 reason,
                                 title,
-                                () -> IntoProjects.decided(project, entry, false)),
+                                () -> updateProjects(project, entry, false)),
                 done);
     }
 
@@ -152,6 +155,28 @@ final class Decisions {
             dropped.run();
         }
         return rejected(title, rejection);
+    }
+
+    private static void updateProjects(Project project, Waiting.Entry entry, boolean approved) {
+        afterwards(
+                () -> IntoProjects.decided(project, entry, approved),
+                words -> tell(project, words, NotificationType.WARNING));
+    }
+
+    /**
+     * Updates the person's projects once a decision stood, whose failure is said on its own: it
+     * must not read as if the decision had failed.
+     *
+     * @param update Updates them.
+     * @param say Takes the words of a failure, in IntelliJ's markup.
+     */
+    static void afterwards(Runnable update, Consumer<String> say) {
+        try {
+            update.run();
+        } catch (RuntimeException ex) {
+            final String what = "Updating the open projects after the decision";
+            say.accept(Notices.escaped(what + " failed: " + Failures.LOG.failed(what, ex)));
+        }
     }
 
     private interface Call {
@@ -188,6 +213,7 @@ final class Decisions {
             }
             case Decide.Released released -> released(released);
             case Decide.Moved moved -> moved(title, moved);
+            case Decide.Lost lost -> lost(lost);
             case Decide.BranchTaken taken -> new Outcome(null, NotificationType.INFORMATION, false);
         };
     }
@@ -242,7 +268,14 @@ final class Decisions {
                 yield new Outcome(said.text(), said.type(), true);
             }
             case Decide.Moved moved -> moved(title, moved);
+            case Decide.Lost lost -> lost(lost);
         };
+    }
+
+    // Only a push that waits no more takes its review with it; any other may still be decided.
+    private static Outcome lost(Decide.Lost lost) {
+        return new Outcome(
+                Notices.escaped(lost.words()), NotificationType.WARNING, lost.waitsNoMore());
     }
 
     // Nothing was decided, and the review closes, since what the push holds now has to be read.
@@ -325,7 +358,7 @@ final class Decisions {
     }
 
     private static Decide decide() {
-        return new Decide(PoreloWatch.get()::gate, Failures.LOG);
+        return new Decide(PoreloWatch.get().calls(), Failures.LOG);
     }
 
     private static void tell(Project project, String text, NotificationType type) {

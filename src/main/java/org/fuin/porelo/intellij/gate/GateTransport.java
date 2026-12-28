@@ -5,9 +5,11 @@ import static org.fuin.porelo.intellij.gate.GateRefusals.refusal;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.fuin.porelo.contracts.daemon.gate.GateClient;
 import org.fuin.porelo.contracts.daemon.machine.MachineClient;
 import org.fuin.porelo.contracts.daemon.projects.ProjectsClient;
@@ -42,7 +44,7 @@ final class GateTransport {
     private volatile Duration forward;
 
     GateTransport(Path socket, LimitFactors factors) {
-        this(socket, factors.services(ANSWER), factors.services(FORWARD));
+        this(socket, factors.services(ANSWER), forwarding(factors));
     }
 
     GateTransport(Path socket, Duration answer) {
@@ -56,7 +58,13 @@ final class GateTransport {
             // The socket's owner is not checked, as Windows names no peer.
             this.http = HttpClient.of(new HttpClient.Settings(socket, answer, null)).connect();
         } catch (CallFailedException ex) {
-            throw new GateException("Nothing answers at " + socket + ": " + Causes.words(ex), ex);
+            final String nothing = "Nothing answers at " + socket;
+            final String why = Causes.words(ex);
+            // The client says it itself where no connection came about.
+            final String words = why.startsWith(nothing) ? why : nothing + ": " + why;
+            throw lost(ex)
+                    ? new UnansweredException(words, false, false, ex)
+                    : new GateException(words, ex);
         }
     }
 
@@ -90,10 +98,11 @@ final class GateTransport {
          * Makes it, and returns when the stream ended.
          *
          * @param limits How long and how much.
+         * @param answered Run with every answer.
          * @return The answer that ended it, or {@code null} if the reader ended it.
          * @throws CallFailedException If the stream was broken off.
          */
-        @Nullable A within(Limits limits) throws CallFailedException;
+        @Nullable A within(Limits limits, Runnable answered) throws CallFailedException;
     }
 
     /** The daemon answered success, and the rest of its answer was broken off or not readable. */
@@ -124,7 +133,14 @@ final class GateTransport {
 
     void applyLimits(LimitFactors factors) {
         answer = factors.services(ANSWER);
-        forward = factors.services(FORWARD);
+        forward = forwarding(factors);
+    }
+
+    // The daemon bounds each git run of an approval by its own machines factor.
+    static Duration forwarding(LimitFactors factors) {
+        final Duration services = factors.services(FORWARD);
+        final Duration machines = factors.machines(FORWARD);
+        return services.compareTo(machines) >= 0 ? services : machines;
     }
 
     /**
@@ -136,12 +152,23 @@ final class GateTransport {
      * @return The answer.
      */
     <A> A forward(ContractOperation operation, Call<A> call) {
-        return call(operation, call, forward);
+        final Duration deadline = forward;
+        try {
+            return call.within(Limits.within(deadline));
+        } catch (CallFailedException ex) {
+            final GateException failed = failed(operation, ex, deadline);
+            // Once an answer of success began, the daemon had done what it was asked.
+            throw Integer.valueOf(SUCCESS).equals(ex.status())
+                    ? new UnreadableAnswerException(String.valueOf(failed.getMessage()), ex)
+                    : failed;
+        } catch (ContractException ex) {
+            throw refusal(operation, ex);
+        }
     }
 
     /**
-     * Follows a stream that may rightly be quiet for hours, so nothing but the size of one answer
-     * bounds it.
+     * Follows a stream that may rightly be quiet for hours, so once its first answer came, which is
+     * waited for as long as a read's, nothing but the size of one answer bounds it.
      *
      * @param operation The call, as a refusal names it.
      * @param <A> The last answer.
@@ -149,12 +176,38 @@ final class GateTransport {
      * @return The answer that ended the stream, or {@code null} if the reader ended it.
      */
     <A> @Nullable A watch(ContractOperation operation, Stream<A> stream) {
+        final Duration deadline = this.answer;
+        final CountDownLatch first = new CountDownLatch(1);
+        final AtomicBoolean silent = new AtomicBoolean();
+        final Thread opening =
+                Thread.ofVirtual()
+                        .start(
+                                () -> {
+                                    if (!answeredWithin(first, deadline)) {
+                                        silent.set(true);
+                                        http.close();
+                                    }
+                                });
         try {
-            return stream.within(Limits.none());
+            return stream.within(Limits.none(), first::countDown);
         } catch (CallFailedException ex) {
-            throw failed(operation, ex);
+            if (silent.get()) {
+                throw new UnansweredException(unanswered(operation, deadline), true, true, ex);
+            }
+            throw failed(operation, ex, deadline);
         } catch (ContractException ex) {
             throw refusal(operation, ex);
+        } finally {
+            opening.interrupt();
+        }
+    }
+
+    private static boolean answeredWithin(CountDownLatch first, Duration deadline) {
+        try {
+            return first.await(deadline.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (InterruptedException ex) {
+            // The stream ended first.
+            return true;
         }
     }
 
@@ -188,7 +241,7 @@ final class GateTransport {
         } catch (TimeoutException ex) {
             // Closing the connection ends the read that waits on it.
             http.close();
-            throw new GateException(unanswered(operation, answer), ex);
+            throw new UnansweredException(unanswered(operation, answer), true, true, ex);
         } catch (InterruptedException ex) {
             http.close();
             Thread.currentThread().interrupt();
@@ -205,23 +258,35 @@ final class GateTransport {
         try {
             return call.within(Limits.within(deadline));
         } catch (CallFailedException ex) {
-            throw ex.why() == CallFailedException.Why.WHOLE_DEADLINE
-                    ? failed(unanswered(operation, deadline), ex)
-                    : failed(operation, ex);
+            throw failed(operation, ex, deadline);
         } catch (ContractException ex) {
             throw refusal(operation, ex);
         }
     }
 
-    private static GateException failed(ContractOperation operation, CallFailedException ex) {
-        return failed(operation.call() + " failed: " + Causes.words(ex), ex);
+    private static GateException failed(
+            ContractOperation operation, CallFailedException ex, Duration deadline) {
+        final String message =
+                ex.why() == CallFailedException.Why.WHOLE_DEADLINE
+                        ? unanswered(operation, deadline)
+                        : operation.call() + " failed: " + Causes.words(ex);
+        if (lost(ex)) {
+            return new UnansweredException(message, silent(ex), ex.written(), ex);
+        }
+        return new GateException(message, ex);
     }
 
-    private static GateException failed(String message, CallFailedException ex) {
-        // Once an answer of success began, the daemon had done what it was asked.
-        return Integer.valueOf(SUCCESS).equals(ex.status())
-                ? new UnreadableAnswerException(message, ex)
-                : new GateException(message, ex);
+    // Anything else is an answer the plugin cannot take, or this side that ended the call.
+    private static boolean lost(CallFailedException ex) {
+        return switch (ex.why()) {
+            case NOT_CONNECTED, BROKEN_OFF, ANSWER_DEADLINE, WHOLE_DEADLINE -> true;
+            case WRONG_OWNER, TOO_MANY_ANSWERS, TOO_LARGE, UNREADABLE, CLOSED -> false;
+        };
+    }
+
+    private static boolean silent(CallFailedException ex) {
+        return ex.why() == CallFailedException.Why.ANSWER_DEADLINE
+                || ex.why() == CallFailedException.Why.WHOLE_DEADLINE;
     }
 
     // The client's deadline and the gate's own are the same; whichever ends the call, it reads

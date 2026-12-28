@@ -25,8 +25,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * Reads the jars the plugin's zip bundles: a third-party jar in it reaches every person who
- * installs the plugin without the license and notice texts it must travel with, since the zip
- * carries none.
+ * installs the plugin, and must travel with its license text, which only Failsafe does.
  */
 class BundledJarsTest {
 
@@ -36,20 +35,25 @@ class BundledJarsTest {
     private static final String PLUGIN_VERSION = "1.2.0";
     private static final String PLUGIN_JAR = "porelo-intellij-" + PLUGIN_VERSION + ".jar";
 
-    /** Each Porelo library the zip ships, with its version's name in the catalog. */
+    /** Each library the zip ships, with its version's name in the catalog. */
     private static final Map<String, String> LIBRARIES =
             Map.of(
                     "porelo-wire", "porelo-wire",
                     "porelo-contracts-base", "porelo-contracts",
                     "porelo-contracts-http", "porelo-contracts",
                     "porelo-contracts-daemon", "porelo-contracts",
-                    "porelo-connections", "porelo-connections");
+                    "porelo-connections", "porelo-connections",
+                    "failsafe", "failsafe");
+
+    /** The SHA-256 of LICENSE in Failsafe's source at the version bundled. */
+    private static final String FAILSAFE_LICENSE =
+            "0cec06e0e55fbc3dc5cee4fca9b607f66cb8f4e4dbcf3b3c013594dd156732e9";
 
     @Test
     @DisplayName(
-            "the plugin's zip bundles the plugin's own jar and each Porelo library it runs on, and"
-                    + " no other jar")
-    void theZipBundlesOnlyPorelosOwnJars() throws IOException {
+            "the plugin's zip bundles the plugin's own jar and each library it runs on, and no other"
+                    + " jar")
+    void theZipBundlesOnlyTheLibrariesNamed() throws IOException {
         final Map<String, String> versions = new HashMap<>();
         for (final Map.Entry<String, String> library : LIBRARIES.entrySet()) {
             versions.put(library.getKey(), catalogVersion(library.getValue()));
@@ -59,6 +63,26 @@ class BundledJarsTest {
                 jarsIn(Path.of(System.getProperty("porelo.zip"))),
                 System.getProperty("porelo.version"),
                 versions);
+    }
+
+    @Test
+    @DisplayName("Failsafe's license text ships beside its jar, as its source holds it")
+    void failsafesLicenseShipsBesideIt() throws Exception {
+        final String name =
+                "porelo-intellij/lib/failsafe-" + catalogVersion("failsafe") + "-LICENSE.txt";
+        try (ZipFile zip = new ZipFile(System.getProperty("porelo.zip"))) {
+            final ZipEntry text = zip.getEntry(name);
+            assertThat(text).as("%s in the zip", name).isNotNull();
+            assertThat(
+                            java.util.HexFormat.of()
+                                    .formatHex(
+                                            java.security.MessageDigest.getInstance("SHA-256")
+                                                    .digest(
+                                                            zip.getInputStream(text)
+                                                                    .readAllBytes())))
+                    .as("the text's SHA-256")
+                    .isEqualTo(FAILSAFE_LICENSE);
+        }
     }
 
     @ParameterizedTest(name = "{0} for {1}")

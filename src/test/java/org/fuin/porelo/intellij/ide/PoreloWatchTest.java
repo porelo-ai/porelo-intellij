@@ -32,14 +32,6 @@ class PoreloWatchTest {
     }
 
     @Test
-    @DisplayName("A stream that ended is opened again after ten seconds times the retries factor")
-    void reopensAStreamByTheRetriesFactor() {
-        assertThat(PoreloWatch.reopen(LimitFactors.parse("retries=3.0")))
-                .as("the pause before the stream is opened again")
-                .isEqualTo(Duration.ofSeconds(30));
-    }
-
-    @Test
     @DisplayName(
             "Only the factors of machines still listed count, so a machine taken out no longer slows the others")
     void countsOnlyTheMachinesStillListed() {

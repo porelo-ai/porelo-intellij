@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
-import java.util.function.Function;
 import org.fuin.porelo.intellij.machine.Machine;
 import org.fuin.porelo.intellij.machine.Machines;
 import org.jspecify.annotations.Nullable;
@@ -132,10 +131,7 @@ public record Waiting(List<Entry> pushes, List<Silent> silent, Set<String> asked
      * @return What waits now, newest first.
      */
     public Waiting readOne(
-            Machines.Listed listed,
-            Machine machine,
-            Function<Machine, Gate> connect,
-            FailureLog failures) {
+            Machines.Listed listed, Machine machine, Gates connect, FailureLog failures) {
         final String name = machine.name();
         final List<Machine> now =
                 listed.machines().stream().filter(one -> one.name().equals(name)).toList();

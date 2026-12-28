@@ -133,7 +133,7 @@ public final class WslBridge implements AutoCloseable {
         list.addAll(List.of("-l", "-v"));
         final Relay.Ran ran = Relay.run(list, ready);
         if (ran.exit() != 0) {
-            throw new MachinesException(
+            throw new UnreachedException(
                     "wsl.exe -l -v ended with exit code "
                             + ran.exit()
                             + " for '"

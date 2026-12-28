@@ -23,7 +23,17 @@ final class Failures {
      */
     static String logged(Logger log, String what, RuntimeException failure) {
         final String words = Causes.words(failure);
-        log.warn(what + " failed: " + words.strip().replaceAll("\\s*\\R\\s*", " | "));
+        log.warn(what + " failed: " + line(words));
         return words;
+    }
+
+    /**
+     * Puts words on one line, so a line of the log is one failure.
+     *
+     * @param words The words.
+     * @return They, each line break made {@code |}.
+     */
+    static String line(String words) {
+        return words.strip().replaceAll("\\s*\\R\\s*", " | ");
     }
 }

@@ -149,7 +149,7 @@ class RelayTest {
 
         assertThatThrownBy(() -> Relay.overSsh(build1, dir, ssh("refuse"), LimitFactors.DEFAULT))
                 .as("a host whose key ssh does not know")
-                .isInstanceOf(MachinesException.class)
+                .isInstanceOf(UnreachedException.class)
                 .hasMessage(
                         "Porelo's daemon in 'build 1' does not answer through ssh to dev@build1"
                                 + " (exit code 255): Host key verification failed.");
@@ -214,7 +214,7 @@ class RelayTest {
                                         ssh("hang"),
                                         LimitFactors.parse("machines=0.1")))
                 .as("ssh that never answers")
-                .isInstanceOf(MachinesException.class)
+                .isInstanceOf(UnreachedException.class)
                 .hasMessageContaining("does not answer through ssh to dev@build1");
         // At 1.0 the probe waits ten seconds for an answer and ten more for ssh to end.
         assertThat(Duration.ofNanos(System.nanoTime() - started))

@@ -18,6 +18,7 @@ import org.fuin.porelo.intellij.gate.Gate;
 import org.fuin.porelo.intellij.gate.GateException;
 import org.fuin.porelo.intellij.gate.PendingPush;
 import org.fuin.porelo.intellij.gate.Review;
+import org.fuin.porelo.intellij.gate.UnansweredException;
 import org.fuin.porelo.intellij.gate.Waiting;
 import org.fuin.porelo.intellij.machine.Machine;
 import org.fuin.porelo.intellij.review.Lines;
@@ -650,5 +651,24 @@ class ReadReviewTest {
 
     private static byte[] bytes(String text) {
         return text.getBytes(StandardCharsets.UTF_8);
+    }
+
+    @Test
+    @DisplayName("Threads whose answer is lost go back to whoever may ask again, not said unread")
+    void lostThreadsMayBeAskedAgain() throws Exception {
+        try (HttpStandIn daemon = HttpStandIn.at(dir.resolve("lost.sock"))) {
+            daemon.on(Operation.COMMENTS, (received, answering) -> answering.breakOff());
+            try (Gate gate = startedGate(daemon)) {
+                assertThatThrownBy(
+                                () ->
+                                        ReadReview.comments(
+                                                gate,
+                                                entry(),
+                                                page -> new Page(List.of(), "complete"),
+                                                FailureLog.NONE))
+                        .as("reading threads whose connection is lost")
+                        .isInstanceOf(UnansweredException.class);
+            }
+        }
     }
 }
