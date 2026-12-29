@@ -83,7 +83,12 @@ final class Mirror {
 
     /** The push {@code app} at {@link #pushed}, waiting on a machine of this computer. */
     Waiting.Entry entry() {
-        return entry("app", "refs/porelo/incoming/app");
+        return entry(pushed);
+    }
+
+    /** The push {@code app} at another commit, which the mirror holds for it. */
+    Waiting.Entry entry(String commit) {
+        return entry("app", "refs/porelo/incoming/app", commit);
     }
 
     /**
@@ -93,10 +98,10 @@ final class Mirror {
     Waiting.Entry rescued() throws IOException {
         git(mirror, "update-ref", "refs/porelo/rescued/app", pushed);
         git(mirror, "update-ref", "-d", "refs/porelo/incoming/app");
-        return entry("app-rescued", "refs/porelo/rescued/app");
+        return entry("app-rescued", "refs/porelo/rescued/app", pushed);
     }
 
-    private Waiting.Entry entry(String name, String ref) {
+    Waiting.Entry entry(String name, String ref, String commit) {
         return new Waiting.Entry(
                 new Machine("m", dir.resolve("d.sock")),
                 "p",
@@ -104,7 +109,7 @@ final class Mirror {
                 mirror.toString(),
                 new PendingPush(
                         name,
-                        pushed,
+                        commit,
                         "s",
                         "w",
                         "at",

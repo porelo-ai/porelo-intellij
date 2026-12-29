@@ -238,7 +238,13 @@ final class GateReplies {
                                 + whole);
             }
         }
-        return new Review(answer.diff(), answer.log(), files, answer.asked());
+        return new Review(
+                answer.diff(),
+                answer.log(),
+                files,
+                answer.asked(),
+                answer.base(),
+                optionalFilled(answer.baseBranch(), "baseBranch"));
     }
 
     List<String> comments(String project, String repository, String name) {

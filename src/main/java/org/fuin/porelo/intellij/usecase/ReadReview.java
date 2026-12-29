@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.fuin.porelo.intellij.cache.Base;
 import org.fuin.porelo.intellij.cache.Changes;
 import org.fuin.porelo.intellij.cache.ReviewCache;
 import org.fuin.porelo.intellij.gate.FailureLog;
@@ -136,7 +137,8 @@ public final class ReadReview {
                                         entry.machine().sshConfig(),
                                         entry.push().name(),
                                         entry.ref(),
-                                        entry.push().commit()));
+                                        entry.push().commit(),
+                                        new Base(review.base(), review.baseBranch())));
         final List<Ranked> ordered = ordered(review, changes);
         final List<String> paths = ordered.stream().map(one -> one.change().path()).toList();
         // One git per side, not two for every file.
@@ -160,7 +162,8 @@ public final class ReadReview {
                                 entry.repository(),
                                 entry.push().name(),
                                 changes.commit(),
-                                changes.base()));
+                                // The page names the daemon's commit, not where it met the push.
+                                review.base()));
         return new Read(review, changes, files, place(files, comments.notes()), comments.unread());
     }
 

@@ -1,17 +1,22 @@
 package org.fuin.porelo.intellij.cache;
 
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 /**
- * What a waiting push changes against the branch it started from, as fetched into the cache.
+ * What a waiting push changes against the commit the gate read it against, as fetched into the
+ * cache.
  *
- * @param branch The branch the push is read against: the gate mirror's default branch.
- * @param base The commit the diff starts from: where the branch and the push last met, or the
- *     branch's tip when they never met.
+ * @param branch The branch that commit was read from; {@code null} where the gate names none.
+ * @param base The commit the diff starts from: where the gate's commit and the push last met, or
+ *     the gate's commit when they never met; {@link #EMPTY_TREE} for the push's whole history.
  * @param commit The push's commit.
  * @param files Every file that differs, as git names it.
  */
-public record Changes(String branch, String base, String commit, List<Change> files) {
+public record Changes(@Nullable String branch, String base, String commit, List<Change> files) {
+
+    /** Git's own tree without a file, which every repository knows. */
+    public static final String EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
     /**
      * Copies the list.

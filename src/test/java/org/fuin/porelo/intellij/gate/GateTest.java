@@ -249,6 +249,10 @@ class GateTest {
                                         "abc x",
                                         "asked",
                                         "Fix the build",
+                                        "base",
+                                        BASE,
+                                        "baseBranch",
+                                        "dev",
                                         "files",
                                         List.of(
                                                 Map.of(
@@ -290,6 +294,8 @@ class GateTest {
                     .as("which reach far")
                     .containsExactly(true, false);
             assertThat(review.asked()).as("what the task was asked").isEqualTo("Fix the build");
+            assertThat(review.base()).as("the commit it was read against").isEqualTo(BASE);
+            assertThat(review.baseBranch()).as("the branch of that commit").isEqualTo("dev");
         }
     }
 
@@ -300,7 +306,8 @@ class GateTest {
         daemon.on(
                 Operation.REVIEW,
                 (received, answering) ->
-                        answering.document(Map.of("diff", "", "log", "", "files", List.of())));
+                        answering.document(
+                                Map.of("diff", "", "log", "", "base", BASE, "files", List.of())));
 
         try (Gate gate = new Gate(daemon.socket())) {
             assertThat(gate.review("porelo", "core", "app", COMMIT).asked())
@@ -1282,6 +1289,8 @@ class GateTest {
                 "diff --git",
                 "log",
                 "abc x",
+                "base",
+                BASE,
                 "files",
                 List.of(file("a")),
                 "paged",
@@ -1390,6 +1399,8 @@ class GateTest {
                                         "",
                                         "log",
                                         "",
+                                        "base",
+                                        BASE,
                                         "files",
                                         List.of(file("a")),
                                         "paged",
@@ -1473,7 +1484,15 @@ class GateTest {
                 Operation.REVIEW,
                 (received, answering) ->
                         answering.document(
-                                Map.of("diff", "", "log", "", "files", List.of(file("a")))));
+                                Map.of(
+                                        "diff",
+                                        "",
+                                        "log",
+                                        "",
+                                        "base",
+                                        BASE,
+                                        "files",
+                                        List.of(file("a")))));
         daemon.on(
                 Operation.REVIEW_PAGE,
                 (received, answering) -> {

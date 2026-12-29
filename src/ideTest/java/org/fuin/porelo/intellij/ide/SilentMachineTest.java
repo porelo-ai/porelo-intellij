@@ -317,7 +317,9 @@ class SilentMachineTest {
                 Operation.REVIEW,
                 (received, answer) ->
                         answer.document(
-                                Map.of("diff", "", "log", "", "asked", "", "files", List.of())));
+                                Map.of(
+                                        "diff", "", "log", "", "asked", "", "base", "", "files",
+                                        List.of())));
         daemon.on(
                 Operation.HELD_ITEMS,
                 (received, answer) -> answer.document(Map.of("items", List.of())));

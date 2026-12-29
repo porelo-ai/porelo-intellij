@@ -56,6 +56,8 @@ class WaitingTest {
                                         "",
                                         "log",
                                         "",
+                                        "base",
+                                        "",
                                         "files",
                                         List.of(
                                                 Map.of(
@@ -176,6 +178,8 @@ class WaitingTest {
                                                 "diff",
                                                 "",
                                                 "log",
+                                                "",
+                                                "base",
                                                 "",
                                                 "files",
                                                 List.of(file("pom.xml", "DANGEROUS")),

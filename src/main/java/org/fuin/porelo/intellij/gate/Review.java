@@ -13,8 +13,16 @@ import org.jspecify.annotations.Nullable;
  * @param files What it changes, in the order to read them.
  * @param asked What the task that pushed it was asked, {@code ""} when nothing, {@code null} when
  *     the task is gone.
+ * @param base The full commit the daemon read the push against, {@code ""} for its whole history.
+ * @param baseBranch The branch that commit was read from; {@code null} when the daemon names none.
  */
-public record Review(String diff, String log, List<File> files, @Nullable String asked) {
+public record Review(
+        String diff,
+        String log,
+        List<File> files,
+        @Nullable String asked,
+        String base,
+        @Nullable String baseBranch) {
 
     /**
      * Copies the list.
@@ -23,6 +31,8 @@ public record Review(String diff, String log, List<File> files, @Nullable String
      * @param log The commit log.
      * @param files What it changes.
      * @param asked What the task was asked.
+     * @param base What it was read against.
+     * @param baseBranch The branch of that.
      */
     public Review {
         files = List.copyOf(files);

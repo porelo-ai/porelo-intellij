@@ -60,7 +60,9 @@ class ReadReviewTest {
                                         1,
                                         "DANGEROUS",
                                         "a workflow")),
-                        "");
+                        "",
+                        BASE,
+                        "main");
         final Changes changes =
                 new Changes(
                         "main",

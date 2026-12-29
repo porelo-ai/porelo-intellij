@@ -709,7 +709,7 @@ class UiNamesInViewsTest {
                         false,
                         null);
         return new ReadReview.Read(
-                new Review("", "", List.of(), "Fix the login"),
+                new Review("", "", List.of(), "Fix the login", "base0123456789", "main"),
                 new Changes("main", "base0123456789", "0123456789abcdef", changes),
                 changes.stream()
                         .map(

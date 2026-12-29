@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -43,8 +44,10 @@ public final class ReviewCache {
     private static final Pattern REF =
             Pattern.compile("refs/porelo/(?:incoming|rescued)/" + NAME.pattern());
 
-    private static final Pattern BRANCH =
-            Pattern.compile("refs/heads/([A-Za-z0-9][A-Za-z0-9._/-]*)");
+    private static final String HEADS = "refs/heads/";
+
+    /** Where a gate keeps what a task started on when no plain branch holds it, by its task. */
+    private static final String KEPT_BASES = "refs/porelo/base/";
 
     /** Where a push fetched into a repository of the person's is kept, one ref each. */
     private static final String PERSONS = "refs/remotes/porelo/";
@@ -138,7 +141,9 @@ public final class ReviewCache {
     }
 
     /**
-     * Fetches a waiting push and the branch it is read against, and says what it changes.
+     * Fetches a waiting push and the commit the gate read it against, and says what it changes. The
+     * mirror's refs only bring that commit: it is asked for by a ref, since ssh refuses a commit's
+     * id, and it is what the push is compared with, whatever the ref holds by now.
      *
      * @param repository The gate's bare repository in this cache.
      * @param url Where the gate's mirror is: its path on this computer, {@code ssh://<host><path>},
@@ -149,8 +154,10 @@ public final class ReviewCache {
      * @param name The push's name.
      * @param ref The ref it waits under in the mirror, as {@link #fetchInto} takes it too.
      * @param commit The commit that was shown, which is what the changes are of.
-     * @return What the commit changes against where it and the branch last met.
-     * @throws CacheException If git fails, or the push no longer holds the commit that was shown.
+     * @param base What the gate read the push against.
+     * @return What the commit changes against where it and the base last met.
+     * @throws CacheException If git fails, the push no longer holds the commit that was shown, or
+     *     the mirror no longer leads to the base.
      */
     public Changes fetch(
             Path repository,
@@ -158,13 +165,15 @@ public final class ReviewCache {
             @Nullable Path sshConfig,
             String name,
             String ref,
-            String commit) {
+            String commit,
+            Base base) {
         checked(name, ref, commit);
+        checked(base);
         absolute(sshConfig);
         synchronized (
                 TURNS.computeIfAbsent(
                         repository.toAbsolutePath().normalize(), key -> new Object())) {
-            return fetched(repository, url, sshConfig, name, ref, commit);
+            return fetched(repository, url, sshConfig, name, ref, commit, base);
         }
     }
 
@@ -174,7 +183,8 @@ public final class ReviewCache {
             @Nullable Path sshConfig,
             String name,
             String ref,
-            String commit) {
+            String commit,
+            Base base) {
         if (!Files.isDirectory(repository)) {
             try {
                 Files.createDirectories(repository.getParent());
@@ -184,18 +194,19 @@ public final class ReviewCache {
             }
             text(null, "init", "--quiet", "--bare", repository.toString());
         }
-        final String branch = defaultBranch(repository, url, sshConfig);
-        final String base = "refs/porelo/base/" + branch;
-        reach(
-                List.of("--git-dir", repository.toString()),
-                sshConfig,
-                "fetch",
-                "--quiet",
-                "--no-tags",
-                "--",
-                url,
-                "+refs/heads/" + branch + ":" + base,
-                "+" + ref + ":" + ref);
+        final String kept = KEPT_BASES + ref.substring(ref.lastIndexOf('/') + 1);
+        final List<String> leading = new ArrayList<>();
+        if (!base.commit().isEmpty()) {
+            leading.add(kept);
+            if (base.branch() != null) {
+                leading.add(HEADS + base.branch());
+            }
+            leading.retainAll(refs(repository, url, sshConfig, List.copyOf(leading)));
+        }
+        final boolean keeps = leading.remove(kept);
+        final List<String> wanted = new ArrayList<>(List.of("+" + ref + ":" + ref));
+        wanted.addAll(leading);
+        fetch(repository, url, sshConfig, wanted);
         final String fetched = text(repository, "rev-parse", "--verify", ref + "^{commit}").strip();
         if (!fetched.equals(commit)) {
             throw new CacheException(
@@ -206,17 +217,54 @@ public final class ReviewCache {
                             + commit
                             + ", which was shown; read what waits again");
         }
+        if (base.commit().isEmpty()) {
+            return new Changes(
+                    null,
+                    Changes.EMPTY_TREE,
+                    commit,
+                    changes(repository, Changes.EMPTY_TREE, commit));
+        }
+        if (!holds(repository, base.commit()) && keeps) {
+            fetch(repository, url, sshConfig, List.of(kept));
+        }
+        if (!holds(repository, base.commit())) {
+            throw new CacheException(
+                    name
+                            + " is compared with "
+                            + base.commit()
+                            + ", which cannot be fetched: the gate's mirror has no ref of "
+                            + (base.branch() == null
+                                    ? ""
+                                    : "the branch " + base.branch() + " or of ")
+                            + "its task that leads to it");
+        }
         // merge-base ends with 1 when the two never met, and anything else is a failure, not that.
-        final Result met = run(repository, null, "merge-base", base, commit);
+        final Result met = run(repository, null, "merge-base", base.commit(), commit);
         final String from;
         if (met.exit() == 0) {
             from = met.text().strip();
         } else if (met.exit() == 1) {
-            from = text(repository, "rev-parse", base).strip();
+            from = base.commit();
         } else {
-            throw failed(new String[] {"merge-base", base, commit}, met);
+            throw failed(new String[] {"merge-base", base.commit(), commit}, met);
         }
-        return new Changes(branch, from, commit, changes(repository, from, commit));
+        return new Changes(base.branch(), from, commit, changes(repository, from, commit));
+    }
+
+    private void fetch(Path repository, String url, @Nullable Path sshConfig, List<String> wanted) {
+        final List<String> arguments =
+                new ArrayList<>(List.of("fetch", "--quiet", "--no-tags", "--", url));
+        arguments.addAll(wanted);
+        reach(
+                List.of("--git-dir", repository.toString()),
+                sshConfig,
+                arguments.toArray(String[]::new));
+    }
+
+    private boolean holds(Path repository, String commit) {
+        return run(repository, null, "rev-parse", "--quiet", "--verify", commit + "^{commit}")
+                        .exit()
+                == 0;
     }
 
     /**
@@ -375,6 +423,17 @@ public final class ReviewCache {
         }
     }
 
+    private void checked(Base base) {
+        if (!base.commit().isEmpty() && !COMMIT.matcher(base.commit()).matches()) {
+            throw new CacheException("'" + base.commit() + "' is not a full commit id");
+        }
+        // git itself says what a branch may be called: no colon, pattern or space of a refspec.
+        if (base.branch() != null
+                && run((Path) null, null, "check-ref-format", HEADS + base.branch()).exit() != 0) {
+            throw new CacheException("'" + base.branch() + "' is not a branch's name");
+        }
+    }
+
     /**
      * Returns a file as it is in a commit.
      *
@@ -403,7 +462,7 @@ public final class ReviewCache {
             throw new CacheException("'" + commit + "' is not a full commit id");
         }
         // A missing repository or commit would make every file read as absent.
-        text(repository, "rev-parse", "--quiet", "--verify", commit + "^{commit}");
+        text(repository, "rev-parse", "--quiet", "--verify", commit + "^{tree}");
         final StringBuilder asked = new StringBuilder();
         for (final String path : paths) {
             if (path.indexOf('\n') >= 0) {
@@ -452,30 +511,25 @@ public final class ReviewCache {
         return files;
     }
 
-    private String defaultBranch(Path repository, String url, @Nullable Path sshConfig) {
-        // The mirror's HEAD names its source's default branch, which is what the gate reads a push
-        // against.
+    /** Which of the refs named the mirror has. */
+    private Set<String> refs(
+            Path repository, String url, @Nullable Path sshConfig, List<String> named) {
+        final List<String> arguments = new ArrayList<>(List.of("ls-remote", "--", url));
+        arguments.addAll(named);
+        final Set<String> there = new HashSet<>();
         for (final String line :
                 reach(
                                 List.of("--git-dir", repository.toString()),
                                 sshConfig,
-                                "ls-remote",
-                                "--symref",
-                                "--",
-                                url,
-                                "HEAD")
+                                arguments.toArray(String[]::new))
                         .split("\n")) {
-            if (line.startsWith("ref: ")) {
-                final String ref = line.substring("ref: ".length()).split("\t", 2)[0];
-                final var branch = BRANCH.matcher(ref);
-                if (branch.matches() && !ref.contains("..")) {
-                    return branch.group(1);
-                }
-                throw new CacheException(
-                        "The mirror at " + url + " names '" + ref + "' as its HEAD");
+            // "<id> TAB <ref>"; git also lists a longer ref that ends in one asked for.
+            final String ref = line.substring(line.indexOf('\t') + 1);
+            if (named.contains(ref)) {
+                there.add(ref);
             }
         }
-        throw new CacheException("The mirror at " + url + " names no branch as its HEAD");
+        return there;
     }
 
     private List<Changes.Change> changes(Path repository, String from, String commit) {

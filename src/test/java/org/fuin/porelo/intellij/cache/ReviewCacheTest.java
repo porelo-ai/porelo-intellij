@@ -94,9 +94,14 @@ class ReviewCacheTest {
         cache = new ReviewCache(dir.resolve("cache"), NO_CONFIG);
     }
 
+    /** What the gate read the push against: the tip of the branch, which moved on. */
+    private Base trunk() {
+        return new Base(movedOn, "trunk");
+    }
+
     @Test
     @DisplayName(
-            "A push is read against where it and the mirror's default branch last met, so the branch's later work is not shown as removed")
+            "A push is read against where it and its branch last met, so the branch's later work is not shown as removed")
     void readsAPushAgainstWhereItStarted() {
         final Changes changes =
                 cache.fetch(
@@ -105,9 +110,10 @@ class ReviewCacheTest {
                         null,
                         "app",
                         WAITING,
-                        pushed);
+                        pushed,
+                        trunk());
 
-        assertThat(changes.branch()).as("the branch the mirror's HEAD names").isEqualTo("trunk");
+        assertThat(changes.branch()).as("the branch named").isEqualTo("trunk");
         assertThat(changes.base())
                 .as("where the push and the branch last met")
                 .isEqualTo(started)
@@ -125,7 +131,7 @@ class ReviewCacheTest {
     void readsBothSidesOfAFile() {
         final Path repository = cache.repository("m", "p", "r");
         final Changes changes =
-                cache.fetch(repository, mirror.toString(), null, "app", WAITING, pushed);
+                cache.fetch(repository, mirror.toString(), null, "app", WAITING, pushed, trunk());
 
         assertThat(text(cache.file(repository, changes.base(), "notes.txt")))
                 .as("the base's notes")
@@ -162,7 +168,8 @@ class ReviewCacheTest {
                                 null,
                                 "app",
                                 WAITING,
-                                now)
+                                now,
+                                trunk())
                         .files()) {
             changes.put(change.path(), change);
         }
@@ -194,7 +201,8 @@ class ReviewCacheTest {
                         null,
                         "app-rescued",
                         rescued,
-                        pushed);
+                        pushed,
+                        trunk());
         cache.fetchInto(person, mirror.toString(), null, "app-rescued", rescued, pushed);
 
         assertThat(changes.files())
@@ -210,7 +218,7 @@ class ReviewCacheTest {
     @DisplayName("The cache is bare: nothing is checked out")
     void nothingIsCheckedOut() throws IOException {
         final Path repository = cache.repository("m", "p", "r");
-        cache.fetch(repository, mirror.toString(), null, "app", WAITING, pushed);
+        cache.fetch(repository, mirror.toString(), null, "app", WAITING, pushed, trunk());
 
         assertThat(
                         git(
@@ -245,7 +253,8 @@ class ReviewCacheTest {
                                         null,
                                         "app",
                                         WAITING,
-                                        pushed))
+                                        pushed,
+                                        trunk()))
                 .as("a push that moved")
                 .isExactlyInstanceOf(CacheException.class)
                 .hasMessageContaining("app now holds " + now + ", not " + pushed);
@@ -262,7 +271,8 @@ class ReviewCacheTest {
                                         null,
                                         "app",
                                         WAITING,
-                                        pushed))
+                                        pushed,
+                                        trunk()))
                 .as("fetching from a mirror that is not there")
                 .isInstanceOf(UnfetchedException.class);
     }
@@ -280,7 +290,8 @@ class ReviewCacheTest {
                                         null,
                                         "--upload-pack=touch x",
                                         WAITING,
-                                        pushed))
+                                        pushed,
+                                        trunk()))
                 .as("an option as a name")
                 .isInstanceOf(CacheException.class)
                 .hasMessageContaining("not a name");
@@ -292,7 +303,8 @@ class ReviewCacheTest {
                                         null,
                                         "app",
                                         WAITING,
-                                        "HEAD"))
+                                        "HEAD",
+                                        trunk()))
                 .as("a ref as a commit")
                 .isInstanceOf(CacheException.class)
                 .hasMessageContaining("not a full commit");
@@ -306,10 +318,30 @@ class ReviewCacheTest {
                                             null,
                                             "app",
                                             ref,
-                                            pushed))
+                                            pushed,
+                                            trunk()))
                     .as("a ref no push waits under: " + ref)
                     .isInstanceOf(CacheException.class)
                     .hasMessageContaining("not a ref a push waits under");
+        }
+        for (final Base base :
+                List.of(
+                        new Base("HEAD", "trunk"),
+                        new Base(movedOn, "trunk:refs/heads/x"),
+                        new Base(movedOn, "*"))) {
+            assertThatThrownBy(
+                            () ->
+                                    cache.fetch(
+                                            repository,
+                                            mirror.toString(),
+                                            null,
+                                            "app",
+                                            WAITING,
+                                            pushed,
+                                            base))
+                    .as("a base git could misread: " + base)
+                    .isInstanceOf(CacheException.class)
+                    .hasMessageContaining("is not a");
         }
         assertThat(repository).as("the cache, untouched").doesNotExist();
     }
@@ -428,10 +460,11 @@ class ReviewCacheTest {
                         null,
                         "app",
                         WAITING,
-                        pushed);
+                        pushed,
+                        trunk());
         strangers.fetchInto(person, mirror.toString(), null, "app", WAITING, pushed);
 
-        assertThat(changes.branch()).as("the branch the mirror's HEAD names").isEqualTo("trunk");
+        assertThat(changes.branch()).as("the branch named").isEqualTo("trunk");
         assertThat(git(person, "rev-parse", "refs/remotes/porelo/app"))
                 .as("the push's ref in the person's repository")
                 .isEqualTo(pushed);
@@ -544,7 +577,8 @@ class ReviewCacheTest {
                                                         null,
                                                         "app",
                                                         WAITING,
-                                                        pushed))
+                                                        pushed,
+                                                        trunk()))
                                 .as("a fetch that never gets an answer")
                                 .isInstanceOf(CacheException.class)
                                 .hasMessageContaining("did not end within 2 s"));
@@ -570,7 +604,8 @@ class ReviewCacheTest {
                                                 null,
                                                 "app",
                                                 WAITING,
-                                                pushed);
+                                                pushed,
+                                                trunk());
                                     } catch (RuntimeException ex) {
                                         thrown.set(ex);
                                     }
@@ -700,7 +735,13 @@ class ReviewCacheTest {
 
             final Changes changes =
                     viaHost.fetch(
-                            viaHost.repository("m", "p", "r"), url, config, "app", WAITING, pushed);
+                            viaHost.repository("m", "p", "r"),
+                            url,
+                            config,
+                            "app",
+                            WAITING,
+                            pushed,
+                            trunk());
             viaHost.fetchInto(person, url, config, "app", WAITING, pushed);
 
             assertThat(changes.commit())
@@ -730,7 +771,8 @@ class ReviewCacheTest {
                                         relative,
                                         "app",
                                         WAITING,
-                                        pushed))
+                                        pushed,
+                                        trunk()))
                 .as("a fetch with a relative ssh configuration")
                 .isInstanceOf(CacheException.class)
                 .hasMessageContaining("no absolute path");
@@ -765,7 +807,8 @@ class ReviewCacheTest {
                                         null,
                                         "app",
                                         WAITING,
-                                        pushed))
+                                        pushed,
+                                        trunk()))
                 .as("a fetch over an ssh that refuses")
                 .isInstanceOf(CacheException.class);
         assertThat(Files.readString(asked)).as("what ssh was given").contains("BatchMode=yes");
@@ -797,7 +840,8 @@ class ReviewCacheTest {
                                         null,
                                         "app",
                                         WAITING,
-                                        pushed))
+                                        pushed,
+                                        trunk()))
                 .as("a fetch over an ssh that refuses")
                 .isInstanceOf(CacheException.class);
         assertThat(Files.readString(asked))
@@ -860,7 +904,8 @@ class ReviewCacheTest {
                                                         null,
                                                         "app",
                                                         WAITING,
-                                                        pushed);
+                                                        pushed,
+                                                        trunk());
                                             } catch (InterruptedException | RuntimeException ex) {
                                                 failed.add(ex);
                                             }

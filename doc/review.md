@@ -13,8 +13,12 @@ What you do with it is in [Using the plugin](using.md).
 
 ## Reading a push
 
-- **The base of the diff** is where the push and its branch last met, so the branch's later work is not shown as
-  removed.
+- **The base of the diff** is where the push and the commit the daemon read it against last met, so the later work of
+  the push's branch is not shown as removed. The header names the branch the daemon read that commit from, whatever
+  branch the checkout stands on by now; where the daemon names none, it names the commit alone. A push the daemon
+  reads as a whole history shows every file it holds.
+- **A base that cannot be fetched**, because the branch was rewritten or removed since, is said and the review does not
+  open; the push is never compared with another commit instead.
 - **Far-reaching files** are the ones the daemon ranks so: a workflow, a build file, IDE settings, anything that
   runs or decides what runs. They come first and are marked.
 - **A ranked file the diff does not show** is refused rather than left out, so what is approved is never more than

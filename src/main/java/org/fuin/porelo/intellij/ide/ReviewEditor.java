@@ -47,6 +47,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import javax.swing.JComponent;
 import javax.swing.JPanel;
+import org.fuin.porelo.intellij.cache.Changes;
 import org.fuin.porelo.intellij.gate.Waiting;
 import org.fuin.porelo.intellij.review.ReviewContext;
 import org.fuin.porelo.intellij.review.ThreadView;
@@ -268,9 +269,7 @@ final class ReviewEditor extends UserDataHolderBase implements FileEditor {
                                 + " "
                                 + Notices.escaped(shortId(entry.push().commit()))
                                 + " against "
-                                + Notices.escaped(read.changes().branch())
-                                + " "
-                                + Notices.escaped(shortId(read.changes().base()))
+                                + Notices.escaped(against(read.changes()))
                                 + " &nbsp;·&nbsp; "
                                 + Notices.escaped(entry.project() + " / " + entry.repository())
                                 + " on "
@@ -348,6 +347,15 @@ final class ReviewEditor extends UserDataHolderBase implements FileEditor {
         return scroll;
     }
 
+    /** What the push is compared with, in words. */
+    private static String against(Changes changes) {
+        if (changes.base().equals(Changes.EMPTY_TREE)) {
+            return "an empty repository";
+        }
+        final String branch = changes.branch();
+        return (branch == null ? "" : branch + " ") + shortId(changes.base());
+    }
+
     private void showSelected() {
         final List<Change> selected = tree.getSelectedChanges();
         final ReadReview.Side side = selected.isEmpty() ? null : sides.get(selected.getFirst());
@@ -362,7 +370,7 @@ final class ReviewEditor extends UserDataHolderBase implements FileEditor {
                         path,
                         content(project, side.base(), path),
                         content(project, side.pushed(), path),
-                        read.changes().branch() + " " + shortId(read.changes().base()),
+                        against(read.changes()),
                         file.entry().push().name() + " " + shortId(read.changes().commit()));
         request.putUserData(Threads.KEY, threads);
         request.putUserData(

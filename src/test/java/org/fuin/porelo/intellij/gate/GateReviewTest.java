@@ -386,7 +386,7 @@ class GateReviewTest {
     }
 
     private static Map<String, Object> review(Map<String, Object> file) {
-        return Map.of("diff", "", "log", "", "asked", "", "files", List.of(file));
+        return Map.of("diff", "", "log", "", "asked", "", "base", BASE, "files", List.of(file));
     }
 
     private static Map<String, Object> file(String path, int lines) {
