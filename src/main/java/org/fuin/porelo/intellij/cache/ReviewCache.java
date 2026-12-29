@@ -39,6 +39,10 @@ public final class ReviewCache {
      */
     private static final Pattern NAME = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]*");
 
+    /** Where a gate keeps what waits: a task's push, or the work a removed task left. */
+    private static final Pattern REF =
+            Pattern.compile("refs/porelo/(?:incoming|rescued)/" + NAME.pattern());
+
     private static final Pattern BRANCH =
             Pattern.compile("refs/heads/([A-Za-z0-9][A-Za-z0-9._/-]*)");
 
@@ -143,23 +147,34 @@ public final class ReviewCache {
      *     given to ssh with {@code -F} over any ssh the person named; {@code null} for the person's
      *     own ssh.
      * @param name The push's name.
+     * @param ref The ref it waits under in the mirror, as {@link #fetchInto} takes it too.
      * @param commit The commit that was shown, which is what the changes are of.
      * @return What the commit changes against where it and the branch last met.
      * @throws CacheException If git fails, or the push no longer holds the commit that was shown.
      */
     public Changes fetch(
-            Path repository, String url, @Nullable Path sshConfig, String name, String commit) {
-        checked(name, commit);
+            Path repository,
+            String url,
+            @Nullable Path sshConfig,
+            String name,
+            String ref,
+            String commit) {
+        checked(name, ref, commit);
         absolute(sshConfig);
         synchronized (
                 TURNS.computeIfAbsent(
                         repository.toAbsolutePath().normalize(), key -> new Object())) {
-            return fetched(repository, url, sshConfig, name, commit);
+            return fetched(repository, url, sshConfig, name, ref, commit);
         }
     }
 
     private Changes fetched(
-            Path repository, String url, @Nullable Path sshConfig, String name, String commit) {
+            Path repository,
+            String url,
+            @Nullable Path sshConfig,
+            String name,
+            String ref,
+            String commit) {
         if (!Files.isDirectory(repository)) {
             try {
                 Files.createDirectories(repository.getParent());
@@ -171,7 +186,6 @@ public final class ReviewCache {
         }
         final String branch = defaultBranch(repository, url, sshConfig);
         final String base = "refs/porelo/base/" + branch;
-        final String incoming = "refs/porelo/incoming/" + name;
         reach(
                 List.of("--git-dir", repository.toString()),
                 sshConfig,
@@ -181,9 +195,8 @@ public final class ReviewCache {
                 "--",
                 url,
                 "+refs/heads/" + branch + ":" + base,
-                "+" + incoming + ":" + incoming);
-        final String fetched =
-                text(repository, "rev-parse", "--verify", incoming + "^{commit}").strip();
+                "+" + ref + ":" + ref);
+        final String fetched = text(repository, "rev-parse", "--verify", ref + "^{commit}").strip();
         if (!fetched.equals(commit)) {
             throw new CacheException(
                     name
@@ -215,13 +228,19 @@ public final class ReviewCache {
      * @param url Where the gate's mirror is, as {@link #fetch} takes it.
      * @param sshConfig The ssh configuration that reaches its host, as {@link #fetch} takes it.
      * @param name The push's name.
+     * @param waiting The ref it waits under in the mirror, as {@link #fetch} takes it.
      * @param commit The commit that was shown.
      * @throws CacheException If git fails, or the push no longer holds the commit that was shown;
      *     then the ref is not left behind.
      */
     public void fetchInto(
-            Path root, String url, @Nullable Path sshConfig, String name, String commit) {
-        checked(name, commit);
+            Path root,
+            String url,
+            @Nullable Path sshConfig,
+            String name,
+            String waiting,
+            String commit) {
+        checked(name, waiting, commit);
         absolute(sshConfig);
         final String ref = PERSONS + name;
         final String fetched;
@@ -234,7 +253,7 @@ public final class ReviewCache {
                     "--no-tags",
                     "--",
                     url,
-                    "+refs/porelo/incoming/" + name + ":" + ref);
+                    "+" + waiting + ":" + ref);
             fetched = textIn(root, "rev-parse", "--verify", ref + "^{commit}").strip();
             // A cancel that came after git's last wait still ends the fetch, and takes its ref.
             if (Thread.currentThread().isInterrupted()) {
@@ -344,9 +363,12 @@ public final class ReviewCache {
         return result.text();
     }
 
-    private static void checked(String name, String commit) {
+    private static void checked(String name, String ref, String commit) {
         if (!NAME.matcher(name).matches()) {
             throw new CacheException("The push's name '" + name + "' is not a name the gate gives");
+        }
+        if (!REF.matcher(ref).matches()) {
+            throw new CacheException("'" + ref + "' is not a ref a push waits under");
         }
         if (!COMMIT.matcher(commit).matches()) {
             throw new CacheException("'" + commit + "' is not a full commit id");

@@ -135,6 +135,7 @@ public final class ReadReview {
                                         entry.source(mirror -> Files.isDirectory(Path.of(mirror))),
                                         entry.machine().sshConfig(),
                                         entry.push().name(),
+                                        entry.ref(),
                                         entry.push().commit()));
         final List<Ranked> ordered = ordered(review, changes);
         final List<String> paths = ordered.stream().map(one -> one.change().path()).toList();

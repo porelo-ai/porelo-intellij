@@ -77,7 +77,12 @@ class LiveIntoProjectTest {
         final ReviewCache cache = new ReviewCache(dir.resolve("cache"), Map.of());
 
         cache.fetchInto(
-                person, entry.source(path -> false), entry.machine().sshConfig(), task, commit);
+                person,
+                entry.source(path -> false),
+                entry.machine().sshConfig(),
+                task,
+                entry.ref(),
+                commit);
 
         assertThat(git(person, "rev-parse", "refs/remotes/porelo/" + task))
                 .as("the push's ref")

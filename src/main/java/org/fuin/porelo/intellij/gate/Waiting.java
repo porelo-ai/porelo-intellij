@@ -427,6 +427,31 @@ public record Waiting(List<Entry> pushes, List<Silent> silent, Set<String> asked
         }
 
         /**
+         * Returns the ref the push waits under in the mirror. The gate names it, since the push's
+         * name does not say it: the work of a removed task waits elsewhere than a task's push.
+         *
+         * @return The ref, such as {@code refs/porelo/incoming/<task>}.
+         * @throws GateException If the gate's fetch names no ref.
+         */
+        public String ref() {
+            // The last word of "git fetch <address> <ref>:<ref in the clone>"; an address may hold
+            // spaces.
+            final String words = push.fetch().strip();
+            final String refs = words.substring(words.lastIndexOf(' ') + 1);
+            final int colon = refs.indexOf(':');
+            if (colon < 1) {
+                throw new GateException(
+                        "The gate of "
+                                + machine.name()
+                                + " names no ref that "
+                                + push.name()
+                                + " waits under: "
+                                + push.fetch());
+            }
+            return refs.substring(0, colon);
+        }
+
+        /**
          * Returns the checkout the push goes into, where this computer reaches it as the daemon's
          * own: a path read on this computer for a daemon on another machine would be another
          * directory.

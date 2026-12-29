@@ -441,6 +441,45 @@ class ReadReviewTest {
             value = OS.WINDOWS,
             disabledReason =
                     "its stand-in daemon, porelo-contracts-http-stand-in's HttpStandIn, makes its socket owner-only with POSIX permissions, which Windows has not")
+    @DisplayName("Work rescued from a removed task opens with the files it changes")
+    void readsRescuedWork() throws Exception {
+        final Mirror mirror = new Mirror(dir);
+        try (HttpStandIn daemon = HttpStandIn.at(dir.resolve("porelod.sock"))) {
+            daemon.on(
+                    Operation.REVIEW,
+                    (received, answering) ->
+                            answering.document(
+                                    Map.of(
+                                            "diff",
+                                            "",
+                                            "log",
+                                            "",
+                                            "base",
+                                            mirror.started,
+                                            "files",
+                                            List.of(
+                                                    rankedFile("notes.txt", "M", "ORDINARY"),
+                                                    rankedFile("src/A.java", "A", "ORDINARY")))));
+
+            final ReadReview.Read read =
+                    new ReadReview(
+                                    machine -> new Gate(daemon.socket()),
+                                    mirror.caches(),
+                                    FailureLog.NONE)
+                            .read(mirror.rescued());
+
+            assertThat(read.files())
+                    .extracting(one -> one.change().path())
+                    .as("the files of the rescued work")
+                    .containsExactly("notes.txt", "src/A.java");
+        }
+    }
+
+    @Test
+    @DisabledOnOs(
+            value = OS.WINDOWS,
+            disabledReason =
+                    "its stand-in daemon, porelo-contracts-http-stand-in's HttpStandIn, makes its socket owner-only with POSIX permissions, which Windows has not")
     @DisplayName(
             "A review page in the daemon's SARIF is read and each thread placed on its side, or in the panel when the file has no such lines")
     void placesTheThreadsOfARealPage() throws Exception {

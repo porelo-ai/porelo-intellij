@@ -729,6 +729,13 @@ class WaitingTest {
                 .as("an address that is not ssh")
                 .isInstanceOf(GateException.class)
                 .hasMessageContaining("names no ssh address");
+        assertThat(new Waiting.Entry(tunnelled, "default", "app", mirror, push, 0).ref())
+                .as("the ref the gate names")
+                .isEqualTo("refs/porelo/incoming/app");
+        assertThatThrownBy(() -> new Waiting.Entry(plain, "default", "app", mirror, odd, 0).ref())
+                .as("a fetch that names no ref")
+                .isInstanceOf(GateException.class)
+                .hasMessageContaining("names no ref that app waits under");
     }
 
     @Test

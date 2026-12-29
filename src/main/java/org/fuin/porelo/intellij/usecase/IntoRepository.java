@@ -66,6 +66,7 @@ public final class IntoRepository {
                         url,
                         entry.machine().sshConfig(),
                         entry.push().name(),
+                        entry.ref(),
                         entry.push().commit());
     }
 

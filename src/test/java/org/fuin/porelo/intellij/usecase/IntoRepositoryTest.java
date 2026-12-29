@@ -61,6 +61,21 @@ class IntoRepositoryTest {
     }
 
     @Test
+    @DisabledOnOs(
+            value = OS.WINDOWS,
+            disabledReason =
+                    "A gate's mirror is a path on Linux, never one of a Windows computer; what is fetched is covered by ReviewCacheTest")
+    @DisplayName(
+            "Work rescued from a removed task is fetched into the person's repository under the name it is listed by")
+    void fetchesRescuedWork() throws Exception {
+        new IntoRepository(mirror.caches(), FailureLog.NONE).fetch(mirror.rescued(), person);
+
+        assertThat(Mirror.git(person, "rev-parse", "refs/remotes/porelo/app-rescued"))
+                .as("the rescued work's ref")
+                .isEqualTo(mirror.pushed);
+    }
+
+    @Test
     @DisplayName(
             "After an approval the upstream's remote is fetched and the push's ref deleted, so the forwarded commit is there")
     void anApprovalFetchesTheRemoteAndForgetsTheRef() throws Exception {

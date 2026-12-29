@@ -26,7 +26,9 @@ description: porelo-intellij's test tasks: documents, live tests against a real 
   for a task whose held comment the forge refuses and, once a held text says `lose the answer`, never answers (the test
   takes it off the list, so it is set up anew too), `PORELO_LIVE_BINARY_TASK`,
   `PORELO_LIVE_BINARY_COMMIT` and `PORELO_LIVE_BINARY_FILE` for a push that changes a binary file (the test rejects
-  it, so it is set up anew too), and `PORELO_LIVE_WSL`,
+  it, so it is set up anew too), `PORELO_LIVE_RESCUED_TASK` and `PORELO_LIVE_RESCUED_REJECT_TASK` for two tasks
+  removed with `--rescue` (the test approves the first one's work into the checkout and rejects the second one's, so
+  both are set up anew for each run), and `PORELO_LIVE_WSL`,
   `PORELO_LIVE_WSL_DISTRIBUTION` and `PORELO_LIVE_PROJECT` for the WSL bridge, and `PORELO_LIVE_HOLD_MINUTES` and
   `PORELO_LIVE_HOLD_LOG` for holding the stream of projects for hours, as each test's comment says. The
   taken-branch test forwards the push, so it runs after the others. A change to how the plugin speaks to a daemon is

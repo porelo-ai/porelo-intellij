@@ -83,12 +83,33 @@ final class Mirror {
 
     /** The push {@code app} at {@link #pushed}, waiting on a machine of this computer. */
     Waiting.Entry entry() {
+        return entry("app", "refs/porelo/incoming/app");
+    }
+
+    /**
+     * The same work as a removed task leaves it: under {@code refs/porelo/rescued/app} alone, and
+     * listed as {@code app-rescued}.
+     */
+    Waiting.Entry rescued() throws IOException {
+        git(mirror, "update-ref", "refs/porelo/rescued/app", pushed);
+        git(mirror, "update-ref", "-d", "refs/porelo/incoming/app");
+        return entry("app-rescued", "refs/porelo/rescued/app");
+    }
+
+    private Waiting.Entry entry(String name, String ref) {
         return new Waiting.Entry(
                 new Machine("m", dir.resolve("d.sock")),
                 "p",
                 "r",
                 mirror.toString(),
-                new PendingPush("app", pushed, "s", "w", "at", "f", null),
+                new PendingPush(
+                        name,
+                        pushed,
+                        "s",
+                        "w",
+                        "at",
+                        "git fetch ssh://a@m" + mirror + " " + ref + ":refs/remotes/porelo/" + name,
+                        null),
                 0);
     }
 
