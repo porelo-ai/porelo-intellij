@@ -108,7 +108,8 @@ public final class DaemonDocuments {
         texts(task, "named", "display", "startAction", "startDetail", "phase", "screen");
         texts(task, "screenWaitingFor", "lastMessage", "asked", "askedFrom", "session", "run");
         texts(task, "buildReader", "buildProblem");
-        counts(task, "helpers", "minutes", "inboxWaiting", "reports", "waiting", "handInLimit");
+        counts(task, "helpers", "minutes", "inboxWaiting", "reports", "waiting");
+        counts(task, "handInLimit", "takeOutLimit");
         flags(task, "running", "noAgent", "certified", "screenUnproven", "sessionContinued");
         flags(task, "projectServices", "certificateMeantToEnd");
         for (final String list :
