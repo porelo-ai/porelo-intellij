@@ -110,7 +110,7 @@ public final class DaemonDocuments {
         texts(task, "buildReader", "buildProblem");
         counts(task, "helpers", "minutes", "inboxWaiting", "reports", "waiting", "handInLimit");
         flags(task, "running", "noAgent", "certified", "screenUnproven", "sessionContinued");
-        flags(task, "projectServices");
+        flags(task, "projectServices", "certificateMeantToEnd");
         for (final String list :
                 List.of(
                         "landed",
