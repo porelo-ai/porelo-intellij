@@ -107,6 +107,34 @@ class ReviewThreadsTest {
                 .isEqualTo("a task · unsigned · resolved");
     }
 
+    @Test
+    @DisplayName(
+            "A note of a task with weaker protection says so on its writer line, beside unsigned and before resolved, and another's does not")
+    void aNoteOfAWeakerTaskSaysSo() {
+        final Note plain = line("t1", "g1", "new", 2, 3);
+
+        assertThat(ReviewThreads.who(plain)).as("a note without the mark").isEqualTo("a task");
+        assertThat(ReviewThreads.who(stamped(plain, "open", false)))
+                .as("a note with the mark")
+                .isEqualTo("a task · weaker protection");
+        assertThat(ReviewThreads.who(stamped(plain, "resolved", true)))
+                .as("an unsigned note with the mark in a resolved thread")
+                .isEqualTo("a task · unsigned · weaker protection · resolved");
+    }
+
+    private static Note stamped(Note note, String state, boolean unsigned) {
+        return new Note(
+                note.guid(),
+                note.kind(),
+                note.level(),
+                note.text(),
+                note.anchor(),
+                new Note.Threading(note.thread().id(), null, state),
+                new Note.Origin("task", null, note.origin().author(), unsigned, true),
+                false,
+                null);
+    }
+
     private static Note unsigned(Note note) {
         final Note.Origin origin = note.origin();
         return new Note(
@@ -116,7 +144,8 @@ class ReviewThreadsTest {
                 note.text(),
                 note.anchor(),
                 note.thread(),
-                new Note.Origin(origin.sourceKind(), origin.sourceLevel(), origin.author(), true),
+                new Note.Origin(
+                        origin.sourceKind(), origin.sourceLevel(), origin.author(), true, false),
                 false,
                 null);
     }
@@ -129,7 +158,7 @@ class ReviewThreadsTest {
                 "text of " + guid,
                 new Note.Anchor("line", "A.java", side, new Note.Region(start, end)),
                 new Note.Threading(thread, null, "open"),
-                new Note.Origin("task", "A", "a task", false),
+                new Note.Origin("task", "A", "a task", false, false),
                 false,
                 null);
     }

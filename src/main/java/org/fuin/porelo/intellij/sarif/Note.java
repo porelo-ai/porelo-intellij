@@ -64,12 +64,15 @@ public record Note(
      * @param author The author as a person reads it; absent when not stamped.
      * @param unsigned Porelo's word that no certified key of the task signed the message the note
      *     came in; never set for a person's own note.
+     * @param weaker Porelo's word that the task runs with less protection than Porelo's own; absent
+     *     says nothing and reads as false, and it is never set for a person's own note.
      */
     public record Origin(
             String sourceKind,
             @Nullable String sourceLevel,
             @Nullable String author,
-            boolean unsigned) {
+            boolean unsigned,
+            boolean weaker) {
 
         /**
          * Tells whether the source is trusted at least as a project's own account: {@code E1},

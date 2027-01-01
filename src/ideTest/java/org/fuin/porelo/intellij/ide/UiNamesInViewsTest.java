@@ -705,7 +705,7 @@ class UiNamesInViewsTest {
                         "On a line that is gone",
                         new Note.Anchor("line", "A.txt", "new", new Note.Region(9, 9)),
                         new Note.Threading("t", null, "open"),
-                        new Note.Origin("task", null, "task t", true),
+                        new Note.Origin("task", null, "task t", true, false),
                         false,
                         null);
         return new ReadReview.Read(

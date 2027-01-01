@@ -57,6 +57,10 @@ public final class ProfileNoteReader implements NoteReader {
 
     private static final String BASE = "porelo/baseRevisionId";
 
+    private static final String UNSIGNED = "porelo/unsigned";
+
+    private static final String WEAKER = "porelo/weaker";
+
     private final String project;
 
     private final String repository;
@@ -265,7 +269,7 @@ public final class ProfileNoteReader implements NoteReader {
                         "porelo/threadId",
                         "porelo/threadState",
                         "porelo/sourceKind"),
-                Set.of("porelo/replyTo", "porelo/taskId", "porelo/unsigned"));
+                Set.of("porelo/replyTo", "porelo/taskId", UNSIGNED, WEAKER));
         fixed(properties, "porelo/anchorKind", "line", at, "location");
         final String id = id(properties.get("porelo/threadId"), pointer(at, "porelo/threadId"));
         final @Nullable Object answered = properties.get("porelo/replyTo");
@@ -287,33 +291,45 @@ public final class ProfileNoteReader implements NoteReader {
                         at,
                         "source");
         final @Nullable Object task = properties.get("porelo/taskId");
-        // Asked by key, so a page that writes the mark as null is refused, never read as signed.
-        final boolean marked = properties.containsKey("porelo/unsigned");
         if (kind.equals("owner-account")) {
             if (task != null) {
                 throw refused(
                         "source", pointer(at, "porelo/taskId"), "the owner account has no task id");
             }
-            if (marked) {
-                throw refused(
-                        "source",
-                        pointer(at, "porelo/unsigned"),
-                        "the owner account's item carries no unsigned mark");
+            for (final String mark : List.of(UNSIGNED, WEAKER)) {
+                if (properties.containsKey(mark)) {
+                    throw refused(
+                            "source",
+                            pointer(at, mark),
+                            "the owner account's item carries no mark of a task");
+                }
             }
-            return new Note.Origin(kind, null, "owner account", false);
+            return new Note.Origin(kind, null, "owner account", false, false);
         }
         if (task == null) {
             throw refused("source", at, "a task's item names its task");
         }
-        // Only the mark itself is read; any other value is a page the daemon did not write.
-        if (marked && !Boolean.TRUE.equals(properties.get("porelo/unsigned"))) {
+        return new Note.Origin(
+                kind,
+                null,
+                "task " + taskName(task, pointer(at, "porelo/taskId")),
+                marked(properties, UNSIGNED, at),
+                marked(properties, WEAKER, at));
+    }
+
+    /** Whether a mark is there; any value but {@code true} is a page the daemon did not write. */
+    private static boolean marked(final Map<?, ?> properties, final String mark, final String at) {
+        // Asked by key, so a page that writes a mark as null is refused, never read as unmarked.
+        if (!properties.containsKey(mark)) {
+            return false;
+        }
+        if (!Boolean.TRUE.equals(properties.get(mark))) {
             throw refused(
                     "source",
-                    pointer(at, "porelo/unsigned"),
-                    "the unsigned mark has another value than the profile's one");
+                    pointer(at, mark),
+                    "a task's mark has another value than the profile's one");
         }
-        return new Note.Origin(
-                kind, null, "task " + taskName(task, pointer(at, "porelo/taskId")), marked);
+        return true;
     }
 
     private static String id(final @Nullable Object value, final String at) {

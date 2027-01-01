@@ -64,7 +64,8 @@ class ProfileNoteReaderTest {
                                         "new",
                                         new Note.Region(12, 14)),
                                 new Note.Threading(THREAD_A, null, "open"),
-                                new Note.Origin("owner-account", null, "owner account", false),
+                                new Note.Origin(
+                                        "owner-account", null, "owner account", false, false),
                                 false,
                                 null),
                         new Note(
@@ -78,7 +79,8 @@ class ProfileNoteReaderTest {
                                         "old",
                                         new Note.Region(30, 31)),
                                 new Note.Threading(THREAD_B, null, "resolved"),
-                                new Note.Origin("owner-account", null, "owner account", false),
+                                new Note.Origin(
+                                        "owner-account", null, "owner account", false, false),
                                 false,
                                 null),
                         new Note(
@@ -92,7 +94,7 @@ class ProfileNoteReaderTest {
                                         "old",
                                         new Note.Region(30, 31)),
                                 new Note.Threading(THREAD_B, THREAD_B, "resolved"),
-                                new Note.Origin("task", null, "task shop-2", false),
+                                new Note.Origin("task", null, "task shop-2", false, false),
                                 false,
                                 null));
     }
@@ -220,7 +222,7 @@ class ProfileNoteReaderTest {
 
         assertThat(notes.get(2).origin())
                 .as("the task's item marked unsigned")
-                .isEqualTo(new Note.Origin("task", null, "task shop-2", true));
+                .isEqualTo(new Note.Origin("task", null, "task shop-2", true, false));
         assertThat(reader.read(fixture()).notes().get(2).origin().unsigned())
                 .as("whether the task's item without the mark reads as unsigned")
                 .isFalse();
@@ -240,9 +242,11 @@ class ProfileNoteReaderTest {
                 .as("each item's text and who wrote it")
                 .containsExactly(
                         org.assertj.core.groups.Tuple.tuple(
-                                "Signed.", new Note.Origin("task", null, "task shop-2", false)),
+                                "Signed.",
+                                new Note.Origin("task", null, "task shop-2", false, false)),
                         org.assertj.core.groups.Tuple.tuple(
-                                "Unsigned.", new Note.Origin("task", null, "task shop-3", true)));
+                                "Unsigned.",
+                                new Note.Origin("task", null, "task shop-3", true, false)));
     }
 
     @Test
@@ -278,6 +282,60 @@ class ProfileNoteReaderTest {
                 MARK,
                 "source",
                 PROPERTIES_1 + "/porelo~1unsigned");
+    }
+
+    @Test
+    @DisplayName(
+            "A task's item the daemon marks weaker reads as weaker, and one without the mark does not")
+    void readsATasksWeakerMark() {
+        final List<Note> notes =
+                reader.read(changed(page -> properties(page, 2).put("porelo/weaker", true)))
+                        .notes();
+
+        assertThat(notes)
+                .as("the page's notes, read whole")
+                .hasSameSizeAs(reader.read(fixture()).notes());
+        assertThat(notes.get(2).origin())
+                .as("the task's item marked weaker")
+                .isEqualTo(new Note.Origin("task", null, "task shop-2", false, true));
+        assertThat(reader.read(fixture()).notes().get(2).origin().weaker())
+                .as("whether the task's item without the mark reads as weaker")
+                .isFalse();
+    }
+
+    @Test
+    @DisplayName("A weaker mark other than the literal true, null included, refuses the page")
+    void refusesAWeakerMarkOtherThanTrue() {
+        refused(
+                changed(page -> properties(page, 2).put("porelo/weaker", false)),
+                "false",
+                "source",
+                PROPERTIES_2 + "/porelo~1weaker");
+        refused(
+                changed(page -> properties(page, 2).put("porelo/weaker", MARK)),
+                MARK,
+                "source",
+                PROPERTIES_2 + "/porelo~1weaker");
+        refused(
+                changed(page -> properties(page, 2).put("porelo/weaker", null)),
+                "null",
+                "source",
+                PROPERTIES_2 + "/porelo~1weaker");
+    }
+
+    @Test
+    @DisplayName("A weaker mark on the owner account's item refuses the page, null included")
+    void refusesAWeakerMarkOnTheOwnerAccount() {
+        refused(
+                changed(page -> properties(page, 1).put("porelo/weaker", true)),
+                "true",
+                "source",
+                PROPERTIES_1 + "/porelo~1weaker");
+        refused(
+                changed(page -> properties(page, 1).put("porelo/weaker", null)),
+                "null",
+                "source",
+                PROPERTIES_1 + "/porelo~1weaker");
     }
 
     @Test

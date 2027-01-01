@@ -37,6 +37,8 @@ What you do with it is in [Using the plugin](using.md).
   `porelo/unsigned: true` in the page, says *unsigned* on its writer line and, on a line of its own below it, what
   that means, in the words the held items use. The mark with any other value, or on the owner account's note,
   refuses the page as every other break of the profile does.
+- **Notes of a task with weaker protection:** a task's note that Porelo marks `porelo/weaker: true` says *weaker
+  protection* on its writer line. The same rules hold for this mark's value and place as for the unsigned one.
 - **A thread at no line of the diff** - outdated, on a file the push does not change, or on lines the file does not
   have - is listed with why above the diff, never only counted.
 - **All or nothing:** the threads are read whole for the commit shown or not at all. No thread is shown, and the

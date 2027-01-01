@@ -64,14 +64,16 @@ final class ReviewThreads implements Threads {
      * Returns what is said of a note's writer and state, in the plugin's own words.
      *
      * @param note The note.
-     * @return Who wrote it, {@code unsigned} when no certified key of its task signed it, and
-     *     {@code resolved} when its thread is.
+     * @return Who wrote it, {@code unsigned} when no certified key of its task signed it, {@code
+     *     weaker protection} when Porelo says its task runs with less, and {@code resolved} when
+     *     its thread is.
      */
     static String who(Note note) {
         final String author = note.origin().author();
         final String who = author == null ? "unnamed writer" : author;
         final String signed = note.origin().unsigned() ? who + " · unsigned" : who;
-        return "resolved".equals(note.thread().state()) ? signed + " · resolved" : signed;
+        final String marked = note.origin().weaker() ? signed + " · weaker protection" : signed;
+        return "resolved".equals(note.thread().state()) ? marked + " · resolved" : marked;
     }
 
     /**
