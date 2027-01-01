@@ -36,6 +36,7 @@ import org.fuin.porelo.contracts.daemon.gate.Operation;
 import org.fuin.porelo.contracts.http.standin.HttpStandIn;
 import org.fuin.porelo.intellij.DaemonDocuments;
 import org.fuin.porelo.intellij.gate.PendingPush;
+import org.fuin.porelo.intellij.gate.Protection;
 import org.fuin.porelo.intellij.gate.Waiting;
 import org.fuin.porelo.intellij.machine.Machine;
 import org.fuin.porelo.intellij.machine.Machines;
@@ -146,7 +147,15 @@ class DecisionDialogsTest {
                         "p",
                         "r",
                         "/m",
-                        new PendingPush("app", SHOWN, "Fix the login", "w", "at", "f", null),
+                        new PendingPush(
+                                "app",
+                                SHOWN,
+                                "Fix the login",
+                                "w",
+                                "at",
+                                "f",
+                                null,
+                                new Protection("standard", List.of(), false)),
                         0);
     }
 

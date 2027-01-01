@@ -3,7 +3,9 @@ package org.fuin.porelo.intellij.ide;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.nio.file.Path;
+import java.util.List;
 import org.fuin.porelo.intellij.gate.PendingPush;
+import org.fuin.porelo.intellij.gate.Protection;
 import org.fuin.porelo.intellij.gate.Waiting;
 import org.fuin.porelo.intellij.machine.Machine;
 import org.junit.jupiter.api.DisplayName;
@@ -29,7 +31,8 @@ class NoticesTest {
                                 "w",
                                 "at",
                                 "f",
-                                null),
+                                null,
+                                new Protection("standard", List.of(), false)),
                         1);
 
         assertThat(Notices.title(entry))
@@ -63,7 +66,7 @@ class NoticesTest {
     @Test
     @DisplayName("The notice of held items shows the task's and the machine's names as text")
     void theHeldNoticeShowsNamesAsText() {
-        assertThat(Notices.heldContent("<a href=\"file:///x\">t</a>", "m&n"))
+        assertThat(Notices.heldContent("<a href=\"file:///x\">t</a>", "m&n", null))
                 .isEqualTo("Task &lt;a href=&quot;file:///x&quot;&gt;t&lt;/a&gt; on m&amp;n");
     }
 

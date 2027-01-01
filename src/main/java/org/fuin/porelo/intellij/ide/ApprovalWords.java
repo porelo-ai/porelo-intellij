@@ -50,7 +50,8 @@ final class ApprovalWords {
      * Returns the Approve dialog's question. A dialog that renders its text as markup when it
      * starts with {@code <html>} would read it so, so it always starts with words of the plugin's
      * own, beside the dialog showing it as plain text; the daemon's words and the agent's subject
-     * are shown as they are.
+     * are shown as they are. Which protection the task lacked is said before the branch is asked
+     * for.
      *
      * @param why Why the branch before was not taken, or empty.
      * @param entry The push.
@@ -69,6 +70,8 @@ final class ApprovalWords {
                         + entry.repository()
                         + " on "
                         + entry.machine().name();
+        final @Nullable String words = entry.push().protection().words();
+        final String lacking = words == null ? "" : "\n\n" + words;
         if (target != null && target.kind() == WorkTarget.Kind.CHECKOUT) {
             return (why.isEmpty() ? "" : "Not brought in: " + why + "\n\n")
                     + "Bring "
@@ -78,13 +81,18 @@ final class ApprovalWords {
                     + (field ? "" : " as " + target.branch())
                     + "?\nNothing is pushed"
                     + onward(target)
+                    + lacking
                     + (field ? "\n\nThe branch there:" : "");
         }
         return (why.isEmpty() ? "" : "Not forwarded: " + why + "\n\n")
                 + "Forward "
                 + what
                 + to(target)
-                + (field ? "\nonto the branch:" : "?");
+                + (field
+                        ? lacking.isEmpty()
+                                ? "\nonto the branch:"
+                                : lacking + "\n\nOnto the branch:"
+                        : "?" + lacking);
     }
 
     // Where work that is not brought into a checkout goes.

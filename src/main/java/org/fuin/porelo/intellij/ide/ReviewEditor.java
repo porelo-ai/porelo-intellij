@@ -259,29 +259,8 @@ final class ReviewEditor extends UserDataHolderBase implements FileEditor {
                 ActionManager.getInstance().createActionToolbar("PoreloReview", actions, true);
         bar.setTargetComponent(component);
         this.bar = bar;
-        final String asked = read.review().asked();
         final JBLabel what =
-                new JBLabel(
-                        "<html><b>"
-                                + Notices.escaped(entry.push().subject())
-                                + "</b> &nbsp; "
-                                + Notices.escaped(entry.push().name())
-                                + " "
-                                + Notices.escaped(shortId(entry.push().commit()))
-                                + " against "
-                                + Notices.escaped(against(read.changes()))
-                                + " &nbsp;·&nbsp; "
-                                + Notices.escaped(entry.project() + " / " + entry.repository())
-                                + " on "
-                                + Notices.escaped(entry.machine().name())
-                                + ", waiting "
-                                + Notices.escaped(entry.push().waiting())
-                                + (asked == null
-                                        ? "<br>Its task is gone from the machine."
-                                        : asked.isEmpty()
-                                                ? ""
-                                                : "<br>Asked: " + Notices.escaped(asked))
-                                + "</html>");
+                new JBLabel(about(entry, against(read.changes()), read.review().asked()));
         UiNames.REVIEW_HEADER.on(what);
         what.setBorder(JBUI.Borders.empty(4, 8));
         final JPanel header = new JPanel(new BorderLayout());
@@ -293,6 +272,37 @@ final class ReviewEditor extends UserDataHolderBase implements FileEditor {
         }
         header.setBorder(JBUI.Borders.customLineBottom(JBUI.CurrentTheme.ToolWindow.borderColor()));
         return header;
+    }
+
+    /**
+     * Returns what the header says of the push, in IntelliJ's markup, every outside part of it as
+     * text.
+     *
+     * @param entry The push.
+     * @param against What it is compared with.
+     * @param asked What its task was asked; {@code null} when the task is gone.
+     * @return The markup.
+     */
+    static String about(Waiting.Entry entry, String against, @Nullable String asked) {
+        return "<html><b>"
+                + Notices.escaped(entry.push().subject())
+                + "</b> &nbsp; "
+                + Notices.escaped(entry.push().name())
+                + " "
+                + Notices.escaped(shortId(entry.push().commit()))
+                + " against "
+                + Notices.escaped(against)
+                + " &nbsp;·&nbsp; "
+                + Notices.escaped(entry.project() + " / " + entry.repository())
+                + " on "
+                + Notices.escaped(entry.machine().name())
+                + ", waiting "
+                + Notices.escaped(entry.push().waiting())
+                + ProtectionMark.line(entry.push().protection())
+                + (asked == null
+                        ? "<br>Its task is gone from the machine."
+                        : asked.isEmpty() ? "" : "<br>Asked: " + Notices.escaped(asked))
+                + "</html>";
     }
 
     /**

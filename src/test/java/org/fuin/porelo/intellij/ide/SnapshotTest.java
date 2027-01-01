@@ -6,6 +6,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
 import org.fuin.porelo.intellij.gate.PendingPush;
+import org.fuin.porelo.intellij.gate.Protection;
 import org.fuin.porelo.intellij.gate.Waiting;
 import org.fuin.porelo.intellij.machine.Machine;
 import org.fuin.porelo.intellij.machine.Machines;
@@ -47,7 +48,15 @@ class SnapshotTest {
                         "p",
                         "r",
                         "/m",
-                        new PendingPush("push", "c", "s", "w", "at", "f", null),
+                        new PendingPush(
+                                "push",
+                                "c",
+                                "s",
+                                "w",
+                                "at",
+                                "f",
+                                null,
+                                new Protection("standard", List.of(), false)),
                         0);
         final Snapshot read =
                 Snapshot.NONE

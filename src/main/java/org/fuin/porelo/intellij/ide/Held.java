@@ -7,6 +7,8 @@ import java.util.Map;
 import java.util.TreeMap;
 import org.fuin.porelo.intellij.gate.HeldItem;
 import org.fuin.porelo.intellij.gate.HeldList;
+import org.fuin.porelo.intellij.gate.HeldState;
+import org.fuin.porelo.intellij.gate.Protection;
 import org.fuin.porelo.intellij.gate.Waiting;
 
 /**
@@ -19,15 +21,17 @@ import org.fuin.porelo.intellij.gate.Waiting;
  *     the reason holds the failure's words alone.
  * @param unknown The tasks whose count of held items is unknown, by machine name.
  * @param journals The tasks whose held items could not be read, by machine name.
+ * @param protections Which protection each task a machine lists lacks, by machine name.
  */
 public record Held(
         Map<String, List<HeldItem>> items,
         Map<String, Waiting.Silent> unreadable,
         Map<String, List<String>> unknown,
-        Map<String, List<String>> journals) {
+        Map<String, List<String>> journals,
+        Map<String, Map<String, Protection>> protections) {
 
     /** Nothing read yet. */
-    public static final Held NONE = new Held(Map.of(), Map.of(), Map.of(), Map.of());
+    public static final Held NONE = new Held(Map.of(), Map.of(), Map.of(), Map.of(), Map.of());
 
     /** What an unsigned item is, said alike wherever the plugin shows one. */
     static final String UNSIGNED_FACT = "Unsigned. No certified key of the task signed this item";
@@ -42,6 +46,7 @@ public record Held(
      * @param unreadable Why a machine could not be read.
      * @param unknown The tasks whose count is unknown.
      * @param journals The tasks whose items could not be read.
+     * @param protections Which protection each task lacks.
      */
     public Held {
         final Map<String, List<HeldItem>> copied = new TreeMap<>();
@@ -57,6 +62,32 @@ public record Held(
                 });
         unknown = byMachine(unknown);
         journals = byMachine(journals);
+        protections = Map.copyOf(protections);
+    }
+
+    /**
+     * Returns which protection a task lacks: as an item it holds recorded it where that one counts
+     * as weaker, so the task's row never says less than its items' facts, else as its machine lists
+     * the task now.
+     *
+     * @param machine The machine's name.
+     * @param task The task's name.
+     * @return It, or {@code null} where neither says anything, as for a task that is gone and holds
+     *     only what came from the forge.
+     */
+    @org.jspecify.annotations.Nullable
+    Protection protection(String machine, String task) {
+        @org.jspecify.annotations.Nullable
+        Protection said = protections.getOrDefault(machine, Map.of()).get(task);
+        for (final HeldItem item : items.getOrDefault(machine, List.of())) {
+            final Protection recorded = item.protection();
+            if (recorded != null
+                    && item.task().equals(task)
+                    && (said == null || recorded.weaker())) {
+                said = recorded;
+            }
+        }
+        return said;
     }
 
     // A machine without such tasks is left out, so "none" has one form.
@@ -93,22 +124,24 @@ public record Held(
     }
 
     /**
-     * Returns this with the tasks of one machine whose count is unknown, as its daemon answered
-     * last.
+     * Returns this with the tasks of one machine whose count is unknown and the protection each
+     * task lacks, as its daemon answered last.
      *
      * @param machine The machine's name.
-     * @param counts Each task's count, {@code null} where it is unknown.
+     * @param answered What its stream of tasks said.
      * @return The new state.
      */
-    Held counted(String machine, Map<String, @org.jspecify.annotations.Nullable Integer> counts) {
+    Held counted(String machine, HeldState answered) {
+        final Map<String, Map<String, Protection>> tasks = new LinkedHashMap<>(protections);
+        tasks.put(machine, answered.protections());
         final Map<String, List<String>> now = new LinkedHashMap<>(unknown);
         now.put(
                 machine,
-                counts.entrySet().stream()
+                answered.counts().entrySet().stream()
                         .filter(entry -> entry.getValue() == null)
                         .map(Map.Entry::getKey)
                         .toList());
-        return new Held(items, unreadable, now, journals);
+        return new Held(items, unreadable, now, journals, tasks);
     }
 
     /**
@@ -125,7 +158,7 @@ public record Held(
         now.put(machine, read.items());
         why.remove(machine);
         tasks.put(machine, read.unreadable());
-        return new Held(now, why, unknown, tasks);
+        return new Held(now, why, unknown, tasks, protections);
     }
 
     /**
@@ -149,7 +182,7 @@ public record Held(
                                                         ? changed
                                                         : one)
                                 .toList());
-        return new Held(now, unreadable, unknown, journals);
+        return new Held(now, unreadable, unknown, journals, protections);
     }
 
     /**
@@ -185,7 +218,7 @@ public record Held(
     Held silent(Waiting.Silent machine) {
         final Map<String, Waiting.Silent> why = new LinkedHashMap<>(unreadable);
         why.put(machine.machine(), machine);
-        return new Held(items, why, unknown, journals);
+        return new Held(items, why, unknown, journals, protections);
     }
 
     /**
@@ -199,11 +232,13 @@ public record Held(
         final Map<String, Waiting.Silent> why = new LinkedHashMap<>(unreadable);
         final Map<String, List<String>> tasks = new LinkedHashMap<>(unknown);
         final Map<String, List<String>> unread = new LinkedHashMap<>(journals);
+        final Map<String, Map<String, Protection>> lacking = new LinkedHashMap<>(protections);
         now.remove(machine);
+        lacking.remove(machine);
         why.remove(machine);
         tasks.remove(machine);
         unread.remove(machine);
-        return new Held(now, why, tasks, unread);
+        return new Held(now, why, tasks, unread, lacking);
     }
 
     /**
@@ -290,6 +325,11 @@ public record Held(
         final String mark = item.mark();
         if (mark != null) {
             lines.add(marked(mark));
+        }
+        final @org.jspecify.annotations.Nullable String lacking =
+                ProtectionMark.text(item.protection());
+        if (lacking != null) {
+            lines.add(lacking);
         }
         lines.add("Destination: " + item.destination());
         lines.add(where(item));

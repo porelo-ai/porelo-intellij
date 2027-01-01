@@ -108,11 +108,11 @@ final class HeldWatch {
                         final Map<String, Integer> before =
                                 heldCounts.getOrDefault(machine.name(), Map.of());
                         heldCounts.put(machine.name(), Held.known(before, counts));
-                        updateHeld(machine, now -> now.counted(machine.name(), counts));
+                        updateHeld(machine, now -> now.counted(machine.name(), state));
                         if (!state.equals(answered.getAndSet(state))) {
                             readHeld(machine);
                         }
-                        announceHeld(machine.name(), Held.rose(before, counts));
+                        announceHeld(state, machine.name(), Held.rose(before, counts));
                     });
         }
 
@@ -203,7 +203,7 @@ final class HeldWatch {
         }
     }
 
-    private static void announceHeld(String machine, Map<String, Integer> rose) {
+    private static void announceHeld(HeldState state, String machine, Map<String, Integer> rose) {
         rose.forEach(
                 (task, count) -> {
                     try {
@@ -212,7 +212,8 @@ final class HeldWatch {
                                         count == 1
                                                 ? "One item held for your decision"
                                                 : count + " items held for your decision",
-                                        Notices.heldContent(task, machine));
+                                        Notices.heldContent(
+                                                task, machine, state.protections().get(task)));
                         notification.addAction(
                                 NotificationAction.create(
                                         "Show",

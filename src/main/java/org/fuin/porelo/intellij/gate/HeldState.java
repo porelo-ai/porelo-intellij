@@ -14,18 +14,24 @@ import org.jspecify.annotations.Nullable;
  *     read them.
  * @param revisions The daemon's mark of what each task's list holds, by its name, compared for
  *     equality alone; without a task whose daemon names none.
+ * @param protections Which protection each task lacks, by its name.
  */
-public record HeldState(Map<String, @Nullable Integer> counts, Map<String, String> revisions) {
+public record HeldState(
+        Map<String, @Nullable Integer> counts,
+        Map<String, String> revisions,
+        Map<String, Protection> protections) {
 
     /**
      * Copies the maps.
      *
      * @param counts Each task's count.
      * @param revisions Each task's revision.
+     * @param protections Which protection each task lacks.
      */
     public HeldState {
         // Map.copyOf refuses the null of an unknown count.
         counts = Collections.unmodifiableMap(new LinkedHashMap<>(counts));
         revisions = Map.copyOf(revisions);
+        protections = Map.copyOf(protections);
     }
 }

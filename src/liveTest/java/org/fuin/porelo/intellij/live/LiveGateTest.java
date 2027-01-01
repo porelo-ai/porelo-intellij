@@ -70,6 +70,9 @@ class LiveGateTest {
                                                     "no push of " + task + " in " + waiting));
             assertThat(entry.push().commit()).as("the commit that waits").isEqualTo(commit);
             assertThat(entry.farReaching()).as("far-reaching files").isPositive();
+            assertThat(entry.push().protection().runtime())
+                    .as("the runtime the daemon recorded when the push arrived")
+                    .isNotNull();
 
             try (Gate gate = LiveGates.opened(tunnel.socket())) {
                 final String limits = System.getenv("PORELO_LIVE_LIMITS");

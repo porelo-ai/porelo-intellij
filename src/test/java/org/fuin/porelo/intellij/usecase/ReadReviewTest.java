@@ -17,6 +17,7 @@ import org.fuin.porelo.intellij.gate.FailureLog;
 import org.fuin.porelo.intellij.gate.Gate;
 import org.fuin.porelo.intellij.gate.GateException;
 import org.fuin.porelo.intellij.gate.PendingPush;
+import org.fuin.porelo.intellij.gate.Protection;
 import org.fuin.porelo.intellij.gate.Review;
 import org.fuin.porelo.intellij.gate.UnansweredException;
 import org.fuin.porelo.intellij.gate.Waiting;
@@ -638,7 +639,15 @@ class ReadReviewTest {
                 "p",
                 "r",
                 "/m",
-                new PendingPush("app", COMMIT, "s", "w", "at", "f", null),
+                new PendingPush(
+                        "app",
+                        COMMIT,
+                        "s",
+                        "w",
+                        "at",
+                        "f",
+                        null,
+                        new Protection("standard", List.of(), false)),
                 0);
     }
 

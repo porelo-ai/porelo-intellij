@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Map;
 import org.fuin.porelo.intellij.gate.HeldItem;
 import org.fuin.porelo.intellij.gate.HeldList;
+import org.fuin.porelo.intellij.gate.HeldState;
+import org.fuin.porelo.intellij.gate.Protection;
 import org.fuin.porelo.intellij.gate.Waiting;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
@@ -60,10 +62,10 @@ class HeldTest {
         counts.put("a", null);
         counts.put("b", 0);
 
-        final Held held = Held.NONE.counted("m", counts);
+        final Held held = Held.NONE.counted("m", new HeldState(counts, Map.of(), Map.of()));
 
         assertThat(held.unknown()).as("the unknown counts").isEqualTo(Map.of("m", List.of("a")));
-        assertThat(held.counted("m", Map.of("a", 1)).unknown())
+        assertThat(held.counted("m", new HeldState(Map.of("a", 1), Map.of(), Map.of())).unknown())
                 .as("once a's count is known again")
                 .isEmpty();
         assertThat(held.without("m")).as("the machine taken out").isEqualTo(Held.NONE);
@@ -79,7 +81,7 @@ class HeldTest {
 
         final Held held =
                 Held.NONE
-                        .counted("m", counts)
+                        .counted("m", new HeldState(counts, Map.of(), Map.of()))
                         .with("m", new HeldList(List.of(), List.of("a", "b")));
 
         assertThat(held.cannotRead())
@@ -215,7 +217,8 @@ class HeldTest {
                         1,
                         null,
                         false,
-                        null);
+                        null,
+                        new Protection("standard", List.of(), false));
         final HeldItem reply =
                 new HeldItem(
                         "7",
@@ -235,7 +238,8 @@ class HeldTest {
                         1,
                         null,
                         false,
-                        null);
+                        null,
+                        new Protection("standard", List.of(), false));
 
         assertThat(Held.where(oneLine))
                 .as("a comment on one line")
@@ -283,7 +287,8 @@ class HeldTest {
                         resolve.run(),
                         null,
                         false,
-                        null);
+                        null,
+                        resolve.protection());
 
         assertThat(incoming.decisions()).as("what it offers").isEmpty();
         assertThat(Held.withheld(incoming))
@@ -370,7 +375,8 @@ class HeldTest {
                 1,
                 null,
                 false,
-                null);
+                null,
+                new Protection("standard", List.of(), false));
     }
 
     private static HeldItem marked(String mark) {
@@ -393,7 +399,8 @@ class HeldTest {
                 item.run(),
                 mark,
                 false,
-                null);
+                null,
+                item.protection());
     }
 
     private static HeldItem item(String id, String task, HeldItem.Direction direction) {
@@ -415,6 +422,7 @@ class HeldTest {
                 3,
                 null,
                 false,
+                null,
                 null);
     }
 
@@ -451,6 +459,7 @@ class HeldTest {
                 item.run(),
                 item.mark(),
                 true,
-                null);
+                null,
+                item.protection());
     }
 }

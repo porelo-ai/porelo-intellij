@@ -11,6 +11,21 @@ What you do with it is in [Using the plugin](using.md).
 - **In every window:** the list is there in every project's window, whatever project is open. With no project
   open, only the notice comes, and a review opens once a project is.
 
+## Work of a task with weaker protection
+
+- **The daemon alone says whether a task counts as weaker**, which runtime it ran under and which protections it
+  lacked; the plugin holds no rule of its own. A push and an item that goes out carry it as it stood when they arrived,
+  so it is still shown once the task is gone.
+- **The full words** name the runtime and say one sentence for each missing protection. They stand in the notices, the
+  review's header, the *Approve* dialog before it asks for a branch, and a held item's details. A row has the short mark
+  *⚠ weaker protection* and the full words in its tooltip; a task's note says *weaker protection* on its writer line.
+- **What the daemon leaves out counts against the task:** without a runtime, no protection is called certain. A
+  runtime or protection the plugin does not know is shown by the daemon's word, on one line and cut after 64
+  characters.
+- **The row of a task that holds items** says what one of its items recorded as weaker, otherwise what the daemon's
+  list of tasks says now, so it never says less than its items.
+- **An item that came from the forge** was written by no task and has no mark of its own.
+
 ## Reading a push
 
 - **The base of the diff** is where the push and the commit the daemon read it against last met, so the later work of
@@ -103,6 +118,7 @@ count or the daemon's revision of a task's list changes. Holds the daemon cannot
 | Replacement | any replacement a comment proposes for those lines, exactly |
 | Origin | the commit it was held for, its place, its run and when it was held |
 | Writer | for an item that came in, the forge account that wrote it |
+| Protection | for an item that goes out, what its task lacked, when it counts as weaker |
 
 - **A resolve** has no text: its row and its details say *Resolve thread* and the thread's id.
 - **Incomplete items:** a comment, reply or resolve without all of the above is refused rather than shown in part.

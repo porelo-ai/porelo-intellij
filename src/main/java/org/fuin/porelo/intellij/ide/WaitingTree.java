@@ -236,6 +236,8 @@ final class WaitingTree extends SimpleToolWindowPanel {
                 boolean leaf,
                 int row,
                 boolean hasFocus) {
+            // One renderer draws every row, and a row without a tooltip kept the last one's.
+            setToolTipText(null);
             if (!(value instanceof DefaultMutableTreeNode node)) {
                 return;
             }
@@ -256,6 +258,14 @@ final class WaitingTree extends SimpleToolWindowPanel {
                 final Waiting.Entry entry = push.entry();
                 setIcon(AllIcons.Vcs.Branch);
                 append(entry.push().name(), SimpleTextAttributes.REGULAR_ATTRIBUTES);
+                final List<String> tooltip = new ArrayList<>();
+                final String lacking = entry.push().protection().words();
+                // After the name, which a row is found by, and before what a narrow tree cuts off.
+                if (lacking != null) {
+                    append("  ");
+                    append(ProtectionMark.IN_A_ROW, ProtectionMark.ATTRIBUTES);
+                    tooltip.add(lacking);
+                }
                 append("  " + entry.push().subject(), SimpleTextAttributes.REGULAR_ATTRIBUTES);
                 append("  " + entry.push().waiting(), SimpleTextAttributes.GRAYED_ATTRIBUTES);
                 if (push.stale() != null) {
@@ -263,12 +273,11 @@ final class WaitingTree extends SimpleToolWindowPanel {
                 }
                 if (entry.farReaching() > 0) {
                     append("  ⚠ " + entry.farReaching(), SimpleTextAttributes.ERROR_ATTRIBUTES);
-                    setToolTipText(
+                    tooltip.add(
                             entry.farReaching()
                                     + " far-reaching file(s): build, CI, hooks or IDE settings");
-                } else {
-                    setToolTipText(null);
                 }
+                setToolTipText(Notices.tooltip(tooltip));
             }
         }
     }

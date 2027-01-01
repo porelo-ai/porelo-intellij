@@ -338,7 +338,15 @@ class WaitingTest {
                 "porelo",
                 "core",
                 "/m",
-                new PendingPush(name, commit, "s", "w", "at", "f", null),
+                new PendingPush(
+                        name,
+                        commit,
+                        "s",
+                        "w",
+                        "at",
+                        "f",
+                        null,
+                        new Protection("standard", List.of(), false)),
                 0);
     }
 
@@ -437,14 +445,30 @@ class WaitingTest {
                                 "other",
                                 "core",
                                 "/m",
-                                new PendingPush("p", elsewhere, "s", "w", "at", "f", null),
+                                new PendingPush(
+                                        "p",
+                                        elsewhere,
+                                        "s",
+                                        "w",
+                                        "at",
+                                        "f",
+                                        null,
+                                        new Protection("standard", List.of(), false)),
                                 0),
                         new Waiting.Entry(
                                 machine,
                                 "porelo",
                                 "other",
                                 "/m",
-                                new PendingPush("p", elsewhere, "s", "w", "at", "f", null),
+                                new PendingPush(
+                                        "p",
+                                        elsewhere,
+                                        "s",
+                                        "w",
+                                        "at",
+                                        "f",
+                                        null,
+                                        new Protection("standard", List.of(), false)),
                                 0),
                         entry(machine, "another", elsewhere));
 
@@ -626,7 +650,15 @@ class WaitingTest {
                 "porelo",
                 "core",
                 "/m",
-                new PendingPush(name, COMMIT, "s", "w", at, "f", null),
+                new PendingPush(
+                        name,
+                        COMMIT,
+                        "s",
+                        "w",
+                        at,
+                        "f",
+                        null,
+                        new Protection("standard", List.of(), false)),
                 0);
     }
 
@@ -675,7 +707,15 @@ class WaitingTest {
                 project,
                 repository,
                 "/m",
-                new PendingPush(name, COMMIT, "s", "w", "at", "f", null),
+                new PendingPush(
+                        name,
+                        COMMIT,
+                        "s",
+                        "w",
+                        "at",
+                        "f",
+                        null,
+                        new Protection("standard", List.of(), false)),
                 0);
     }
 
@@ -694,7 +734,8 @@ class WaitingTest {
                         "git fetch ssh://i@test-vm"
                                 + mirror
                                 + " refs/porelo/incoming/app:refs/remotes/porelo/app",
-                        null);
+                        null,
+                        new Protection("standard", List.of(), false));
         final Machine tunnelled =
                 Machine.overSsh("t", "i@192.0.2.10", "/run/user/1/s.sock", dir.resolve("t.conf"));
         final Machine plain = new Machine("p", dir.resolve("p.sock"));
@@ -725,7 +766,14 @@ class WaitingTest {
                 .isEqualTo("//wsl.localhost/Ubuntu-26.04" + mirror);
         final PendingPush odd =
                 new PendingPush(
-                        "app", COMMIT, "s", "w", "at", "git fetch --upload-pack=x " + mirror, null);
+                        "app",
+                        COMMIT,
+                        "s",
+                        "w",
+                        "at",
+                        "git fetch --upload-pack=x " + mirror,
+                        null,
+                        new Protection("standard", List.of(), false));
         assertThatThrownBy(
                         () ->
                                 new Waiting.Entry(plain, "default", "app", mirror, odd, 0)
@@ -788,7 +836,16 @@ class WaitingTest {
                         "/run/user/1001/porelo/porelod.sock",
                         dir.resolve("b.conf"));
         final Machine wsl = Machine.wsl("Ubuntu on Windows", "Ubuntu");
-        final PendingPush push = new PendingPush("app", COMMIT, "s", "w", "at", "f", null);
+        final PendingPush push =
+                new PendingPush(
+                        "app",
+                        COMMIT,
+                        "s",
+                        "w",
+                        "at",
+                        "f",
+                        null,
+                        new Protection("standard", List.of(), false));
 
         for (final String mirror : List.of("@evil.example/x", ":2222/x", "", "/a/../b")) {
             assertThatThrownBy(
@@ -863,7 +920,15 @@ class WaitingTest {
                 "p",
                 "r",
                 "/m/r.git",
-                new PendingPush("app", COMMIT, "s", "w", "at", "f", target),
+                new PendingPush(
+                        "app",
+                        COMMIT,
+                        "s",
+                        "w",
+                        "at",
+                        "f",
+                        target,
+                        new Protection("standard", List.of(), false)),
                 0);
     }
 }

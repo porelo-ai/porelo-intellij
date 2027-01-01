@@ -15,6 +15,7 @@ import org.jspecify.annotations.Nullable;
  * @param fetch The {@code git fetch} that brings it into a clone, over the person's ssh, naming the
  *     ref it waits under.
  * @param target Where it goes once approved; {@code null} where the daemon names none.
+ * @param protection Which protection its task lacked when it arrived.
  */
 public record PendingPush(
         String name,
@@ -23,4 +24,5 @@ public record PendingPush(
         String waiting,
         String at,
         String fetch,
-        @Nullable WorkTarget target) {}
+        @Nullable WorkTarget target,
+        Protection protection) {}

@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import org.fuin.porelo.intellij.cache.ReviewCache;
 import org.fuin.porelo.intellij.gate.PendingPush;
+import org.fuin.porelo.intellij.gate.Protection;
 import org.fuin.porelo.intellij.gate.Waiting;
 import org.fuin.porelo.intellij.machine.Machine;
 
@@ -114,7 +115,8 @@ final class Mirror {
                         "w",
                         "at",
                         "git fetch ssh://a@m" + mirror + " " + ref + ":refs/remotes/porelo/" + name,
-                        null),
+                        null,
+                        new Protection("standard", List.of(), false)),
                 0);
     }
 

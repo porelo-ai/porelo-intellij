@@ -1042,6 +1042,45 @@ class GateTest {
                 .isEqualTo("b-100000000000000000000");
     }
 
+    @Test
+    @DisplayName(
+            "A waiting push carries the protection its task lacked, and counts as weaker where the daemon says nothing")
+    void aPushCarriesItsTasksProtection() {
+        final Map<String, Object> said = new java.util.HashMap<>(push("a", "2026-11-25T11:30:00Z"));
+        said.putAll(
+                Map.of(
+                        "runtime",
+                        "microsandbox",
+                        "lacks",
+                        List.of("credentials_outside"),
+                        "weaker",
+                        true));
+        daemon.on(
+                Operation.PENDING,
+                (received, answering) ->
+                        answering.document(
+                                DaemonDocuments.pending(
+                                        Map.of(
+                                                "mirror",
+                                                "/m",
+                                                "mode",
+                                                "gatekeeping",
+                                                "seededFrom",
+                                                "",
+                                                "pending",
+                                                List.of(
+                                                        said,
+                                                        push("b", "2026-11-25T11:20:00Z"))))));
+
+        try (Gate gate = new Gate(daemon.socket())) {
+            assertThat(gate.pending("p", "r").pushes())
+                    .extracting(PendingPush::protection)
+                    .containsExactly(
+                            new Protection("microsandbox", List.of("credentials_outside"), true),
+                            Protection.UNKNOWN);
+        }
+    }
+
     private static Map<String, Object> push(String name, String at) {
         return Map.of(
                 "name",

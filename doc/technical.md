@@ -79,7 +79,8 @@ are a contract with porelo-journeys: either side changes them only after both ag
 - **A tab is chosen by an action**, `Porelo.ShowWaiting` or `Porelo.ShowHeld`, which opens the tool window at the
   tab that holds that panel, never by the tab's title. Only the selected tab's controls are in the Swing tree.
 - **A tree's rows are data, not controls**: a test finds a push or a held item by the texts it made itself (a push's
-  name, an item's text) among the tree's texts.
+  name, an item's text) among the tree's texts. A push's row starts with its name, and the
+  mark of weaker protection follows it.
 - **The decision buttons of a held item** exist only while the item is chosen, and only the decisions its direction
   offers: release and refuse for an outgoing item, pass and dismiss for an incoming one. An item that may stand at
   the forge already offers refuse alone.

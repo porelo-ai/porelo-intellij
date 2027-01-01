@@ -39,6 +39,7 @@ import javax.swing.tree.TreeNode;
 import javax.swing.tree.TreePath;
 import javax.swing.tree.TreeSelectionModel;
 import org.fuin.porelo.intellij.gate.HeldItem;
+import org.fuin.porelo.intellij.gate.Protection;
 import org.fuin.porelo.intellij.ui.NamedButtons;
 import org.fuin.porelo.intellij.ui.UiNames;
 import org.jspecify.annotations.Nullable;
@@ -109,8 +110,9 @@ final class HeldPanel extends SimpleToolWindowPanel {
      *
      * @param task The task's name.
      * @param count How many items it holds.
+     * @param protection Which protection it lacks, or {@code null} where nothing is said of it.
      */
-    private record TaskNode(String task, int count) {}
+    private record TaskNode(String task, int count, @Nullable Protection protection) {}
 
     /**
      * One machine as the tree holds it.
@@ -294,7 +296,10 @@ final class HeldPanel extends SimpleToolWindowPanel {
                     Held.byTask(machine.getValue()).entrySet()) {
                 final DefaultMutableTreeNode taskNode =
                         new DefaultMutableTreeNode(
-                                new TaskNode(task.getKey(), task.getValue().size()));
+                                new TaskNode(
+                                        task.getKey(),
+                                        task.getValue().size(),
+                                        held.protection(machine.getKey(), task.getKey())));
                 for (final HeldItem item : task.getValue()) {
                     final Chosen one = new Chosen(machine.getKey(), item);
                     final DefaultMutableTreeNode itemNode = new DefaultMutableTreeNode(one);
@@ -572,6 +577,8 @@ final class HeldPanel extends SimpleToolWindowPanel {
                 boolean leaf,
                 int row,
                 boolean hasFocus) {
+            // One renderer draws every row, and a row without a tooltip kept the last one's.
+            setToolTipText(null);
             if (!(value instanceof DefaultMutableTreeNode node)) {
                 return;
             }
@@ -582,6 +589,13 @@ final class HeldPanel extends SimpleToolWindowPanel {
             } else if (node.getUserObject() instanceof TaskNode task) {
                 setIcon(AllIcons.Nodes.Module);
                 append(task.task(), SimpleTextAttributes.REGULAR_BOLD_ATTRIBUTES);
+                final Protection protection = task.protection();
+                final String lacking = protection == null ? null : protection.words();
+                if (lacking != null) {
+                    append("  ");
+                    append(ProtectionMark.IN_A_ROW, ProtectionMark.ATTRIBUTES);
+                    setToolTipText(Notices.tooltip(List.of(lacking)));
+                }
                 append("  " + task.count(), SimpleTextAttributes.GRAYED_ATTRIBUTES);
             } else if (node.getUserObject() instanceof Chosen one) {
                 final HeldItem item = one.item();

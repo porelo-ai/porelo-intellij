@@ -8,6 +8,7 @@ import java.util.List;
 import javax.swing.plaf.basic.BasicHTML;
 import org.fuin.porelo.intellij.gate.Approved;
 import org.fuin.porelo.intellij.gate.PendingPush;
+import org.fuin.porelo.intellij.gate.Protection;
 import org.fuin.porelo.intellij.gate.Rejected;
 import org.fuin.porelo.intellij.gate.Waiting;
 import org.fuin.porelo.intellij.machine.Machine;
@@ -247,7 +248,8 @@ class DecisionsTest {
                                 "w",
                                 "at",
                                 "f",
-                                null),
+                                null,
+                                new Protection("standard", List.of(), false)),
                         0);
         final String taken = "<html><a href=\"file:///x\">here</a>\n\n";
 

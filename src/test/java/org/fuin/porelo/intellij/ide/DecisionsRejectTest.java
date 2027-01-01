@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.intellij.notification.NotificationType;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.fuin.porelo.contracts.daemon.gate.Operation;
@@ -12,6 +13,7 @@ import org.fuin.porelo.contracts.http.standin.HttpStandIn;
 import org.fuin.porelo.intellij.gate.FailureLog;
 import org.fuin.porelo.intellij.gate.Gate;
 import org.fuin.porelo.intellij.gate.PendingPush;
+import org.fuin.porelo.intellij.gate.Protection;
 import org.fuin.porelo.intellij.gate.Waiting;
 import org.fuin.porelo.intellij.machine.Machine;
 import org.fuin.porelo.intellij.usecase.Decide;
@@ -94,7 +96,15 @@ class DecisionsRejectTest {
                 "p",
                 "r",
                 "/m",
-                new PendingPush("app", COMMIT, "s", "w", "at", "f", null),
+                new PendingPush(
+                        "app",
+                        COMMIT,
+                        "s",
+                        "w",
+                        "at",
+                        "f",
+                        null,
+                        new Protection("standard", List.of(), false)),
                 0);
     }
 }

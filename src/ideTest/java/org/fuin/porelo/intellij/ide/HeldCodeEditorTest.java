@@ -31,6 +31,7 @@ import javax.swing.JComponent;
 import javax.swing.tree.TreePath;
 import org.fuin.porelo.intellij.gate.HeldFile;
 import org.fuin.porelo.intellij.gate.HeldItem;
+import org.fuin.porelo.intellij.gate.Protection;
 import org.fuin.porelo.intellij.review.Marks;
 import org.fuin.porelo.intellij.ui.UiNames;
 import org.jspecify.annotations.Nullable;
@@ -78,6 +79,7 @@ class HeldCodeEditorTest {
                         tab.show(
                                 new Held(
                                         Map.of("m", List.of(added, removed, reply)),
+                                        Map.of(),
                                         Map.of(),
                                         Map.of(),
                                         Map.of()));
@@ -137,7 +139,13 @@ class HeldCodeEditorTest {
                             List.of(
                                     item("1", "comment", at("new", 1)),
                                     item("2", "comment", at("new", 2)));
-                    tab.show(new Held(Map.of("m", same, "n", same), Map.of(), Map.of(), Map.of()));
+                    tab.show(
+                            new Held(
+                                    Map.of("m", same, "n", same),
+                                    Map.of(),
+                                    Map.of(),
+                                    Map.of(),
+                                    Map.of()));
                     final Tree tree =
                             Objects.requireNonNull(UIUtil.findComponentOfType(tab, Tree.class));
                     // Rows of each machine: itself, its task, its two items; the second's
@@ -183,6 +191,7 @@ class HeldCodeEditorTest {
                     tab.show(
                             new Held(
                                     Map.of("m", List.of(item("1", "comment", at("new", 1)))),
+                                    Map.of(),
                                     Map.of(),
                                     Map.of(),
                                     Map.of()));
@@ -298,6 +307,7 @@ class HeldCodeEditorTest {
                 1,
                 null,
                 false,
-                null);
+                null,
+                new Protection("standard", List.of(), false));
     }
 }

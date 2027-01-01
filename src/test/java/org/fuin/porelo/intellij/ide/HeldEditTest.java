@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.List;
 import java.util.Map;
 import org.fuin.porelo.intellij.gate.HeldItem;
+import org.fuin.porelo.intellij.gate.Protection;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -36,7 +37,8 @@ class HeldEditTest {
                 1,
                 null,
                 false,
-                null);
+                null,
+                new Protection("standard", List.of(), false));
     }
 
     private static HeldItem undelivered(HeldItem item, String outcome, @Nullable String reason) {
@@ -58,11 +60,12 @@ class HeldEditTest {
                 item.run(),
                 item.mark(),
                 item.edited(),
-                new HeldItem.Undelivered(outcome, reason));
+                new HeldItem.Undelivered(outcome, reason),
+                item.protection());
     }
 
     private static Held held(HeldItem... items) {
-        return new Held(Map.of("m", List.of(items)), Map.of(), Map.of(), Map.of());
+        return new Held(Map.of("m", List.of(items)), Map.of(), Map.of(), Map.of(), Map.of());
     }
 
     @Test
@@ -155,7 +158,14 @@ class HeldEditTest {
         assertThat(edit.after(Held.NONE.unreadable("m", "gone")))
                 .as("the machine does not answer")
                 .isEqualTo(new HeldEdit.GoesOn(null));
-        assertThat(edit.after(new Held(Map.of(), Map.of(), Map.of(), Map.of("m", List.of("a")))))
+        assertThat(
+                        edit.after(
+                                new Held(
+                                        Map.of(),
+                                        Map.of(),
+                                        Map.of(),
+                                        Map.of("m", List.of("a")),
+                                        Map.of())))
                 .as("the task's holds cannot be read")
                 .isEqualTo(new HeldEdit.GoesOn(null));
     }

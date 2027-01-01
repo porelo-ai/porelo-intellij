@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
+import org.fuin.porelo.intellij.gate.Protection;
 import org.fuin.porelo.intellij.review.CommentThread;
 import org.fuin.porelo.intellij.review.ReviewContext;
 import org.fuin.porelo.intellij.review.Threads;
@@ -72,7 +73,7 @@ final class ReviewThreads implements Threads {
         final String author = note.origin().author();
         final String who = author == null ? "unnamed writer" : author;
         final String signed = note.origin().unsigned() ? who + " · unsigned" : who;
-        final String marked = note.origin().weaker() ? signed + " · weaker protection" : signed;
+        final String marked = note.origin().weaker() ? signed + " · " + Protection.MARK : signed;
         return "resolved".equals(note.thread().state()) ? marked + " · resolved" : marked;
     }
 

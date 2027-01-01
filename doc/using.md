@@ -16,6 +16,10 @@ A new push also shows up as a notice within seconds. A machine that does not ans
 reason, and what it listed last stays, marked. One that gives no answer several times in a row is paused for a minute,
 then asked again by itself; *Read Again* asks it at once. The other machines are read meanwhile.
 
+A row marked *⚠ weaker protection* is work of a task that ran with less protection than Porelo's own. Point at the row
+to read what was missing. The notice, the review's header and the *Approve* dialog say the same words, and so do the row
+and the details of what such a task holds for you. Nothing is blocked: weigh it before you decide.
+
 ## Read a push
 
 You want to see what the agent changed.

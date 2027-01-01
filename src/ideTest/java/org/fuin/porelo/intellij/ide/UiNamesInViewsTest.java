@@ -50,6 +50,7 @@ import javax.swing.text.JTextComponent;
 import org.fuin.porelo.intellij.cache.Changes;
 import org.fuin.porelo.intellij.gate.HeldItem;
 import org.fuin.porelo.intellij.gate.PendingPush;
+import org.fuin.porelo.intellij.gate.Protection;
 import org.fuin.porelo.intellij.gate.Review;
 import org.fuin.porelo.intellij.gate.Waiting;
 import org.fuin.porelo.intellij.machine.Machine;
@@ -88,7 +89,8 @@ class UiNamesInViewsTest {
                             "w",
                             "at",
                             "f",
-                            null),
+                            null,
+                            new Protection("standard", List.of(), false)),
                     0);
 
     /**
@@ -143,6 +145,7 @@ class UiNamesInViewsTest {
                                             List.of(
                                                     item("1", HeldItem.Direction.OUTGOING),
                                                     item("2", HeldItem.Direction.INCOMING))),
+                                    Map.of(),
                                     Map.of(),
                                     Map.of(),
                                     Map.of()));
@@ -270,7 +273,8 @@ class UiNamesInViewsTest {
                 item.run(),
                 item.mark(),
                 item.edited(),
-                new HeldItem.Undelivered(outcome, reason));
+                new HeldItem.Undelivered(outcome, reason),
+                item.protection());
     }
 
     /** The panel without a daemon to read a comment's file from, and without its editor tab. */
@@ -284,7 +288,7 @@ class UiNamesInViewsTest {
     }
 
     private static Held held(HeldItem... items) {
-        return new Held(Map.of("m", List.of(items)), Map.of(), Map.of(), Map.of());
+        return new Held(Map.of("m", List.of(items)), Map.of(), Map.of(), Map.of(), Map.of());
     }
 
     @Test
@@ -688,7 +692,8 @@ class UiNamesInViewsTest {
                 1,
                 null,
                 false,
-                null);
+                null,
+                new Protection("standard", List.of(), false));
     }
 
     /** A push whose threads could not all be read, with one thread at no line. */

@@ -3,7 +3,9 @@ package org.fuin.porelo.intellij.ide;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.nio.file.Path;
+import java.util.List;
 import org.fuin.porelo.intellij.gate.PendingPush;
+import org.fuin.porelo.intellij.gate.Protection;
 import org.fuin.porelo.intellij.gate.Waiting;
 import org.fuin.porelo.intellij.gate.WorkTarget;
 import org.fuin.porelo.intellij.machine.Machine;
@@ -26,7 +28,15 @@ class ApprovalWordsTest {
                 "p",
                 "r",
                 "/m",
-                new PendingPush("app", "c0ffee", "Fix it", "w", "at", "f", target),
+                new PendingPush(
+                        "app",
+                        "c0ffee",
+                        "Fix it",
+                        "w",
+                        "at",
+                        "f",
+                        target,
+                        new Protection("standard", List.of(), false)),
                 0);
     }
 

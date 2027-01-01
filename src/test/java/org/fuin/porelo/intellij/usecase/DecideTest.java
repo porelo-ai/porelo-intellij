@@ -17,6 +17,7 @@ import org.fuin.porelo.intellij.gate.FailureLog;
 import org.fuin.porelo.intellij.gate.Gate;
 import org.fuin.porelo.intellij.gate.GateException;
 import org.fuin.porelo.intellij.gate.PendingPush;
+import org.fuin.porelo.intellij.gate.Protection;
 import org.fuin.porelo.intellij.gate.Rejected;
 import org.fuin.porelo.intellij.gate.Waiting;
 import org.fuin.porelo.intellij.machine.Machine;
@@ -308,7 +309,15 @@ class DecideTest {
                 "p",
                 "r",
                 "/m",
-                new PendingPush("app", COMMIT, "s", "w", "at", "f", null),
+                new PendingPush(
+                        "app",
+                        COMMIT,
+                        "s",
+                        "w",
+                        "at",
+                        "f",
+                        null,
+                        new Protection("standard", List.of(), false)),
                 0);
     }
 

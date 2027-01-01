@@ -141,7 +141,8 @@ final class GateReplies {
                             push.waiting(),
                             push.at(),
                             push.fetch(),
-                            target(push.target())));
+                            target(push.target()),
+                            Protection.of(push.runtime(), push.lacks(), push.weaker())));
         }
         pushes.sort((one, other) -> other.at().compareTo(one.at()));
         return new Pending(answer.mirror(), pushes);
@@ -437,14 +438,17 @@ final class GateReplies {
     private static HeldState heldOf(WatchAnswer answer) {
         final Map<String, @Nullable Integer> counts = new LinkedHashMap<>();
         final Map<String, String> revisions = new LinkedHashMap<>();
+        final Map<String, Protection> protections = new LinkedHashMap<>();
         for (final Task task : answer.tasks()) {
             counts.put(task.name(), optionalCount(task.held(), "held"));
             final @Nullable String revision = task.heldRevision();
             if (revision != null) {
                 revisions.put(task.name(), revision);
             }
+            protections.put(
+                    task.name(), Protection.of(task.runtime(), task.lacks(), task.weaker()));
         }
-        return new HeldState(counts, revisions);
+        return new HeldState(counts, revisions, protections);
     }
 
     HeldList heldItems(@Nullable String task) {
@@ -658,7 +662,16 @@ final class GateReplies {
                 count(item.run(), "run"),
                 mark(item.mark()),
                 Boolean.TRUE.equals(item.edited()),
-                undelivered(item.undelivered()));
+                undelivered(item.undelivered()),
+                protection(item, direction));
+    }
+
+    // What came from the forge no task wrote, so no task's protection is said of it.
+    private static @Nullable Protection protection(
+            org.fuin.porelo.contracts.daemon.gate.HeldItem item, HeldItem.Direction direction) {
+        return direction == HeldItem.Direction.INCOMING
+                ? null
+                : Protection.of(item.runtime(), item.lacks(), item.weaker());
     }
 
     // The daemon's own words, shown as plain text; a reason of blanks says nothing.

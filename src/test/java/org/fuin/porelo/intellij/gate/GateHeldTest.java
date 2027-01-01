@@ -104,6 +104,7 @@ class GateHeldTest {
                                     3,
                                     null,
                                     false,
+                                    null,
                                     null));
             assertThat(asked)
                     .as("what each page asked")
@@ -483,7 +484,8 @@ class GateHeldTest {
                         comment.run(),
                         null,
                         false,
-                        null);
+                        null,
+                        comment.protection());
 
         try (Gate gate = new Gate(daemon.socket())) {
             gate.decideItem(resolve, decision);
@@ -578,7 +580,8 @@ class GateHeldTest {
                         known.run(),
                         null,
                         false,
-                        null);
+                        null,
+                        known.protection());
 
         try (Gate gate = new Gate(daemon.socket())) {
             assertThatThrownBy(() -> gate.decideItem(unknown, HeldItem.Decision.RELEASE))
@@ -815,8 +818,10 @@ class GateHeldTest {
         assertThat(seen)
                 .as("both answers")
                 .containsExactly(
-                        new HeldState(Map.of("a", 1), Map.of("a", "7")),
-                        new HeldState(Map.of("a", 1), Map.of("a", "9")))
+                        new HeldState(
+                                Map.of("a", 1), Map.of("a", "7"), Map.of("a", Protection.UNKNOWN)),
+                        new HeldState(
+                                Map.of("a", 1), Map.of("a", "9"), Map.of("a", Protection.UNKNOWN)))
                 .doesNotHaveDuplicates();
     }
 
@@ -870,6 +875,72 @@ class GateHeldTest {
                     .as("what taking it off the list sent")
                     .extracting(asked -> asked.get("decision"))
                     .containsExactly("refuse");
+        }
+    }
+
+    @Test
+    @DisplayName(
+            "Each task of the stream is handed over with the protection it lacks, and as weaker where its daemon says nothing")
+    void watchesEachTasksProtection() {
+        final Map<String, Object> said = new HashMap<>(task("a", 1));
+        said.putAll(Map.of("runtime", "gvisor", "lacks", List.of(), "weaker", false));
+        daemon.on(
+                org.fuin.porelo.contracts.daemon.taskcontrol.Operation.WATCH,
+                (received, answering) ->
+                        answering.last(
+                                DaemonDocuments.tasks(
+                                        Map.of("tasks", List.of(said, task("b", 1))))));
+        final List<HeldState> seen = new ArrayList<>();
+
+        try (Gate gate = new Gate(daemon.socket())) {
+            gate.watchHeld(seen::add);
+        }
+
+        assertThat(seen)
+                .extracting(HeldState::protections)
+                .containsExactly(
+                        Map.of(
+                                "a",
+                                new Protection("gvisor", List.of(), false),
+                                "b",
+                                Protection.UNKNOWN));
+    }
+
+    @Test
+    @DisplayName(
+            "An item that goes out carries the protection its task lacked, as weaker where nothing is said, and one that came in carries none, whatever is said")
+    void readsAnItemsProtection() {
+        final Map<String, Object> said = comment();
+        said.putAll(
+                Map.of(
+                        "runtime",
+                        "microsandbox",
+                        "lacks",
+                        List.of("gate", "moat"),
+                        "weaker",
+                        true));
+        final Map<String, Object> partly = item("4", "incoming", "octo");
+        partly.put("lacks", List.of());
+        daemon.on(
+                Operation.HELD_ITEMS,
+                (received, answering) ->
+                        answering.document(
+                                Map.of(
+                                        "items",
+                                        List.of(
+                                                said,
+                                                item("2", "outgoing", null),
+                                                item("3", "incoming", "octo"),
+                                                partly))));
+
+        try (Gate gate = new Gate(daemon.socket())) {
+            assertThat(gate.heldItems(null).items())
+                    .extracting(HeldItem::protection)
+                    .containsExactly(
+                            new Protection("microsandbox", List.of("gate", "moat"), true),
+                            Protection.UNKNOWN,
+                            null,
+                            null);
         }
     }
 
@@ -931,6 +1002,7 @@ class GateHeldTest {
                 3,
                 null,
                 false,
+                null,
                 null);
     }
 
@@ -1074,7 +1146,8 @@ class GateHeldTest {
                 item.run(),
                 null,
                 false,
-                null);
+                null,
+                item.protection());
     }
 
     @Test

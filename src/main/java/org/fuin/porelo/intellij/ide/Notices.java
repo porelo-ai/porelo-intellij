@@ -1,5 +1,9 @@
 package org.fuin.porelo.intellij.ide;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Collectors;
+import org.fuin.porelo.intellij.gate.Protection;
 import org.fuin.porelo.intellij.gate.Waiting;
 import org.jspecify.annotations.Nullable;
 
@@ -8,6 +12,8 @@ import org.jspecify.annotations.Nullable;
  * it says comes from the agent under review and its daemon, so every name is text.
  */
 final class Notices {
+
+    private static final int TOOLTIP_COLUMNS = 80;
 
     private Notices() {}
 
@@ -37,7 +43,8 @@ final class Notices {
                 + escaped(entry.machine().name())
                 + (entry.farReaching() > 0
                         ? " - " + entry.farReaching() + " far-reaching file(s)"
-                        : "");
+                        : "")
+                + lacking(entry.push().protection());
     }
 
     /**
@@ -45,10 +52,51 @@ final class Notices {
      *
      * @param task The task's name, as its daemon gives it.
      * @param machine The machine's name.
-     * @return The text, both names as text.
+     * @param protection Which protection the task lacks, or {@code null} where nothing is said.
+     * @return The text, every outside part of it as text.
      */
-    static String heldContent(String task, String machine) {
-        return "Task " + escaped(task) + " on " + escaped(machine);
+    static String heldContent(String task, String machine, @Nullable Protection protection) {
+        return "Task "
+                + escaped(task)
+                + " on "
+                + escaped(machine)
+                + (protection == null ? "" : lacking(protection));
+    }
+
+    // On a line of its own; empty for a task that does not count as weaker.
+    private static String lacking(Protection protection) {
+        final String words = protection.words();
+        return words == null ? "" : "<br>" + escaped(words);
+    }
+
+    /**
+     * Returns a row's tooltip, each line of it as text and broken between words, since IntelliJ
+     * draws a tooltip as wide as its longest line.
+     *
+     * @param lines The lines.
+     * @return It, or {@code null} for no line, which shows none.
+     */
+    static @Nullable String tooltip(List<String> lines) {
+        return lines.isEmpty()
+                ? null
+                : lines.stream()
+                        .flatMap(line -> broken(line).stream())
+                        .map(Notices::escaped)
+                        .collect(Collectors.joining("<br>", "<html>", "</html>"));
+    }
+
+    private static List<String> broken(String line) {
+        final List<String> lines = new ArrayList<>();
+        final StringBuilder now = new StringBuilder();
+        for (final String word : line.split(" ")) {
+            if (!now.isEmpty() && now.length() + 1 + word.length() > TOOLTIP_COLUMNS) {
+                lines.add(now.toString());
+                now.setLength(0);
+            }
+            now.append(now.isEmpty() ? "" : " ").append(word);
+        }
+        lines.add(now.toString());
+        return lines;
     }
 
     /**

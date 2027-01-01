@@ -32,6 +32,8 @@ import org.jspecify.annotations.Nullable;
  * @param edited Whether a person changed its text, so it is not the task's own wording.
  * @param undelivered How its release ended when it did not arrive; {@code null} for an item that
  *     waits for its first decision.
+ * @param protection Which protection its task lacked when it was held; {@code null} where nothing
+ *     is said of it, as for an item that came from the forge.
  */
 public record HeldItem(
         String id,
@@ -51,7 +53,8 @@ public record HeldItem(
         int run,
         @Nullable String mark,
         boolean edited,
-        @Nullable Undelivered undelivered) {
+        @Nullable Undelivered undelivered,
+        @Nullable Protection protection) {
 
     /** The operations this plugin shows whole, and so lets a person decide. */
     public static final Set<String> KNOWN = Set.of("comment", "reply", "resolve");

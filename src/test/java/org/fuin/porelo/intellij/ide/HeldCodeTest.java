@@ -12,6 +12,7 @@ import java.util.Map;
 import org.fuin.porelo.intellij.gate.GateException;
 import org.fuin.porelo.intellij.gate.HeldFile;
 import org.fuin.porelo.intellij.gate.HeldItem;
+import org.fuin.porelo.intellij.gate.Protection;
 import org.fuin.porelo.intellij.review.Marks;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
@@ -111,6 +112,7 @@ class HeldCodeTest {
                                         beyond, outdated),
                                 "n",
                                 List.of(comment("1", "a", 1, NEW_2))),
+                        Map.of(),
                         Map.of(),
                         Map.of(),
                         Map.of()),
@@ -263,7 +265,7 @@ class HeldCodeTest {
     }
 
     private static Held held(HeldItem... items) {
-        return new Held(Map.of("m", List.of(items)), Map.of(), Map.of(), Map.of());
+        return new Held(Map.of("m", List.of(items)), Map.of(), Map.of(), Map.of(), Map.of());
     }
 
     private static HeldFile whole(String after) {
@@ -311,6 +313,7 @@ class HeldCodeTest {
                 run,
                 null,
                 false,
-                null);
+                null,
+                new Protection("standard", List.of(), false));
     }
 }
