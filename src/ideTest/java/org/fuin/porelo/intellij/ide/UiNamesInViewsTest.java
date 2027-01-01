@@ -631,7 +631,7 @@ class UiNamesInViewsTest {
     }
 
     /** Makes every toolbar in a view build its buttons, and waits for the named ones. */
-    private static void showToolbars(Component root, UiNames... buttons) {
+    static void showToolbars(Component root, UiNames... buttons) {
         all(root).stream()
                 .filter(ActionToolbar.class::isInstance)
                 .map(ActionToolbar.class::cast)
@@ -649,7 +649,7 @@ class UiNamesInViewsTest {
                 .collect(Collectors.groupingBy(Function.identity(), Collectors.counting()));
     }
 
-    private static <T> T named(Component root, UiNames name, Class<T> type) {
+    static <T> T named(Component root, UiNames name, Class<T> type) {
         return all(root).stream()
                 .filter(c -> name.id().equals(c.getName()))
                 .filter(type::isInstance)
@@ -692,7 +692,7 @@ class UiNamesInViewsTest {
     }
 
     /** A push whose threads could not all be read, with one thread at no line. */
-    private static ReadReview.Read read(String... paths) {
+    static ReadReview.Read read(String... paths) {
         final List<Changes.Change> changes =
                 Stream.of(paths)
                         .map(path -> new Changes.Change("M", path, "100644", "100644"))
